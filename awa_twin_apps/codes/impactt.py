@@ -11,6 +11,8 @@ from __future__ import annotations
 import os
 import pathlib
 import shutil
+import subprocess
+import sys
 import time
 
 import numpy
@@ -98,6 +100,9 @@ def _impact(state: dict, out: pathlib.Path):
 
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
+    if not any(f.endswith(".T7") for f in os.listdir(DIR)):
+        # the maps are made from OPAL's, not kept (`make_zone1.py`)
+        subprocess.run([sys.executable, str(DIR / "make_zone1.py"), "rftrack"], check=True, capture_output=True)
     for f in os.listdir(DIR):
         if f.endswith(".T7"):
             shutil.copy(DIR / f, out)

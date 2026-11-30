@@ -1,13 +1,13 @@
 """zone1_<source>.in: OPAL lattices of zone 1 (the cathode to YAG4), one per position set of ../zone1_positions.json.
 
 The rest is the same in each: AWA's awaDrive_CathodetoYag4.in (its 2D maps, the combined bucking-focusing map
-GUNSOL_BF550A as the twin has it) with the twin's G4 gun (local_fieldmaps/G4gun.T7, g4_map.py), monitors at the
+GUNSOL_BF550A as the twin has it) with the twin's G4 gun (local_fieldmaps/G4gun.T7, its on-axis map expanded off axis), monitors at the
 screens, the linacs on crest (OPAL's autophase: LAG is the offset from crest), and the parameters as REAL lines at the
 top (`PARAMETERS`: each `REAL name = value;` on a line of its own, for a run to replace). The 2026-11-19 21:51-22:22
 state: the solenoid readbacks, K4's linacs (L4, L6) off. Run from a directory holding (or linking) awa_fieldmaps_2D
 and local_fieldmaps.
 
-Usage: python make_zone1.py [SOURCE...]  (rftrack, opal, yaml; default all)
+Usage: python make_zone1.py [SOURCE...]  (rftrack, opal, yaml; default rftrack, the one the codes run)
 """
 
 import json
@@ -139,4 +139,4 @@ def main(sources):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:] or ["rftrack", "opal", "yaml"])
+    main(sys.argv[1:] or ["rftrack"])

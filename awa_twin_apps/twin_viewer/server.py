@@ -74,7 +74,7 @@ PARTICLES = 2000
 # The camera's pixel size [mm], which an edit may replace.
 PIXEL_KNOB = "pixel_mm"
 # the quick twin (`quick=1`): fewer macroparticles and the coarse space charge of lume-rftrack's own twin (an 8x8x16
-# grid, a kick every 3 mm: about 25% small at YAG4 at 2 nC, `lattices/README.md`), for a look before the full run
+# grid, a kick every 3 mm: about 25% small at YAG4 at 2 nC), for a look before the full run
 QUICK_PARTICLES = 500
 QUICK_SPACE_CHARGE = {"grid": (8, 8, 16), "dt_mm": 3}
 # its RF-Track threads: 500 macroparticles track fastest on about 4 (10-14 s a step; 22-29 s on 12, 36 s on 16)

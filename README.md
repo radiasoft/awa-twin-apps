@@ -60,8 +60,9 @@ python3 -m venv .venv
 
 The extras: `twin` the twin's (lume-rftrack, openpmd-beamphysics), `fit` the calibration's and the hybrids' (Cheetah,
 lume-applications, torch, scipy), `va` the virtual accelerator's (lume-base, lume-pva, pcaspy). The twin itself is
-lume-rftrack's `examples/awa-zone-twin`, which is not on PyPI; `lattices/` has local copies of it and of AWA's RF-Track,
-OPAL and Impact-T lattices (`--twin-dir lattices/rftrack/twin` runs the twin's copy; [lattices/README.md](lattices/README.md)).
+lume-rftrack's `examples/awa-zone-twin`, which is not on PyPI; `lattices/` has a copy of it and the OPAL and Impact-T
+lattices built at its positions, with the field maps they use (`--twin-dir lattices/rftrack/twin` runs the twin's copy;
+[lattices/README.md](lattices/README.md)).
 OPAL and Impact-T (for `awa-lattice-report`) are separate installs. Nothing here needs awa_tools: the virtual
 accelerator serves the PVs of a copy of its YAML (`awa_twin_apps/va/yaml/`); awa_tools is only the client run against it.
 
