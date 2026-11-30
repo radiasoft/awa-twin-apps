@@ -1,0 +1,428 @@
+"""Fits the twin's cathode bunch (its laser spot's size in x and y, its radial profile, and its charge), the gun (its
+solenoids' strength, its field) and the linacs' focusing (their solenoids' strength, their energy gain) to the beam's
+sizes on the screens
+at the trusted steps of a data directory, loosely: the screens' sizes are less trustworthy than their positions.
+
+The data: each screen's (`SCREENS`) trusted steps of the runs that logged the gun's solenoids and the charge (SolBF
+over `SOLENOID_ON_A`, the charge over `CHARGE_MIN_PC`: the early runs of 2026-11-19 recorded the solenoid near 0 A and
+the charge at 100 pC, values not logged),
+grouped by run (`observations()`): the median of their sigmas in the beam's frame by `measure` (`MEASURES`: the
+Gaussian's, or the core's, the saturated flat top without the screen's halo; `preprocess`' `sizes`, the improved stack
+with the dataset's beam-away background) and of their correlation (the tilt, fitted with `tilt`), their spread, the
+median charge, the run's knobs. YAG2 and
+YAG4 are left out, their sizes not trusted: YAG2's screen is degraded (a glow around the core), YAG4's beam is faint (a
+peak of 90 counts over the level where the others' are 800-1200, a 30th to a 70th of their light: its wings are lost in
+the camera's noise). Each sigma's error is `SIGMA_FRACTION` of it, a screen's (YAG1's and YAG3's cores saturate), or its
+steps' spread where larger.
+
+The model (`size()`): the twin (RF-Track, full space charge) at the run's knobs (the trims off: the size, not the
+position), its cathode bunch the twin's generator's (a uniform disk, 3.34 mm in radius) with each particle's radius r
+taken to R (r / R)^`profile` (1 the disk; over 1 peaked at the center: space charge flattens either into a disk by
+YAG1, so it changes the sizes by 4% at most) and x and y scaled (`spot_x`, `spot_y`),
+at the run's charge times `charge`, the gun's solenoids' (SolBF, SolM: their ratio, the bucking, kept) currents times
+`gun_sol`, the gun's field times `gun_gain` (its power times its square), the linac solenoids' (SolL1, SolL2, SolL4)
+currents times `linac_sol`, the linacs' fields times `linac_gain` (their power times its square; the hybrid's field
+map's peak), its beam at the screen put through the camera (`synthetic_camera.frames()`, at the data's counts, at least `COUNTS_MIN`) and
+measured as the data is (`synthetic_camera.measure()`, `sizes()`): the same measure of the same kind of image.
+With `code` "hybrid" the twin tracks only to `HANDOVER_M` (`Twin.handover()`) and Cheetah carries its beam on
+(`codes.hybrid.carry()`, at the run's solenoids, linacs and quads, `_state()`, its steps `HYBRID_STEPS`): the gun,
+where the parameters act, in RF-Track (5 s), the rest in Cheetah (5 s; RF-Track alone takes 20-70 s to a screen).
+
+Fitted by Nelder-Mead (`fit()`): the misses over their errors, and each parameter held toward 1 by a prior
+(`PRIORS`, a fraction), the screens' observations run at once in processes of their own; the parameters not `free` stay
+at 1 (or at a previous fit's, `start`).
+
+Not calibrated yet (2026-11-30, paused): the data's beam has a waist at YAG3 (Gaussian sigma 3.05 mm at YAG1, 1.4-2.0
+at YAG3, 2.8-3.4 at YAG5; the cores alike, nearly upright), and no fit with the linacs at their design field makes
+one: the gun's solenoids come out 5.6-14% strong in every fit (YAG1 right, YAG5 too small); a waist comes only with
+the linacs' field at 0.76 (which the trims' fit argues against: 1.25 mm rms against 1.11) or with a 1.8:1 spot turned
+by the solenoids (which the data's upright beams rule out). AWA's calibrations of the solenoids and the linacs are
+asked of AWA.
+
+Usage: awa-calibrate-sizes DATA OUT.json [--code twin|hybrid] [--free NAME...] [--twin-dir DIR] [--particles N]
+    [--jobs N] [--evals N] [--start FIT.json] [--tilt] [--measure fit|core]
+
+:copyright: Copyright (c) 2026 RadiaSoft LLC.  All Rights Reserved.
+:license: http://www.apache.org/licenses/LICENSE-2.0.html
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import datetime
+import json
+import multiprocessing
+import os
+import pathlib
+import time
+
+import numpy
+
+from awa_twin_apps import beam_image, preprocess, scans, synthetic_camera
+from awa_twin_apps import twin as awa_twin
+from awa_twin_apps.codes import hybrid, state as code_state
+from awa_twin_apps.fitting import steps as fit_steps
+
+# a run whose charge logged less [pC] did not log it (2026-11-19 before 21:51: 100 pC)
+CHARGE_MIN_PC = 200.0
+# the models: the twin alone, or the twin to `HANDOVER_M` and Cheetah on
+CODES = ("twin", "hybrid")
+# the synthetic camera's counts at the least: a dim screen's (YAG4's 5e4) would hide a beam wider than the data's in the
+# camera's noise, where a camera that does not saturate shows the same sigma at any counts (a guard: no screen fitted
+# is as dim)
+COUNTS_MIN = 5e5
+# where the hybrid hands the twin's beam to Cheetah [m]: past the gun's solenoids (the state's `after_solenoids`)
+HANDOVER_M = float(code_state.load()["handover_m"]["after_solenoids"])
+# the hybrid's Cheetah steps, coarser than `codes.hybrid`'s (its space charge's grid and step, the linacs' and the
+# solenoids' steps): 4.8 s where those take 46, the sizes at YAG1, YAG3 and YAG5 the same within 2-4% (1000
+# macroparticles, 2026-11-30)
+HYBRID_STEPS = {"SC_GRID": (16, 16, 16), "SC_DZ": 0.05, "LINAC_DZ": 0.005, "SOL_DZ": 0.02}
+# the cathode's macroparticles: the twin viewer's full twin's
+PARTICLES = 2000
+# the size measures fitted (`synthetic_camera.sizes()`' keys): the Gaussian's, or the core's (its flat top: the halo
+# about a saturated beam, the screen's light, left out)
+MEASURES = ("fit", "core")
+# the parameters and how far each is held toward 1 (a fraction: the miss it costs as much as one sigma's)
+PARAMETERS = ("spot_x", "spot_y", "profile", "charge", "gun_sol", "gun_gain", "linac_sol", "linac_gain")
+PRIORS = {
+    "spot_x": 0.5,
+    "spot_y": 0.5,
+    "profile": 1.0,
+    "charge": 0.2,
+    "gun_sol": 0.3,
+    "gun_gain": 0.2,
+    "linac_sol": 0.5,
+    "linac_gain": 0.2,
+}
+# the gun's solenoids `gun_sol` scales together
+GUN_SOLENOIDS = ("SolBF", "SolM")
+# the linacs whose power `linac_gain` scales (the hybrid's: K4's L4 and L6 are off) and the linac solenoids `linac_sol`
+LINACS = ("L1", "L2", "L3", "L5")
+LINAC_SOLENOIDS = ("SolL1", "SolL2", "SolL4")
+# the screens fitted (not YAG2 or YAG4: see the module), and the error of each one's sigmas (a fraction): YAG1 and YAG3
+# saturate in the core
+SCREENS = ("YAG1", "YAG3", "YAG5")
+SIGMA_FRACTION = {"YAG1": 0.15, "YAG3": 0.15, "YAG5": 0.1}
+# the error of a screen's correlation (`size()`'s rho, the size matrix's xy over sigma_x sigma_y) at the least: a
+# tilt's 5-10 degrees on the 2026-11-19 beams, its steps' spread where larger
+RHO_ERROR = 0.05
+# a run whose bucking solenoid logged less [A] did not log the gun's state
+SOLENOID_ON_A = 100.0
+# RF-Track's threads in each process
+THREADS = 3
+
+# the process's twin and nominal cathode (`_start()`)
+_WORKER = {}
+
+
+def fit(
+    obs: list,
+    twin_dir,
+    particles: int = PARTICLES,
+    jobs: int | None = None,
+    evals: int = 60,
+    log=None,
+    code: str = "twin",
+    free: tuple = PARAMETERS,
+    start: dict | None = None,
+    tilt: bool = False,
+) -> dict:
+    """The fit of `obs` (`observations()`) by Nelder-Mead of the parameters `free` from `start` ({name: value}, a
+    previous fit's; each 1 if not there, the parameters not free held there too), the beams' tilts too if `tilt` (their
+    correlations, `size()`'s rho), at most
+    `evals` evaluations, with
+    `particles` macroparticles, the observations run in `jobs` processes (one each by default) of `code` (`CODES`) with
+    the twin at `twin_dir`; each evaluation printed to `log` (a file) if given: {parameters {name: value}, start, misses (each
+    observation's sigmas, the twin's and the data's [mm]), rms_sigmas (the misses over their errors), evaluations,
+    seconds}."""
+    import scipy.optimize
+
+    ctx = multiprocessing.get_context("spawn")
+    t0 = time.time()
+    seen = []
+    b = {k: float((start or {}).get(k, 1.0)) for k in PARAMETERS}
+    with concurrent.futures.ProcessPoolExecutor(
+        jobs or len(obs), mp_context=ctx, initializer=_start, initargs=(str(twin_dir), particles, code)
+    ) as x:
+
+        def _cost(v):
+            p = {**b, **dict(zip(free, (float(a) for a in v)))}
+            if min(p.values()) <= 0.05:
+                return 1e6
+            m = list(x.map(_size, [(p, o) for o in obs]))
+            r = _residuals(p, obs, m, tilt)
+            c = float((r**2).sum())
+            seen.append((c, p, m))
+            if log:
+                print(json.dumps({"eval": len(seen), "cost": round(c, 4), **{k: round(a, 4) for k, a in p.items()},
+                                  "model": m}), file=log, flush=True)
+            return c
+
+        s = scipy.optimize.minimize(
+            _cost,
+            numpy.array([b[k] for k in free]),
+            method="Nelder-Mead",
+            options={
+                "maxfev": evals,
+                "initial_simplex": _simplex([b[k] for k in free], [k in (start or {}) for k in free]),
+                "xatol": 0.01,
+                "fatol": 0.01,
+            },
+        )
+    c, p, m = min(seen, key=lambda a: a[0])
+    _, p0, m0 = seen[0]
+    return {
+        "parameters": p,
+        "free": list(free),
+        "start": {"parameters": p0, "misses": _misses(obs, m0)},
+        "misses": _misses(obs, m),
+        "tilt": tilt,
+        "rms_sigmas": float(numpy.sqrt(c / len(_residuals(p, obs, m, tilt)))),
+        "evaluations": len(seen),
+        "converged": bool(s.success),
+        "seconds": round(time.time() - t0, 1),
+    }
+
+
+def main():
+    a = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    a.add_argument("data", type=pathlib.Path, help="the directory of the (repaired) run files")
+    a.add_argument("out", type=pathlib.Path, help="the fit to write (JSON)")
+    a.add_argument("--twin-dir", type=pathlib.Path, default=code_state.TWIN_DIR, help="the twin (default %(default)s)")
+    a.add_argument("--particles", type=int, default=PARTICLES, help="macroparticles (default %(default)s)")
+    a.add_argument("--jobs", type=int, help="processes, one an observation by default")
+    a.add_argument("--evals", type=int, default=60, help="the most evaluations (default %(default)s)")
+    a.add_argument("--code", choices=CODES, default="twin", help="the model (default %(default)s)")
+    a.add_argument("--free", nargs="+", choices=PARAMETERS, default=list(PARAMETERS), help="the parameters fitted")
+    a.add_argument("--start", type=pathlib.Path, help="a previous fit (JSON) whose parameters to start from")
+    a.add_argument("--tilt", action="store_true", help="fit the beams' tilts (correlations) too")
+    a.add_argument("--measure", choices=MEASURES, default="fit", help="the size measure (default %(default)s)")
+    o = a.parse_args()
+    obs = observations(o.data, measure=o.measure)
+    for k in preprocess.THREAD_LIMITS:
+        os.environ[k] = "1"
+    with open(o.out.with_suffix(".log"), "w") as log:
+        r = fit(
+            obs,
+            o.twin_dir,
+            o.particles,
+            o.jobs,
+            o.evals,
+            log,
+            o.code,
+            tuple(o.free),
+            _fitted(o.start) if o.start else None,
+            o.tilt,
+        )
+    o.out.write_text(
+        json.dumps(
+            {
+                "kind": "sizes",
+                "made": datetime.datetime.now().isoformat(timespec="seconds"),
+                "data": str(o.data.resolve()),
+                "twin": str(o.twin_dir),
+                "code": o.code,
+                "particles": o.particles,
+                "observations": [{k: v for k, v in x.items() if k not in ("knobs", "metadata")} for x in obs],
+                **r,
+            },
+            indent=1,
+        )
+    )
+    print(json.dumps({k: r[k] for k in ("parameters", "misses", "rms_sigmas", "evaluations", "seconds")}, indent=1))
+    print(f"wrote {o.out}")
+
+
+def observations(data: pathlib.Path, screens=SCREENS, measure: str = "fit") -> list:
+    """The data's beam sizes the fit is to (see the module), by `measure` (`MEASURES`): each {screen, run, measure, steps,
+    sigma_mm [x, y], spread_mm [x, y], error_mm [x, y], rho (the median correlation, `size()`'s) and its rho_error, charge_pc, counts (the Gaussian's counts, the median step's), shape (the frame's), knobs (the run's
+    twin knobs, the trims off), metadata (the camera's: a step's)}, by screen and run."""
+    s = [
+        x
+        for x in fit_steps.load(data, screens)
+        if x["knobs"].get("SolBF_current", 0.0) > SOLENOID_ON_A and x["knobs"].get("charge_pC", 0.0) > CHARGE_MIN_PC
+    ]
+    d = scans.datasets(data)
+    store = preprocess.Store(data)
+    groups = {}
+    for x in s:
+        m = store.dataset(x["scan"], d[x["scan"]])["steps"][x["index"]]
+        if not (m.get("sizes") and m.get("fit")):
+            continue
+        groups.setdefault((x["screen"], x["run"]), []).append((x, m))
+    res = []
+    for (screen, run), g in sorted(groups.items()):
+        z = numpy.array([[m["sizes"][measure]["sigma_x"], m["sizes"][measure]["sigma_y"]] for _, m in g])
+        sig = numpy.median(z, axis=0)
+        spread = z.std(axis=0)
+        rho = numpy.array([_rho(m["sizes"][measure]) for _, m in g])
+        f = SIGMA_FRACTION[screen]
+        x, m = g[int(numpy.argsort(z[:, 0])[len(g) // 2])]
+        r = beam_image.read_step(d[x["scan"]][x["index"]])
+        res.append(
+            {
+                "screen": screen,
+                "run": run,
+                "measure": measure,
+                "steps": len(g),
+                "sigma_mm": [float(v) for v in sig],
+                "spread_mm": [float(v) for v in spread],
+                "error_mm": [float(max(f * a, b)) for a, b in zip(sig, spread)],
+                "rho": float(numpy.median(rho)),
+                "rho_error": float(max(RHO_ERROR, rho.std())),
+                "charge_pc": float(numpy.median([a["knobs"]["charge_pC"] for a, _ in g])),
+                "counts": float(2 * numpy.pi * m["fit"]["peak"] * m["fit"]["sigma_major"] * m["fit"]["sigma_minor"]),
+                "shape": list(r.images.shape[1:]),
+                "knobs": {k: v for k, v in x["knobs"].items() if "_strength_" not in k},
+                "metadata": {k: r.metadata[k] for k in ("screen_name", "center", "radius", "resolution")},
+            }
+        )
+    return res
+
+
+def size(beam: awa_twin.Beam, obs: dict, seed: int = 0) -> list | None:
+    """The sigmas [mm] (x, y, the beam's frame; `obs`' measure's, the Gaussian's by default) and their correlation rho (the size matrix's xy over the
+    sigmas' product: its tilt, 0 upright or round, negative with the top leaning left) of the twin's `beam` as the camera
+    of `obs` (`observations()`'s) would show it at the data's counts and measured as the data is, or None if it shows no
+    beam."""
+    if not beam.x_mm.size:
+        return None
+    c = synthetic_camera.camera(obs["metadata"])
+    r = synthetic_camera.frames(
+        c,
+        beam.x_mm - beam.x_mm.mean(),
+        beam.y_mm - beam.y_mm.mean(),
+        max(obs["counts"], COUNTS_MIN),
+        shape=tuple(obs["shape"]),
+        seed=seed,
+    )
+    z = synthetic_camera.sizes(synthetic_camera.measure(r), c)
+    if z is None:
+        return None
+    k = z[obs.get("measure", "fit")]
+    return [float(k["sigma_x"]), float(k["sigma_y"]), _rho(k)]
+
+
+def _fitted(path: pathlib.Path) -> dict:
+    """The parameters a previous fit at `path` fitted, {name: value}."""
+    f = json.loads(path.read_text())
+    return {k: f["parameters"][k] for k in f["free"]}
+
+
+def _knobs(knobs: dict, p: dict) -> dict:
+    """A run's twin `knobs` at the parameters `p`: the gun's solenoids' currents times `gun_sol`, its power (nominal 1
+    where not logged) times `gun_gain` squared, the linac solenoids' currents times `linac_sol`, the linacs' power
+    (nominal 1 where not logged; one off stays off) times `linac_gain` squared."""
+    k = dict(knobs)
+    for n in GUN_SOLENOIDS:
+        if f"{n}_current" in k:
+            k[f"{n}_current"] *= p["gun_sol"]
+    k["Gun_P_actual"] = k.get("Gun_P_actual", 1.0) * p["gun_gain"] ** 2
+    for n in LINAC_SOLENOIDS:
+        if f"{n}_current" in k:
+            k[f"{n}_current"] *= p["linac_sol"]
+    for n in LINACS:
+        k[f"{n}_P_actual"] = k.get(f"{n}_P_actual", 1.0) * p["linac_gain"] ** 2
+    return k
+
+
+def _misses(obs: list, model: list) -> list:
+    return [
+        {
+            "screen": o["screen"],
+            "run": o["run"],
+            "twin_mm": m and m[:2],
+            "data_mm": o["sigma_mm"],
+            "error_mm": o["error_mm"],
+            "twin_rho": m and m[2],
+            "data_rho": o["rho"],
+            "rho_error": o["rho_error"],
+        }
+        for o, m in zip(obs, model)
+    ]
+
+
+def _residuals(p: dict, obs: list, model: list, tilt: bool = False) -> numpy.ndarray:
+    """The misses over their errors (a beam the camera does not show: 10 errors each), the tilts' (correlations') too
+    if `tilt`, and the priors."""
+    r = []
+    for o, m in zip(obs, model):
+        for i in range(2):
+            r.append(10.0 if m is None else (m[i] - o["sigma_mm"][i]) / o["error_mm"][i])
+        if tilt:
+            r.append(10.0 if m is None else (m[2] - o["rho"]) / o["rho_error"])
+    return numpy.array(r + [(p[k] - 1.0) / PRIORS[k] for k in PARAMETERS])
+
+
+def _rho(fit: dict) -> float:
+    """The correlation of a size matrix (`synthetic_camera.sizes()`' `fit`): xy over sigma_x sigma_y."""
+    return float(fit["xy"] / (fit["sigma_x"] * fit["sigma_y"]))
+
+
+def _simplex(start: list, fitted: list) -> numpy.ndarray:
+    """Nelder-Mead's first simplex from `start`: it and each parameter up, 5% if `fitted` (from a previous fit), else
+    20%."""
+    n = len(start)
+    s = numpy.array(start, dtype=float)
+    return numpy.vstack([s] + [s * (1.0 + (0.05 if fitted[i] else 0.2) * numpy.eye(n)[i]) for i in range(n)])
+
+
+def _size(task: tuple) -> list | None:
+    """`size()` of the twin of the process (`_start()`) at the parameters and observation of `task`."""
+    p, o = task
+    t, n = _WORKER["twin"], _WORKER["cathode"]
+    from awa_twin_apps import laser
+
+    r = numpy.hypot(n.x, n.y)
+    f = (r / r.max()) ** (p["profile"] - 1.0)
+    t.set_cathode(
+        laser._particle_group(
+            x=n.x * f * p["spot_x"], y=n.y * f * p["spot_y"], z=n.z, px=n.px, py=n.py, pz=n.pz, t=n.t, weight=n.weight
+        )
+    )
+    k = {a: v for a, v in _knobs(o["knobs"], p).items() if a in awa_twin.KNOBS}
+    k[awa_twin.CHARGE_KNOB] = o["charge_pc"] * p["charge"]
+    if _WORKER["code"] == "twin":
+        return size(t.run(k, o["screen"]), o)
+    import torch
+
+    h, q = t.handover(k, HANDOVER_M)
+    if hybrid.LINAC_MV_M != _WORKER["linac_mv_m"] * p["linac_gain"]:
+        hybrid.LINAC_MV_M = _WORKER["linac_mv_m"] * p["linac_gain"]
+        hybrid.linac_steps.cache_clear()
+    with torch.no_grad():
+        s = hybrid.carry(_state(k), h, HANDOVER_M, q).screens.get(o["screen"])
+    return size(awa_twin.Beam(s.x * 1e3, s.y * 1e3, q) if s is not None else awa_twin.Beam(numpy.empty(0), numpy.empty(0), 0.0), o)
+
+
+def _state(knobs: dict) -> dict:
+    """The codes' state (`codes.state`' default's) at a run's twin `knobs`: its solenoids, its linacs off (no power),
+    its quads, for `codes.hybrid.carry()`."""
+    s = code_state.load()
+    s["solenoids_a"] = {n: float(knobs.get(f"{n}_current", v)) for n, v in s["solenoids_a"].items()}
+    s["linacs_off"] = [f"L{i}" for i in range(1, 7) if knobs.get(f"L{i}_P_actual", 1.0) == 0.0]
+    s["quads_k1"] = {k[: -len("_K1")]: float(v) for k, v in knobs.items() if k.startswith("DQ") and k.endswith("_K1") and v}
+    return s
+
+
+def _start(twin_dir: str, particles: int, code: str = "twin") -> None:
+    """A process's twin at `twin_dir` of `particles`, the twin's nominal cathode bunch and the model `code`, for
+    `_size()`."""
+    from awa_twin_apps import laser
+
+    _WORKER["code"] = code
+    if code == "hybrid":
+        import torch
+
+        torch.set_num_threads(THREADS)
+        # the process's own: set before the hybrid's first run (`codes.hybrid.linac_steps()` is cached)
+        for k, v in HYBRID_STEPS.items():
+            setattr(hybrid, k, v)
+        _WORKER["linac_mv_m"] = hybrid.LINAC_MV_M
+    _WORKER["twin"] = awa_twin.Twin(twin_dir, particles, THREADS)
+    _WORKER["cathode"] = laser.twin_particles(particles, 1.0, twin_dir)
+
+
+if __name__ == "__main__":
+    main()

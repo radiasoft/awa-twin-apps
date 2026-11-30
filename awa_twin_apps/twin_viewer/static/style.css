@@ -8,9 +8,11 @@
   --text-secondary: #52514e;
   --text-muted: #6f6e69;
   --accent: #2a78d6;
+  --untrusted: #fbe3e3;
   --busy: #e1ecfa;
   --series-1: #2a78d6;
   --series-2: #0b0b0b;
+  --series-3: #c2570c;
   --cavity: #d64545;
   --solenoid: #2a78d6;
   --corrector: #b845b8;
@@ -23,6 +25,7 @@
     color-scheme: dark;
     --surface-0: #121211;
     --surface-1: #1a1a19;
+    --untrusted: #4a1f22;
     --border: #34332f;
     --grid: #2a2a27;
     --text-primary: #f0efec;
@@ -32,10 +35,12 @@
   --busy: #172a44;
     --series-1: #3987e5;
     --series-2: #f0efec;
+    --series-3: #e8894a;
     --seq: #1a1a19, #0d366b, #184f95, #256abf, #3987e5, #6da7ec, #9ec5f4, #cde2fb;
   }
 }
 :root[data-theme="dark"] {
+  --untrusted: #4a1f22;
   color-scheme: dark;
   --surface-0: #121211;
   --surface-1: #1a1a19;
@@ -48,6 +53,7 @@
   --busy: #172a44;
   --series-1: #3987e5;
   --series-2: #f0efec;
+  --series-3: #e8894a;
   --seq: #1a1a19, #0d366b, #184f95, #256abf, #3987e5, #6da7ec, #9ec5f4, #cde2fb;
 }
 * { box-sizing: border-box; }
@@ -98,12 +104,14 @@ tr.scanned td:first-child { color: var(--accent); font-weight: 600; }
 
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; margin: 0 0 4px; padding: 0; font-size: 12px; }
 .legend li { display: flex; align-items: center; gap: 5px; }
+.legend li[hidden] { display: none; }
 .swatch { display: inline-block; width: 14px; height: 10px; border-radius: 2px; background: var(--surface-0); border: 1px solid var(--text-muted); }
 .swatch.cavity { background: var(--cavity); }
 .swatch.solenoid { background: var(--solenoid); }
 .swatch.corrector { background: var(--corrector); }
 .swatch.quadrupole { background: var(--quadrupole); }
 .swatch.screen { background: var(--screen); }
+.swatch.dipole { background: var(--accent); opacity: 0.6; }
 .swatch.scanned { border: 2px solid var(--text-primary); background: transparent; }
 .swatch.camera { border: 2px dashed var(--text-primary); background: transparent; }
 .synoptic-scroll { overflow-x: auto; }
@@ -117,9 +125,23 @@ tr.scanned td:first-child { color: var(--accent); font-weight: 600; }
 #synoptic .el.corrector { fill: var(--corrector); }
 #synoptic .el.quadrupole { fill: var(--quadrupole); }
 #synoptic .el.screen { fill: var(--screen); }
+#synoptic .el.dipole { fill: var(--accent); fill-opacity: 0.6; }
 #synoptic .el.camera { stroke: var(--text-primary); stroke-width: 2; stroke-dasharray: 3 2; }
 #synoptic .el.scanned { stroke: var(--text-primary); stroke-width: 3; }
 #synoptic .edited { fill: var(--accent); font-weight: 600; }
 .tables td .unit { color: var(--text-muted); margin-left: 4px; }
 .knobs { display: flex; align-items: center; gap: 6px; }
 .knobs input { width: 110px; }
+/* a wide window: the page takes its width and the four plots go in one row; wider still, the values (compared and the
+   settings) are a panel on the right that stays in view, as in the data viewer */
+@media (min-width: 1800px) {
+  header, main { max-width: none; padding: 0 24px; }
+  .plots { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 2200px) {
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 720px; column-gap: 16px; }
+  main > section { grid-column: 1; }
+  main > section[aria-label="Values"] { grid-column: 2; grid-row: 1 / span 12; align-self: start; position: sticky; top: 8px; max-height: calc(100vh - 24px); overflow-y: auto; }
+}
+/* a step not trusted for calibration stands out */
+#numbers tr.untrusted td { background: var(--untrusted); font-weight: 600; }

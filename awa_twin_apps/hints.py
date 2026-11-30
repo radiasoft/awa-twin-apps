@@ -1,0 +1,92 @@
+"""What the AWA data has wrong or leaves out that its files do not say (`hints.yaml`): turned cameras, trims driving
+another plane, the klystrons' linacs, which readbacks to trust, and the dates the backgrounds and frames are good from.
+
+:copyright: Copyright (c) 2026 RadiaSoft LLC.  All Rights Reserved.
+:license: http://www.apache.org/licenses/LICENSE-2.0.html
+"""
+
+from __future__ import annotations
+
+import datetime
+import functools
+import pathlib
+
+import yaml
+
+# The hints shipped with the package.
+PATH = pathlib.Path(__file__).with_name("hints.yaml")
+
+
+def background_trusted(saved: datetime.datetime, path=None) -> bool:
+    """Whether a background saved at `saved` may be subtracted."""
+    return saved.date() >= load(path)["backgrounds_trusted_from"]
+
+
+def eex_p_mev(path=None) -> float:
+    """The momentum [MeV/c] EEX dipole 1 bends by its design angle (`eex_dipole`)."""
+    return float(load(path)["eex_dipole"]["p_mev"])
+
+
+def frames_may_be_stale(saved: datetime.datetime, path=None) -> bool:
+    """Whether a frame saved at `saved` may show the beam of the setting before."""
+    return saved.date() < load(path)["stale_frames_before"]
+
+
+def k2_scan(dataset: str, path=None) -> dict | None:
+    """The K2 scan's hints (`k2_scan`: crest_deg, eyg1_offset_mm, quads_off) if `dataset` is its, else None."""
+    k = load(path)["k2_scan"]
+    return k if dataset.startswith(k["datasets"]) else None
+
+
+def launch_group(saved: datetime.datetime, path=None) -> str | None:
+    """The launch group (`launch_groups`) of a step saved at `saved`, or None."""
+    for n, g in load(path)["launch_groups"].items():
+        if g["from"] <= saved <= g["to"]:
+            return n
+    return None
+
+
+def llrf_not_logged(g4_amplitude: float, path=None) -> list | None:
+    """The linacs off at a step with a beam whose gun reads `g4_amplitude`: None if the LLRF readbacks were logged
+    (the gun reads on), else the hint's (`llrf_not_logged`)."""
+    h = load(path)
+    if g4_amplitude >= h["klystrons"]["G4"]["off_below"]:
+        return None
+    return list(h["llrf_not_logged"]["linacs_off"])
+
+
+@functools.cache
+def load(path=None) -> dict:
+    """The hints of `path` (default `PATH`).
+
+    Raises:
+        ValueError: a camera's rotation is not a multiple of 90
+    """
+    with open(path or PATH) as f:
+        h = yaml.safe_load(f)
+    for s, c in h["cameras"].items():
+        if c["rotation_deg"] % 90:
+            raise ValueError(f"{s}: rotation_deg {c['rotation_deg']} is not a multiple of 90")
+    return h
+
+
+def trim_knob(device: str, default: str, path=None) -> str:
+    """The twin's corrector knob `device` (a trim's PV device name) drives: the hint's, else `default`."""
+    return load(path)["trims"].get(device, {}).get("twin", default)
+
+
+def trim_sign(knob: str, path=None) -> float:
+    """The sign of the twin knob `knob`'s kick per ampere (`trim_signs`; +1 if it has none)."""
+    return float(load(path)["trim_signs"].get(knob, {}).get("sign", 1))
+
+
+def trim_type(corrector: str, path=None) -> tuple:
+    """(the type, its kick per ampere [T mm/A] or None) of the twin's `corrector` (DT1, ...) (`trim_types`).
+
+    Raises:
+        KeyError: `corrector` has no type
+    """
+    for n, t in load(path)["trim_types"].items():
+        if corrector in t["trims"]:
+            return n, t["t_mm_per_a"]
+    raise KeyError(f"no trim type for {corrector}")

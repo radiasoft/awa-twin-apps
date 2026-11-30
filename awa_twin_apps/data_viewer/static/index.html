@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWA Data Viewer</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+</head>
+<body>
+<header>
+  <h1>AWA data viewer</h1>
+  <p class="muted" id="info"></p>
+  <span id="status" role="status"></span>
+</header>
+<main>
+  <section class="controls" aria-label="Dataset and step">
+    <label>Dataset <select id="dataset" aria-label="Dataset"></select></label>
+    <button id="prev" type="button" aria-label="Previous step">&lt;</button>
+    <button id="play" type="button">Play</button>
+    <button id="next" type="button" aria-label="Next step">&gt;</button>
+    <label class="slider">Step <span id="step-label">1</span>
+      <input id="step" type="range" min="0" max="0" step="1" value="0" aria-label="Step">
+    </label>
+  </section>
+
+  <section class="synoptic" id="synoptic-section" aria-label="Beamline" hidden>
+    <h2>Beamline <span class="muted">(zone 1 and zone 2 of the twin's source files; to scale where elements do not overlap; zone 2 starts at YAG4)</span></h2>
+    <ul class="legend muted" aria-label="Element kinds">
+      <li><i class="swatch cavity"></i>cavity</li>
+      <li><i class="swatch solenoid"></i>solenoid</li>
+      <li><i class="swatch corrector"></i>corrector</li>
+      <li><i class="swatch quadrupole"></i>quadrupole</li>
+      <li><i class="swatch screen"></i>screen</li>
+      <li><i class="swatch scanned"></i>varied in this dataset</li>
+      <li><i class="swatch camera"></i>this dataset's camera</li>
+      <li><i class="swatch nodata"></i>no data device</li>
+    </ul>
+    <div class="synoptic-scroll"><svg id="synoptic" role="img" aria-label="AWA beamline, in beam order"></svg></div>
+  </section>
+
+  <section id="frame-section" aria-label="Camera frame of the step">
+    <h2>Frame</h2>
+    <div class="frame-layout">
+      <div class="frame-main">
+        <div class="plot" id="plot-frame"></div>
+        <div class="field profile-field">Profile
+          <div id="profile" class="seg" role="group" aria-label="How the profiles are made">
+            <button type="button" data-v="cut" title="the frame's values along the row and the column through the beam's position">cut</button>
+            <button type="button" data-v="sum" title="the frame's values summed over the rows (x profile) and over the columns (y profile)">sum</button>
+          </div>
+          <span class="muted" id="profile-note"></span>
+        </div>
+        <div class="plot" id="plot-profile"></div>
+      </div>
+      <div class="frame-side">
+        <div class="field">View
+          <div id="view" class="seg" role="group" aria-label="What the frame shows">
+            <button type="button" data-v="raw" title="the camera's frames as saved: the mean of the shots, or one shot">raw</button>
+            <button type="button" data-v="processed" title="the image as processed by awa_tools, saved in the file">processed</button>
+            <button type="button" data-v="background" title="the file's own background">background</button>
+            <button type="button" data-v="clean" title="the mean of the shots, background removed and smoothed; the beam is found here">clean</button>
+            <button type="button" data-v="improved" title="the good shots shifted to one position and averaged, with the Gaussian fit">improved</button>
+            <button type="button" data-v="fit" title="the image the fits use, as awa-preprocess keeps it: the improved stack, beam-away background, hot and dead pixels fixed, the camera's pixels at full resolution; nothing on the page changes it">fit</button>
+          </div>
+        </div>
+        <div class="field" id="frame-field">Frame
+          <div id="frame" class="seg" role="group" aria-label="The frame the improved image is drawn in">
+            <button type="button" data-v="camera" title="the camera's pixels, as it sees the screen">camera</button>
+            <button type="button" data-v="beam" title="the beam's frame, x across and y up in mm: the camera's quarter turn and fitted angle taken back (resampled for the eye; the fit is on the camera's pixels)">beam</button>
+          </div>
+        </div>
+        <p class="muted" id="view-help"></p>
+        <div class="field">Background
+          <div id="bg" class="seg" role="group" aria-label="Background of the clean image">
+            <button type="button" data-v="auto" title="the file's background if it has no beam in it, else the block median">auto</button>
+            <button type="button" data-v="away" title="each pixel's median over the dataset's frames whose beam was away from it: the light that stays while the beam moves (needs the beam to move)">beam-away median</button>
+            <button type="button" data-v="block" title="the median of blocks of the frame itself">block median</button>
+            <button type="button" data-v="dataset" title="the median of the dataset's frames (needs the beam to move)">dataset median</button>
+            <button type="button" data-v="file" title="the file's own background, as it is">file's</button>
+            <button type="button" data-v="none" title="only the frame's median level taken off">none</button>
+          </div>
+          <span class="muted" id="bg-note"></span>
+        </div>
+        <label class="check"><input id="pixels" type="checkbox"> fix hot/dead pixels</label>
+        <label class="check"><input id="mask" type="checkbox" checked> mask outside the screen</label>
+        <label class="check" title="for the eye only: the fits, sizes and every number use the image as it is, below 0 too (noise about a background that is taken off)"><input id="clip" type="checkbox"> clip at 0 (display)</label>
+        <label class="check" title="the raw frame at the camera's resolution, not block-averaged for the page: the frame grabbers' interlacing (every other line dark) shows"><input id="full" type="checkbox"> interlaced (full resolution)</label>
+        <div id="shot-controls" style="visibility: hidden">
+          <div id="shot-chips" class="chips" role="group" aria-label="Shots of the step"></div>
+          <label>Shot <span id="shot-label">1</span>
+            <input id="shot" type="range" min="-1" max="0" step="1" value="0" aria-label="Shot">
+          </label>
+        </div>
+        <table id="frame-info"><tbody></tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <section aria-label="Values against the step">
+    <h2>Values <span class="muted">(pick values to chart them against the step; the beam's position is included)</span></h2>
+    <div class="picker">
+      <div>
+        <input id="pv-filter" type="search" placeholder="filter" aria-label="Filter values">
+        <label><input id="pv-varying" type="checkbox" checked> only values that change</label>
+        <div id="pv-list"></div>
+        <p><button id="csv" type="button">Download CSV</button></p>
+      </div>
+      <div>
+        <label>x axis <select id="xaxis" aria-label="x axis"></select></label>
+        <div class="plot" id="plot-values"></div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-label="Screen geometry">
+    <h2>Screen geometry <span class="muted">(does the file's circle for each screen sit on the screen in the frames? The median frame of the beam-on steps, with the beam gone)</span></h2>
+    <p><button id="geo-run" type="button">Check the screens</button> <span class="muted" id="geo-note">reads every run file's beam-on frames, about 20 s</span></p>
+    <table id="geo" hidden><thead><tr><th>Screen</th><th>File center (row, col) [px]</th><th>Radius [px]</th><th>mm/px</th><th>Steps</th><th>Found center [px]</th><th>Found less file [px]</th><th>x, y [mm]</th><th>Verdict</th></tr></thead><tbody></tbody></table>
+    <div class="plot" id="plot-geo" hidden></div>
+  </section>
+
+  <section aria-label="Settings of the step">
+    <h2>This step <span class="muted">(the readings the file recorded; highlighted: changed since the previous step; the beam's values are in the frame's facts)</span></h2>
+    <table id="settings"><thead><tr><th>Value</th><th>Step</th><th>Previous</th><th>Range over the dataset</th></tr></thead><tbody></tbody></table>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

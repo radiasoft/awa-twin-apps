@@ -1,54 +1,165 @@
 # awa-twin-apps
 
-Simple demo apps for the AWA beamline: small apps for looking at and working with AWA data and the
-AWA twin. Each app is a subpackage of `awa_twin_apps` with its own README and console script; they
-share one install.
+A digital twin of the AWA beamline, and the programs around it: tools that check and repair AWA's data, viewers of the
+data and of the twin against it, the same lattice in several codes, the twin's calibration from the data, and a
+virtual accelerator that AWA's own control code runs against. Each program is a subpackage of `awa_twin_apps` with a
+console script; they share one install.
 
-| App | Command | What it does |
+| Program | Command | What it does |
 |---|---|---|
-| Twin viewer | `awa-twin-viewer` | The AWA twin at a recorded scan's settings, step by step, beside the measurement (in progress: see [awa-twin-viewer-plan.md](awa-twin-viewer-plan.md)) |
+| Data checks | `python utils/check_data.py DATA`, `python utils/fix_data.py DATA` | report what is wrong with AWA's data files (stale frames, beam in the background, repeated frames, saturation, interlacing, hot and dead pixels); repair the stale steps' settings in place |
+| Image viewer | `awa-image-viewer DATA` | the camera frames step by step, how the beam is found, its flags and trust |
+| Data viewer | `awa-data-viewer DATA` | the frames and every logged value, step by step, with a beamline drawing and charts |
+| Lattice codes | `awa-lattice-report OUT` | the same lattice in RF-Track (the twin), OPAL, Impact-T and OPAL-to-Cheetah hybrids, from one state and one cathode bunch, compared in an HTML report |
+| Preprocessing | `awa-preprocess DATA` | measures every dataset once and keeps it beside the data, for the viewers and the fits |
+| Calibration | `awa-calibrate-trims DATA OUT.json` | the trims' kicks per ampere, the screens' offsets and each run's launch, fitted to the beam's centroids |
+| Size fit | `awa-calibrate-sizes DATA OUT.json` | the gun, laser spot and linacs fitted to the beam's sizes (exploratory: not part of the calibration yet) |
+| Twin viewer | `awa-twin-viewer DATA` | the twin at each recorded step's settings, beside the measurement |
+| Virtual accelerator | `awa-virtual-accelerator DATA` | a Channel Access IOC with AWA's PV names whose beam is the twin's, for AWA's tools to run against |
+
+Reports, each as a page and a PDF to share:
+
+- how the twin uses each recorded value (as logged, fitted, flipped, or not used) and where it puts the elements:
+  [reports/calibration/report.html](reports/calibration/report.html) ([PDF](reports/calibration/report.pdf));
+- the lattice codes compared: [reports/lattice/report.html](reports/lattice/report.html)
+  ([PDF](reports/lattice/report.pdf));
+- AWA's beam centering (awa_tools) run against the twin through the virtual accelerator:
+  [reports/va/centering.html](reports/va/centering.html) ([PDF](reports/va/centering.pdf)).
+
+## For the team: running the apps and fits
+
+Install once (next section), then, with `DATA` the directory of AWA's run files:
+
+1. **Repair the data** (once per new data set; it edits the files in place, so copy them first):
+   `python utils/check_data.py DATA` reports problems, `python utils/fix_data.py DATA` fixes the stale steps.
+2. **Preprocess** (optional; the viewers otherwise do it on first use): `awa-preprocess DATA --jobs 12`, about 3 minutes.
+3. **Look at the data**: `awa-image-viewer DATA` (http://127.0.0.1:8061) and `awa-data-viewer DATA`
+   (http://127.0.0.1:8060). Pick a dataset and step; Play steps through a run.
+4. **Compare the twin with the data**: `awa-twin-viewer DATA` (http://127.0.0.1:8070). It starts in a minute or two;
+   uncheck "quick" to run the full twin on the step on view.
+5. **Calibrate the trims**: `awa-calibrate-trims DATA my_calibration.json --tied` (about 30 s). The twin viewer and
+   the virtual accelerator use `awa_twin_apps/fits/trim_calibration_12_tied.json` unless given `--fit my_calibration.json`.
+6. **Compare the lattice codes**: `awa-lattice-report OUT` (needs OPAL and Impact-T; about 10 minutes), then open
+   `OUT/report.html`.
+7. **Run AWA's tools against the twin**: `awa-virtual-accelerator DATA`, then point
+   awa_tools at it (`EPICS_CA_ADDR_LIST`, `EPICS_CA_MAX_ARRAY_BYTES` at least 10 MB) and run, e.g., the beam centering.
+
+Every program takes `--port` (the viewers) or `--help`. The size fit (`awa-calibrate-sizes`) is exploratory and
+paused until AWA calibrates the gun's solenoids and the linacs.
 
 ## Install
 
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install -e .
+.venv/bin/pip install -e '.[twin,fit,va,test]'
 ```
 
-The twin itself comes from [lume-rftrack](https://github.com/lume-science/lume-rftrack)'s
-`examples/awa-zone-twin`, which is not on PyPI.
+The extras: `twin` the twin's (lume-rftrack, openpmd-beamphysics), `fit` the calibration's and the hybrids' (Cheetah,
+lume-applications, torch, scipy), `va` the virtual accelerator's (lume-base, lume-pva, pcaspy). The twin itself is
+lume-rftrack's `examples/awa-zone-twin`, which is not on PyPI; `lattices/` has local copies of it and of AWA's RF-Track,
+OPAL and Impact-T lattices (`--twin-dir lattices/rftrack/twin` runs the twin's copy; [lattices/README.md](lattices/README.md)).
+OPAL and Impact-T (for `awa-lattice-report`) are separate installs. Nothing here needs awa_tools: the virtual
+accelerator serves the PVs of a copy of its YAML (`awa_twin_apps/va/yaml/`); awa_tools is only the client run against it.
 
-## Data
+## The data, and what is known about it
 
-The data lives outside this repository. Apps take the data directory as an argument.
+The data lives outside this repository; every program takes its directory as an argument. AWA's run files (HDF5,
+`NNNN_<date>_<time>` entries, as the AWA notebooks' `save_data()` writes) and scan files are read by `scans.py`, their
+frames analysed by `beam_image.py` (de-interlacing, cleaning, finding and fitting the beam, flags and trust).
 
-## Run the twin viewer
+`awa_twin_apps/hints.yaml` (read by `hints.py`) holds what the data has wrong or leaves out that its files do not say,
+each with its evidence: turned cameras, trims that drive the other plane or kick the other way, the trims' types and
+kicks per ampere, the klystrons' linacs, when the LLRF readbacks were not logged, which backgrounds are not trusted,
+the runs that share a launch, the K2 scan's crest and quads, the EEX dipole's momentum.
+
+Before fitting, check and repair the data (the originals are not kept: back them up first):
 
 ```bash
-awa-twin-viewer data-dir [--twin-dir DIR] [--port N] [--particles N] [--threads N]
+python utils/check_data.py DATA [--json REPORT.json]
+python utils/fix_data.py DATA [--dry-run]
 ```
 
-Then open <http://127.0.0.1:8070>.
+`check_data` labels a run's stale frames (a frame showing the beam of the setting before: awa_tools read the image
+before the trims had moved; AWA has the fix) from the steps' positions against their trims.
+`fix_data` sets a stale step's trims to those its frame was taken at, marks it `adjusted` with what it changed, and
+marks a step too near to tell `untrusted`; the readers then leave that step out (`stale?`) and drop the backgrounds the
+hints do not trust.
 
-- `data-dir` is the directory of the scan files.
-- `--twin-dir` is the twin's `twin/` directory. By default the viewer finds the lume-rftrack
-  repository that `lume_rftrack` is imported from (the parent of the package directory) and uses
-  its `examples/awa-zone-twin/twin`. That works for an editable install or a checkout, so the
-  viewer runs whatever is in that working tree; with a regular install into `site-packages` there
-  is no `examples/` directory, so pass `--twin-dir`.
-- `--port` defaults to 8070, `--particles` (the macroparticles zone 1 tracks) to 2000, and
-  `--threads` is the RF-Track thread count.
-- The first step takes about 50 s while the twin builds and tracks; the rest of that dataset is
-  then simulated in the background.
+`awa-preprocess DATA` measures every dataset once and keeps it beside the data (`<DATA>-preprocessed/`), for the
+viewers; a file is made again when its data files or the code or hints that make it change.
 
-## Adding an app
+## Viewers
 
-1. Create `awa_twin_apps/<app>/` with an `__init__.py`, the app's modules and a `README.md`.
-   Browser assets go in `awa_twin_apps/<app>/static/`; the `*/static/**` pattern in
-   `pyproject.toml` packages them.
-2. Add its console script under `[project.scripts]` in `pyproject.toml`, named `awa-<app>`.
+```bash
+awa-image-viewer DATA [--port N]
+awa-data-viewer DATA [--port N]
+awa-twin-viewer DATA [--port N] [--twin-dir DIR] [--fit FILE] [--aperture-mm MM] [--particles N] [--threads N]
+```
+
+- The **image viewer** (default port 8061) shows a step's frame as saved (`raw`, at full resolution with
+  "interlaced"), as awa_tools processed it (`processed`), cleaned (`clean`), or the good shots stacked on the beam
+  with its Gaussian fit (`improved`), and the step's flags and trust. When `beam_image.py` changes the page shows the
+  step again.
+- The **data viewer** (default port 8060) adds every logged value, those that changed highlighted, a chart of the ones
+  picked, and the beamline drawn from the twin's sources.
+- The **twin viewer** (default port 8070) runs the twin at each step's settings: the trims at the calibration's kicks
+  per ampere (`--fit`, default `awa_twin_apps/fits/trim_calibration_12_tied.json`), each run's launch as kicks at DT1
+  and DT2, the screens' fitted offsets added; the hints' knobs where the logged ones are wrong (the K2 scan's L1 and L2
+  phases and zone 2's quads, the EEX dipole). It starts with a quick twin (500 macroparticles, coarse space charge) and
+  runs the step on view with the full one when "quick" is unchecked. The K2 scan's dataset goes through the EEX bend to
+  EYG1, drawn in the beamline when it is selected.
+
+## Lattice codes
+
+```bash
+awa-lattice-report OUT [--state STATE.yaml] [--codes CODE...] [--rerun CODE...]
+```
+
+Runs RF-Track (the twin), OPAL, Impact-T and OPAL handing its beam to Cheetah after the gun's solenoids or after the
+last field map, at a machine state (`lattices/state_2026-11-19.yaml`) from one cathode bunch, keeps each run in `OUT`,
+and writes `OUT/report.html`: the cathode bunch, the beamline, the rms size and energy along z, each code's beam at each
+screen, and the screens' numbers (the 2026-11-19 state's, 2 nC: [reports/lattice/report.html](reports/lattice/report.html)). The hybrids track the linacs through their field map in torch (`codes/hybrid.py`), so
+gradients pass through them.
+
+## Calibration
+
+```bash
+awa-calibrate-trims DATA OUT.json [--method lsq|adam|nm] [--tied] [--steps N]
+```
+
+Fits a centroid model of the beamline (`fitting/trims.py`: from 0.55 m, the linacs' field map, the linac solenoids,
+zone 2's quads; its responses agree with RF-Track's within 4%) to the trusted steps' centroids: each trim's kick per
+ampere (`--tied`: one per trim type, the hints' signs), each screen's offset, each run's launch, with priors. Least
+squares with an autograd Jacobian (`lsq`), lume-applications' `calibrate_model` (`adam`), or Nelder-Mead (`nm`). The
+calibrations are in `awa_twin_apps/fits/` ([fits/README.md](awa_twin_apps/fits/README.md)).
+
+## Virtual accelerator
+
+```bash
+awa-virtual-accelerator DATA [--run RUN] [--step N] [--fit FILE] [--particles N] [--yaml-dir DIR]
+```
+
+Serves every PV of awa_tools' Zone1 and Zone2 YAML (our copy in `awa_twin_apps/va/yaml/`; `--yaml-dir` for another,
+e.g. a newer awa_tools' `awa_tools/db/package_data/yaml`) and the frame grabber's over Channel Access (lume-pva), starting at a
+recorded step's state. The magnets settle as AWA's notes describe (solenoids at once, quads and trims in about a
+second, the trims' readbacks a steady offset above), the mirrors take up their backlash, the screens' actuators take
+5 s in and 2.5 s out, and the camera takes a frame every 0.5 s of the twin's beam at the selected screen. The twin runs a
+new setting in 5-30 s; meanwhile the frames show its latest beam, and `TWIN:BEAM:CURRENT` says which a frame is, for a
+client to wait on (awa_tools' `frame_ready_pv`). A client needs only the IOC's address (`EPICS_CA_ADDR_LIST`) and
+`EPICS_CA_MAX_ARRAY_BYTES` of at least 10 MB.
+
+## Tests
+
+```bash
+PYTHONPATH=. pykern test tests
+```
+
+Two kinds are left out unless asked for: the ones on the real data (`AWA_DATA=<data dir>`) and the twin's own tracking
+(`AWA_TWIN_TEST=1`).
+
+## Adding a program
+
+1. Create `awa_twin_apps/<program>/` with an `__init__.py` and its modules; browser assets go in its `static/`.
+2. Add its console script under `[project.scripts]` in `pyproject.toml`, named `awa-<program>`.
 3. Take the data directory as a command-line argument.
 4. Add a row to the table above.
-
-Code that a second app needs from an existing one moves into a shared module of `awa_twin_apps` at
-that point, not before.

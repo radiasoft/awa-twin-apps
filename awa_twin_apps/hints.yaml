@@ -1,0 +1,137 @@
+# What the AWA data has wrong or leaves out that its files do not say, each with its evidence. Read by hints.py.
+
+# Cameras installed turned: the degrees (a multiple of 90) the frame shows the beam's (x, y) turned by; (-y, x) for 90.
+cameras:
+  DYG5:
+    rotation_deg: 180
+    evidence: >-
+      2026-11-26: its frame's x follows the y trim of DT8 and its y the x trim (with trims below), and the twin's image
+      against it, by eye, is turned half round. The holder's light says upright: not settled.
+  EYG1:
+    rotation_deg: -90
+    evidence: >-
+      The twin bends a beam of more momentum to more negative x; the beam on EYG1 is highest in y at K2's crest (the K2
+      scan), so the camera's y is the twin's -x. The sign of its x: the K2 scan fitted through the bend (2026-11-29,
+      the EEX dipole tied to the crest beam) fits its 79 steps to 0.57 mm rms in the bend
+      plane with the camera's x (turned back) as the twin's, and needs K2's voltage below zero (-0.23) the other way.
+
+# Trims whose PV names the other plane, or kick the other way: the twin's corrector knob each one drives.
+trims:
+  XCZ2002:
+    twin: DT8_strength_y
+    evidence: >-
+      On DYG5 the beam moves along the frame's y with XCZ2002's setpoint (DYG5 turned 180); nothing between DT8 and
+      YAG5 turns the beam (zone 2 has no solenoid, the quads were off).
+  YCZ2002:
+    twin: DT8_strength_x
+    evidence: As XCZ2002.
+
+# The trims' types (awa_tools' YAML: zone 1's XCZ/YCZ 1001-1006 are short_trim, zone 2's 2001-2006 long_trim), by the
+# twin's corrector, each type's kick per ampere [T mm/A] where it is known (a fit's prior and start; a long trim's is
+# not known before the fit), and its length [m] (the twin's layout, from AWA's RF-Track lattice: 1.5 and 3.38 inches;
+# awa_tools' YAML has l_eff 0).
+#
+# Physics: a small iron-yoked dipole's gap field is B = mu0 N I / g (N turns, current I, gap g), so its kick per ampere
+# is the field integral per ampere, mu0 N L_eff / g, L_eff its length plus about a gap of fringe. The trims' fit of
+# 2026-11-30 (fitting/calibrate.py --tied, 247 steps) gives 0.279 +- 0.002 T mm/A for the short trims and 0.64 +- 0.02
+# for the long: a ratio of 2.30 +- 0.06, the lengths' 2.25 (0.0859 / 0.0381), so one design at two lengths with a small
+# fringe. 0.279 T mm/A over 38.1 mm is 7.3 G/A (0.73 mT/A): N / g = B / (mu0 I) = 580 turns per metre of gap, about
+# 25-30 turns on a 4-5 cm gap (a 1.5-2 inch pipe). Estimate: kick per ampere = 7.3 G/A x the trim's length. To check
+# against the magnets' turns and gap, or a measured field integral (asked of AWA).
+trim_types:
+  short:
+    trims: [DT1, DT2, DT3, DT4, DT5, DT6]
+    t_mm_per_a: 0.27
+    length_m: 0.0381
+  long:
+    trims: [DT7, DT8, DT9, DT10, DT12, ET2]
+    t_mm_per_a: null
+    length_m: 0.085852
+
+# Trim planes that kick the other way from the twin's convention (a coil's polarity or its wiring, or a camera's
+# mirror): the sign of the twin knob's kick per ampere. Fitted, not confirmed by AWA.
+trim_signs:
+  DT6_strength_x:
+    sign: -1
+    evidence: >-
+      The trims' fit of 2026-11-29 (fitting/calibrate.py, 247 steps): -0.31 +- 0.08 T mm/A with ten gains free;
+      with one factor per trim type, DT6's y freed, -0.30 +- 0.08 in y too: the size of a short trim, reversed in both
+      planes. From the two DYG4 centering runs alone (8 steps, 0.5 A of range): to be confirmed by AWA.
+  DT6_strength_y:
+    sign: -1
+    evidence: As DT6_strength_x.
+  DT8_strength_x:
+    sign: -1
+    evidence: >-
+      Every trims' fit since 2026-11-26 (fits/README.md), DYG5 turned 180 and DT8's planes swapped as above: -0.62 +-
+      0.03 T mm/A, y +0.63 +- 0.02. A coil's polarity, or DYG5's camera mirrored: AWA.
+
+# The linacs each klystron feeds, used to switch a klystron's linacs off (its amplitude below off_below). AWA's notes;
+# awa_tools' YAML has K3 L3 L4 and K4 L5 L6. The K2 scan through EYG1 fits K4's two linacs off either way.
+klystrons:
+  G4: {linacs: [Gun], off_below: 100.0}
+  K2: {linacs: [L1, L2], off_below: 100.0}
+  K3: {linacs: [L3, L5], off_below: 100.0}
+  K4: {linacs: [L4, L6], off_below: 100.0}
+
+# When the gun's LLRF amplitude (G4) reads under its off_below at a step with a beam on the screen, the LLRF readbacks
+# were not being logged (every klystron reads 0-7: 2026-11-19 20:17-21:20 and AWA_prep_data's first file), not off: the
+# gun cannot be off with a beam. Such a step's linacs are taken as these (K4's off, as in every logged run that evening).
+llrf_not_logged:
+  linacs_off: [L4, L6]
+  evidence: >-
+    G4, K2, K3 read 0-7 together, with the beam on DYG1/DYG2; every run from 21:43 logs G4 2570-2590, K2 5680-5700,
+    K3 6475, K4 13-17. The DT1 centering runs fitted 3-4 mm rms worse with their linacs taken as off.
+
+# Runs at one state upstream of the hybrids' first handover (the laser's spot, the gun and its solenoids), which a fit
+# gives one launch; any other run gets its own. Times are local, as the files' entries.
+launch_groups:
+  2026-11-19 21:51-22:22:
+    from: 2026-11-19T21:51:00
+    to: 2026-11-19T22:30:00
+    evidence: >-
+      The late centering series (DYG1 21:51 to DYG5 22:22), taken as one state throughout this project
+      (lattices/state_2026-11-19.yaml). Fitted with a launch per run, the two DYG4 runs' launches took up DT6's effect
+      (its gain went to 0.02); with one launch for the series DT6's x gain is -0.31 and every screen fits as well.
+
+# The K2 phase scan through the EEX branch (AWA_K2_Scan, 2026-11-19 23:00): K2's LLRF phase readback against L1's and
+# L2's crest (the twin's L1_phid, L2_phid are the readback less it; other runs' readbacks have another reference, so
+# only this scan's are used), EYG1's offset [mm] (the twin's frame, the camera turned back), and zone 2's quads off:
+# their readbacks swing to K1 13-29 /m^2 through the scan while the beam on EYG1 holds still, so they are not fields.
+k2_scan:
+  datasets: AWA_K2_Scan
+  crest_deg: 247.1
+  eyg1_offset_mm: [16.3, -12.6]
+  quads_off: true
+  evidence: >-
+    Fitted 2026-11-29: each step's centroid through the field-map linacs (L1, L2 at the
+    readback less the crest), the tied trims' calibration, the EEX dipole tied to the crest beam (45.1 MeV/c); K2 at its
+    nominal field: crest 247.1 +- 0.6 deg, 0.79 mm rms in the bend plane (3.3 in y, unexplained).
+    With K2's field free: 1.30 +- 0.17 times nominal, crest 247.6 +- 0.5, 0.57 mm: K2 is kept nominal until AWA's LLRF
+    calibration (a lower energy upstream would read the same). The scan's turning point gave 247.7 before. EYG1's
+    offset is the twin's (the quick twin at these hints, 20 trusted steps across the scan): the data less the twin,
+    x 16.3 +- 0.8 mm (the twin follows the scan's bend-plane curve to 0.8 mm rms), y -12.6 +- 3.0.
+
+# EEX dipole 1's field (DPZ2001's current is logged but not calibrated): the momentum [MeV/c] it bends by its design
+# angle, which the twin runs an EYG1 dataset with unless it is edited.
+eex_dipole:
+  p_mev: 44.9
+  evidence: >-
+    Set, by assumption, to bend the beam at K2's crest onto EYG1, as the operators would: the twin's beam at YAG5 on
+    2026-11-19 (K4's linacs off) is 44.4 MeV kinetic, 44.9 MeV/c. The K2 scan's positions on EYG1 cannot fit it: any
+    momentum from 50 to 75 MeV/c fits with an offset at EYG1 from +129 to -40 mm (fits/README.md). Zone 2's design
+    momentum, 60 MeV/c, puts the twin's beam 50-120 mm off EYG1.
+
+# Readbacks to use in place of the setpoint: a solenoid's bctrl reads 0 in the run files.
+readbacks:
+  solenoids: bact
+
+# Devices a run file does not log keep their value from the latest earlier step that did, in any file of the data.
+carry_unlogged: true
+
+# Backgrounds saved before this date are not used: those of 2026-11-19 hold the beam (read before the shutter closed).
+backgrounds_trusted_from: 2026-11-20
+
+# Frames saved before this date may be stale (awa_tools read the image before the trims moved); the data's settings
+# are corrected by utils/fix_data.py. Later data is taken as having awa_tools' fix.
+stale_frames_before: 2026-11-20

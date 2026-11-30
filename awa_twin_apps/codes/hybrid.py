@@ -1,0 +1,382 @@
+"""OPAL to Cheetah: OPAL's beam at a handover (`state["handover_m"]`: after the gun's solenoids, or after the last
+field map) carried on in Cheetah to YAG4 and through zone 2 to YAG5 (`run()`); any code's beam at a handover carried
+on the same way (`carry()`: the twin's, RF-Track's, for the size fit).
+
+From the handover the lattice is: the solenoids' on-axis fields (`SOLENOID_MAPS`: what is left of SolBF's and SolM's,
+the linac solenoids) sliced into hard-edged `Solenoid`s of `SOL_DZ`; the linacs on (L1, L2, L3, L5) tracked through
+their field map (`_linac()`: its on-axis field and the paraxial fields off axis, in steps of `LINAC_DZ`, each particle
+at its own time, the linac at its crest for the beam's centre, off it by the state's lags), as Cheetah's `Cavity`
+(Rosenzweig-Serafini) left the beam 10-60% too large downstream (at 1 pC too: its focusing at 9-18 MeV, not the space
+charge); space charge (`SpaceChargeKick`, `SC_GRID`) after every step of at most `SC_DZ`, in the linacs too; zone 2's
+quads from the twin's layout, at the state's K1. OPAL's mechanical momenta
+at the handover, where a solenoid's field may still be, are made canonical, as a hard-edged slice's coordinates are
+between slices.
+
+:copyright: Copyright (c) 2026 RadiaSoft LLC.  All Rights Reserved.
+:license: http://www.apache.org/licenses/LICENSE-2.0.html
+"""
+
+from __future__ import annotations
+
+import functools
+import pathlib
+import time
+
+import numpy
+
+from awa_twin_apps.codes import beam, opal, state as code_state
+
+# The speed of light [m/s].
+C = 299792458.0
+# The linacs' frequency [Hz].
+FREQ = 1300.000246545728e6
+# The linacs on, by the klystron whose lag they take.
+LINACS = {"L1": "K2", "L2": "K2", "L3": "K3", "L5": "K3"}
+# The tracking step through a linac's map [m].
+LINAC_DZ = 0.001
+# A linac's map's length [m], as the lattices center it.
+LINAC_L = 1.20713
+# The linacs' map (lattices/opal/awa_fieldmaps_2D, OPAL's 2DDynamic: its on-axis Ez first).
+LINAC_MAP = "driveLinac2D.T7"
+# The map's peak on axis [MV/m] (OPAL's VOLT).
+LINAC_MV_M = 22.0
+# The electron's rest energy [eV] and mass [kg].
+M_E_EV = beam.M_E_MEV * 1e6
+M_E_KG = 9.1093837015e-31
+# Zone 2's design momentum [MeV/c], as the twin's quads' K1 are given at.
+P_DESIGN_MEV = 60.0
+# Space charge: the longest step between kicks [m] in zone 1 and in zone 2, and the grid.
+SC_DZ = 0.02
+SC_DZ_ZONE2 = 0.2
+SC_GRID = (32, 32, 32)
+# The solenoids' maps (lattices/opal/awa_fieldmaps_2D): file, peak on axis [T] at the reference current [A], the
+# state's current, where the map's z = 0 is (the element's position less the map's offset to it).
+SOLENOID_MAPS = (
+    ("GUNSOL_BF550A.T7", 0.1201813, 550.0, "SolBF", None, 0.0),
+    ("GUNSOL_M440A.T7", 0.2860568, 440.0, "SolM", "SolM", 0.31),
+    ("LINSOL_LB_500A.T7", 0.4458, 500.0, "SolL1", "SolL1", 0.5),
+    ("LINSOL_500A.T7", 0.4881, 500.0, "SolL2", "SolL2", 0.5),
+    ("LINSOL_500A.T7", 0.4881, 500.0, "SolL4", "SolL4", 0.5),
+)
+# The solenoid slices' length [m].
+SOL_DZ = 0.005
+
+
+def elements(state: dict, z_start: float) -> list:
+    """The lattice from `z_start` to YAG5: (kind, z_start, z_end, parameter) in order; kinds `sol` (its field [T]),
+    `cavity` (its field map's extent; its phase from crest [deg]), `screen` (its name), `quad` (its K1 [1/m^2] at
+    `P_DESIGN_MEV`, and its length: (k1, l))."""
+    p = code_state.positions()
+    cav = []
+    for n, k in LINACS.items():
+        if n in state["linacs_off"]:
+            continue
+        a = p[n] - LINAC_L / 2
+        if a >= z_start:
+            cav.append(("cavity", a, a + LINAC_L, state["lags_deg"].get(k, 0.0)))
+    two = _zone2()
+    scr = [("screen", z, z, n) for n, z in {**{s: p[s] for s in p if s.startswith("YAG")}, **two["screens"]}.items()
+           if n in state["screens"] and z > z_start]
+    quads = [("quad", z, z + l, (state["quads_k1"].get(n, 0.0), l)) for n, z, l in two["quads"]]
+    out = list(cav) + scr + [q for q in quads if q[3][0]]
+    z, end = z_start, p["YAG4"]
+    while z < end - 1e-9:
+        c = [x for x in cav if x[1] <= z + 1e-9 < x[2]]
+        if c:
+            z = c[0][2]
+            continue
+        n = min([x[1] for x in cav if x[1] > z + 1e-9] + [end])
+        dz = min(SOL_DZ, n - z)
+        b = field(state, z + dz / 2)
+        if abs(b) > 1e-7:
+            out.append(("sol", z, z + dz, b))
+        z += dz
+    return sorted(out, key=lambda e: (e[1], e[0] != "screen"))
+
+
+def field(state: dict, z: float) -> float:
+    """The solenoids' on-axis Bz [T] at `z` [m] at the state's currents."""
+    return float(sum(numpy.interp(z, zz, b * state["solenoids_a"][n], 0.0, 0.0) for zz, b, n in _maps()))
+
+
+def half_drift(x, y, t, px, py, pz, dz: float):
+    """Half a step `dz` of free flight: positions and times."""
+    import torch
+
+    g = torch.sqrt(1 + px**2 + py**2 + pz**2)
+    h = dz / 2
+    return x + px / pz * h, y + py / pz * h, t + h * g / (pz * C)
+
+
+def linac_crest(pz: float) -> float:
+    """The phase [rad] at which one particle on axis at `pz` [beta gamma], entering the map at t = 0, gains the most
+    energy (`linac_pz()`, all of a search's phases at once)."""
+    g = numpy.deg2rad(numpy.arange(0, 360, 10.0))
+    best = g[numpy.argmax(linac_pz(pz, g))]
+    for s in (2.0, 0.5, 0.1):
+        c = best + numpy.deg2rad(numpy.arange(-5, 6) * s)
+        best = c[numpy.argmax(linac_pz(pz, c))]
+    return float(best)
+
+
+def linac_kick(x, y, px, py, pz, t, ez, dez, dz: float, phi):
+    """The momenta [beta gamma] after the linac's fields (`ez` [V/m] on axis and its derivative `dez` [V/m^2] at the
+    step's middle) act over `dz`, at phase `phi`."""
+    import torch
+
+    th = 2 * numpy.pi * FREQ * t + phi
+    g = torch.sqrt(1 + px**2 + py**2 + pz**2)
+    vz = C * pz / g
+    dt = dz / vz
+    # q/(m c) for an electron, per V/m and per second: d(beta gamma)/dt = (q/(m c)) E
+    k = -1.602176634e-19 / (M_E_KG * C)
+    c, s = torch.cos(th), torch.sin(th)
+    f = -0.5 * dez * c + vz / (2 * C**2) * (2 * numpy.pi * FREQ) * ez * s
+    return px + k * x * f * dt, py + k * y * f * dt, pz + k * ez * c * dt
+
+
+def linac_pz(pz: float, phi):
+    """The pz [beta gamma] of one particle on axis at `pz`, entering the map at t = 0, after the linac at phase `phi`
+    [rad]: a float, or an array of phases (one particle each) for an array of pz."""
+    import torch
+
+    dz, ez, dez = linac_steps()
+    f = torch.as_tensor(numpy.atleast_1d(phi), dtype=torch.float64)
+    z = torch.zeros_like(f)
+    x, y, px, py, p, t = z, z, z, z, z + pz, z
+    with torch.no_grad():
+        for i in range(len(ez)):
+            x, y, t = half_drift(x, y, t, px, py, p, dz)
+            px, py, p = linac_kick(x, y, px, py, p, t, ez[i], dez[i], dz, f)
+            x, y, t = half_drift(x, y, t, px, py, p, dz)
+    return float(p[0]) if numpy.ndim(phi) == 0 else p.numpy()
+
+
+@functools.cache
+def linac_steps(dz: float | None = None) -> tuple:
+    """(the step [m], Ez [V/m] and dEz/dz [V/m^2] on axis at each step's middle) through `LINAC_MAP` at `dz` (default
+    `LINAC_DZ`)."""
+    zz, e, de = _linac_map()
+    n = int(round(zz[-1] / (dz or LINAC_DZ)))
+    dz = float(zz[-1] / n)
+    m = (numpy.arange(n) + 0.5) * dz
+    s = LINAC_MV_M * 1e6
+    return dz, tuple(float(v) for v in numpy.interp(m, zz, e) * s), tuple(float(v) for v in numpy.interp(m, zz, de) * s)
+
+
+def carry(state: dict, particles: beam.Particles, z: float, charge_pc: float) -> beam.Result:
+    """`particles` (of `charge_pc` [pC] in all), at `z` [m] from the cathode, carried on in Cheetah to YAG5 at
+    `state`: the beam at the state's screens past `z`."""
+    import cheetah
+    import torch
+
+    t0 = time.time()
+    b = _from_opal(particles, charge_pc)
+    k0 = _k(field(state, z), b)
+    p = b.particles.clone()
+    # canonical: the field's vector potential's part (k = B/(2 B rho)) of each particle's transverse momentum
+    p[:, 1] = p[:, 1] + k0 * p[:, 2]
+    p[:, 3] = p[:, 3] - k0 * p[:, 0]
+    b = cheetah.ParticleBeam(particles=p, energy=b.energy, particle_charges=b.particle_charges, dtype=torch.float64)
+    env, scr = [], {}
+    yag4 = code_state.positions()["YAG4"]
+    for kind, a, e, x in elements(state, z):
+        b = _drift(b, a - z, SC_DZ if a <= yag4 else SC_DZ_ZONE2)
+        z = a
+        env.append(_point(z, b))
+        if kind == "screen":
+            scr[x] = beam.from_particle_group(b.to_openpmd_particlegroup())
+            continue
+        b = _linac(b, x) if kind == "cavity" else _element(kind, e - a, x, b)
+        z = e
+        env.append(_point(z, b))
+    e = {k: numpy.array([q[i] for q in env]) for i, k in enumerate(("z_m", "rms_x_mm", "rms_y_mm", "energy_mev"))}
+    return beam.Result(scr, e, time.time() - t0, "Cheetah, space charge " + "x".join(map(str, SC_GRID)))
+
+
+def run(state: dict, cathode, out, handover: str) -> beam.Result:
+    """Cheetah from OPAL's beam at `handover` (of `state["handover_m"]`) of the OPAL run in `out`/opal (made if it is
+    not there), to YAG5 (`carry()`)."""
+    t0 = time.time()
+    out = pathlib.Path(out)
+    d = out / "opal"
+    if not (d / f"{handover}.h5").exists():
+        opal.run(state, cathode, d)
+    r = carry(state, opal.handover(d, handover), z_m(state, handover), state["charge_pc"])
+    return beam.Result(r.screens, r.envelope, time.time() - t0, f"OPAL to Cheetah {handover} ({z_m(state, handover)}"
+                       + " m), space charge " + "x".join(map(str, SC_GRID)))
+
+
+def z_m(state: dict, handover: str) -> float:
+    """Where `handover` is [m]."""
+    return float(state["handover_m"][handover])
+
+
+def _drift(b, length: float, dz: float):
+    """A drift of `length` [m] with a space-charge kick every `dz` at most."""
+    import cheetah
+    import torch
+
+    if length <= 1e-12:
+        return b
+    n = max(1, int(numpy.ceil(length / dz)))
+    for _ in range(n):
+        b = cheetah.Drift(length=torch.tensor(length / n, dtype=torch.float64), dtype=torch.float64).track(b)
+        b = _sc(b, length / n)
+    return b
+
+
+def _element(kind: str, length: float, x, b):
+    """`b` through a quad or a solenoid slice of `length`, parameter `x` (`elements()`'s)."""
+    import cheetah
+    import torch
+
+    f = torch.float64
+    if kind == "quad":
+        pm = float(numpy.sqrt(float(b.energy) ** 2 - M_E_EV**2)) / 1e6
+        b = cheetah.Quadrupole(length=torch.tensor(length, dtype=f), k1=torch.tensor(x[0] * P_DESIGN_MEV / pm, dtype=f),
+                               dtype=f).track(b)
+        return _sc(b, length)
+    b = cheetah.Solenoid(length=torch.tensor(length, dtype=f), k=torch.tensor(_k(x, b), dtype=f), dtype=f).track(b)
+    return _sc(b, length)
+
+
+def _from_opal(p: beam.Particles, charge_pc: float):
+    """OPAL's particles (or any code's at a plane, each with its time there) as a Cheetah beam: z from each particle's
+    time behind the mean, SI momenta."""
+    import cheetah
+    import torch
+
+    pp = numpy.sqrt(p.px**2 + p.py**2 + p.pz**2)
+    beta = (pp / numpy.sqrt(1 + pp**2)).mean()
+    si = M_E_KG * C
+    xp = numpy.stack(
+        [p.x, p.px * si, p.y, p.py * si, -(p.t - p.t.mean()) * beta * C, p.pz * si, numpy.ones(len(pp))], axis=1
+    )
+    p0 = pp.mean() * M_E_EV
+    return cheetah.ParticleBeam.from_xyz_pxpypz(
+        torch.tensor(xp, dtype=torch.float64), energy=torch.tensor(numpy.hypot(p0, M_E_EV), dtype=torch.float64),
+        particle_charges=torch.full((len(pp),), charge_pc * 1e-12 / len(pp), dtype=torch.float64),
+        dtype=torch.float64,
+    )
+
+
+def _from_track(x, y, px, py, pz, t, charges):
+    """The tracker's particles (momenta [beta gamma], times [s]) as a Cheetah beam at their mean momentum: z from each
+    one's time behind the mean."""
+    import cheetah
+    import torch
+
+    pp = torch.sqrt(px**2 + py**2 + pz**2)
+    beta = (pp / torch.sqrt(1 + pp**2)).mean()
+    si = M_E_KG * C
+    xp = torch.stack([x, px * si, y, py * si, -(t - t.mean()) * beta * C, pz * si, torch.ones_like(x)], dim=1)
+    p0 = pp.mean() * M_E_EV
+    return cheetah.ParticleBeam.from_xyz_pxpypz(
+        xp, energy=torch.sqrt(p0**2 + M_E_EV**2), particle_charges=charges, dtype=torch.float64
+    )
+
+
+def _k(b: float, beam_) -> float:
+    """Cheetah's solenoid strength B/(2 B rho) [1/m] at the beam's reference momentum."""
+    p = float(numpy.sqrt(float(beam_.energy) ** 2 - M_E_EV**2))
+    return b / (2 * p / C)
+
+
+def _linac(b, lag_deg):
+    """The Cheetah beam `b` (at the linac map's start) through a linac at `lag_deg` (a float, or a torch tensor to
+    differentiate by) from its crest, to the map's end; in torch, so gradients pass through it.
+
+    Each particle is stepped through the map at its own time t: half a drift, the kick of the fields at the step's
+    middle, half a drift. On axis Ez = E0 e(z) cos(w t + phi); off it, to first order in r, Er = -(r/2) dEz/dz and
+    B_theta = (r/2c^2) dEz/dt, so the transverse force is q x [-(1/2) E0 e' cos + (vz/2c^2) w E0 e sin] (y alike). The
+    phase phi is where the beam's centre (one particle on axis at its mean momentum) gains the most energy (found
+    without gradients: a reference), plus the lag. Space charge every `SC_DZ`, through Cheetah (the particles handed
+    to it and back, `_to_track()`, `_from_track()`)."""
+    import torch
+
+    dz, ez, dez = linac_steps()
+    x, y, px, py, pz, t = _to_track(b)
+    q = b.particle_charges
+    with torch.no_grad():
+        crest = linac_crest(float(pz.mean()))
+    phi = crest + torch.deg2rad(torch.as_tensor(lag_deg, dtype=torch.float64))
+    every = max(1, int(round(SC_DZ / dz)))
+    n = len(ez)
+    for i in range(n):
+        x, y, t = half_drift(x, y, t, px, py, pz, dz)
+        px, py, pz = linac_kick(x, y, px, py, pz, t, ez[i], dez[i], dz, phi)
+        x, y, t = half_drift(x, y, t, px, py, pz, dz)
+        if (i + 1) % every == 0 or i == n - 1:
+            c = _sc(_from_track(x, y, px, py, pz, t, q), dz * ((i + 1) % every or every))
+            # Cheetah's times are from the bunch's centre: the linac's phase needs the clock it was on
+            t0 = t.mean()
+            x, y, px, py, pz, t = _to_track(c)
+            t = t + t0
+    return _from_track(x, y, px, py, pz, t, q)
+
+
+@functools.cache
+def _linac_map() -> tuple:
+    """(z [m] from the map's start, Ez on axis over its peak, its derivative [1/m]) of `LINAC_MAP`."""
+    f = code_state.LATTICES / "opal" / "awa_fieldmaps_2D" / LINAC_MAP
+    l = f.read_text().splitlines()
+    g = l[1].split()
+    n = int(g[2]) + 1
+    ez = numpy.array([float(r.split()[0]) for r in l[4 : 4 + n]])
+    zz = numpy.linspace(float(g[0]), float(g[1]), n) / 100
+    e = ez / abs(ez).max()
+    return zz, e, numpy.gradient(e, zz)
+
+
+@functools.cache
+def _maps() -> list:
+    """Each solenoid's on-axis field per ampere: (z [m], Bz [T/A], its state name)."""
+    p = code_state.positions()
+    res = []
+    for f, peak, ref, n, at, offset in SOLENOID_MAPS:
+        l = (code_state.LATTICES / "opal" / "awa_fieldmaps_2D" / f).read_bytes().decode().splitlines()
+        r, g = l[1].split(), l[2].split()
+        d = numpy.array([[float(x) for x in t.split()] for t in l[3:] if t.strip()]).reshape(-1, int(r[2]) + 1, 2)
+        b = d[:, 0, 1]
+        z0 = 0.0 if at is None else p[at] - offset
+        zz = numpy.linspace(float(g[0]), float(g[1]), int(g[2]) + 1) / 100 + z0
+        res.append((zz, b / abs(b).max() * peak / ref, n))
+    return res
+
+
+def _point(z: float, b) -> tuple:
+    """(z, rms x, rms y [mm], mean kinetic energy [MeV]) of the beam `b` at `z`."""
+    return (z, float(b.sigma_x) * 1e3, float(b.sigma_y) * 1e3, (float(b.energy) - M_E_EV) / 1e6)
+
+
+def _sc(b, length: float):
+    import cheetah
+    import torch
+
+    if length <= 1e-12:
+        return b
+    return cheetah.SpaceChargeKick(effect_length=torch.tensor(length, dtype=torch.float64), grid_shape=SC_GRID,
+                                   dtype=torch.float64).track(b)
+
+
+def _to_track(b) -> tuple:
+    """A Cheetah beam's particles as the tracker's: x, y [m], px, py, pz [beta gamma], t [s] from the bunch's centre
+    (Cheetah's `to_xyz_pxpypz()`: torch, so gradients pass)."""
+    xp = b.to_xyz_pxpypz()
+    si = M_E_KG * C
+    pz = xp[:, 5] / si
+    g = (1 + (xp[:, 1] / si) ** 2 + (xp[:, 3] / si) ** 2 + pz**2).sqrt()
+    return xp[:, 0], xp[:, 2], xp[:, 1] / si, xp[:, 3] / si, pz, -xp[:, 4] / (C * pz.mean() / g.mean())
+
+
+@functools.cache
+def _zone2() -> dict:
+    """Zone 2's screens {name: z} and quads [(name, z start, length)] from the twin's layout (`layout.elements()`)."""
+    from awa_twin_apps import layout
+
+    e = [x for x in layout.elements(code_state.TWIN_DIR) if x["zone"] == 2]
+    return {
+        "screens": {x["name"]: x["z_m"] for x in e if x["kind"] == "screen"},
+        "quads": [(x["name"], x["z_m"], x["width_m"]) for x in e if x["kind"] == "quadrupole"],
+    }

@@ -1,0 +1,540 @@
+######################
+# Zone 1 Config File #
+######################
+
+lasers:
+  drive_laser:
+    controls_information:
+      PVs:
+        shutter: Laser:Shutter:Ctrl
+      control_name: drive_laser
+    metadata:
+      shutter_closed: 0
+      shutter_open: 1
+      shutter_settle: 0.5  # s after moving the shutter before images and charge reflect it
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']  # The beam path. Use for searching. Either Straight_Through or EEX
+      sum_l_meters: 0
+
+cavities:
+  G4:
+    controls_information:
+      PVs:
+        amplitude: LLRF:K1:AmpRBV
+        phase: LLRF:K1:PhRBV
+        rf_enable: XXXX
+        mode_config: XXXX
+      control_name: G4
+    metadata:
+      area: Zone_1  # The area or zone. Use for searching
+      beam_path: ['Straight_Through', 'EEX']  # The beam path. Use for searching. Either Straight_Through or EEX
+      sum_l_meters: 0
+
+  K2:
+    controls_information:
+      PVs:
+        amplitude: LLRF:K2:AmpRBV
+        phase: LLRF:K2:PhSet
+        rf_enable: XXXX
+        mode_config: XXXX
+      control_name: Linac1&2
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      sum_l_meters: 1.1875
+
+  K3:
+    controls_information:
+      PVs:
+        amplitude: LLRF:K3:AmpRBV
+        phase: LLRF:K3:PhRBV
+        rf_enable: XXXX
+        mode_config: XXXX
+      control_name: Linac3&4
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      sum_l_meters: 3.8545
+
+  K4:
+    controls_information:
+      PVs:
+        amplitude: LLRF:K4:AmpRBV
+        phase: LLRF:K4:PhRBV
+        rf_enable: XXXX
+        mode_config: XXXX
+      control_name: Linac5&6
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      sum_l_meters: 5.4039
+
+mirrors:
+  M1:
+    controls_information:
+      PVs:
+        mctrl: L:LR:m1.VAL
+        mact: L:LR:m1.RBV
+        ctrl: L:LR:m1.MOVN
+      control_name: M1
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      min: -2.0
+      max: 2.0
+      m_tolerance: 0.001
+      sum_l_meters: 0.0
+
+  M2:
+    controls_information:
+      PVs:
+        mctrl: L:LR:m2.VAL
+        mact: L:LR:m2.RBV
+        ctrl: L:LR:m2.MOVN
+      control_name: M2
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      min: -2.0
+      max: 2.0
+      m_tolerance: 0.001
+      sum_l_meters: 0.0
+
+
+charges:
+  FC1:
+    controls_information:
+      PVs:
+      control_name: FaradayCup
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      sum_l_meters: 0.5842
+
+  ICT1:
+    controls_information:
+      PVs:
+        charge_nC: AWAVXI11ICT:Ch1
+      control_name: AWAVXI11ICT
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      sum_l_meters: 2.7559  # random data for validation with slac_tools
+
+
+magnets:
+  # BFSol at the moment shoudl be manually adjusted for now
+  BFSol:
+    controls_information:
+      PVs:
+        bact: SOLN:ZONE1:090:BACT
+        bctrl: SOLN:ZONE1:090:BCTRL
+        ctrl: SOLN:ZONE1:090:READY
+      control_name: DS1
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      type: Bucking_Solenoid
+      l_eff: 0.0
+      b_tolerance: 2  # for solenoids
+      sum_l_meters: 0.0
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: DAC1
+        channel: 44
+        readback: ADC1
+        readback_channel: 53
+
+  MSol:
+    controls_information:
+      PVs:
+        bact: SOLN:ZONE1:105:BACT
+        bctrl: SOLN:ZONE1:105:BCTRL
+        ctrl: SOLN:ZONE1:105:READY
+      control_name: DS3
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      b_tolerance: 2  # for solenoids
+      type: solenoid
+      sum_l_meters: 0.246
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: DAC1
+        channel: 46
+        readback: ADC1
+        readback_channel: 54
+
+  YCZ1001:
+    controls_information:
+      PVs:
+        bact: YCORR:ZONE1:110:BACT
+        bctrl: YCORR:ZONE1:110:BCTRL
+        ctrl: YCORR:ZONE1:110:READY
+      control_name: DT1V_A_N
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      type: short_trim
+      l_eff: 0.0
+      b_tolerance: 0.3  # for trim magnets
+      sum_l_meters: 0.720852
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bipolar_1 #This differs from EPICS alias
+        channel: 1 #This differs from EPICS alias
+
+  XCZ1001:
+    controls_information:
+      PVs:
+        bact: XCORR:ZONE1:110:BACT
+        bctrl: XCORR:ZONE1:110:BCTRL
+        ctrl: XCORR:ZONE1:110:READY
+      control_name: DT1H_A_N
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      type: short_trim
+      l_eff: 0.0
+      b_tolerance: 0.3  # for trim magnets
+      sum_l_meters: 0.720852
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bipolar_1 #This differs from EPICS alias
+        channel: 2 #This differs from EPICS alias
+
+  YCZ1002:
+    controls_information:
+      PVs:
+        bact: YCORR:ZONE1:120:BACT
+        bctrl: YCORR:ZONE1:120:BCTRL
+        ctrl: YCORR:ZONE1:120:READY
+      control_name: DT2V_A_N
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      type: short_trim
+      l_eff: 0.0
+      b_tolerance: 0.3  # for trim magnets
+      sum_l_meters: 1.6543
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bipolar_1 #This differs from EPICS alias
+        channel: 3 #This differs from EPICS alias
+
+  XCZ1002:
+    controls_information:
+      PVs:
+        bact: XCORR:ZONE1:120:BACT
+        bctrl: XCORR:ZONE1:120:BCTRL
+        ctrl: XCORR:ZONE1:120:READY
+      control_name: DT2H_A_N
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      type: short_trim
+      l_eff: 0.0
+      b_tolerance: 0.3
+      sum_l_meters: 1.6543
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bipolar_1 #This differs from EPICS alias
+        channel: 4 #This differs from EPICS alias
+
+  SLZ1001:  # Current offline
+    controls_information:
+      PVs:
+        bact: SOLN:ZONE1:130:BACT
+        bctrl: SOLN:ZONE1:130:BCTRL
+        ctrl: SOLN:ZONE1:130:READY
+      control_name: DS4
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      type: solenoid
+      l_eff: 0.0
+      b_tolerance: 2  # for solenoids
+      sum_l_meters: 2.0671
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: DAC1
+        channel: 61
+        readback: ADC1
+        readback_channel: 14
+
+  YCZ1003:
+    controls_information:
+      PVs:
+        bact: YCORR:ZONE1:140:BACT
+        bctrl: YCORR:ZONE1:140:BCTRL
+        ctrl: YCORR:ZONE1:140:READY
+      control_name: DT3V_A_N
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      type: short_trim
+      l_eff: 0.0
+      b_tolerance: 0.3
+      sum_l_meters: 4.3244
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bipolar_1 #This differs from EPICS alias
+        channel: 5 #This differs from EPICS alias
+
+  XCZ1003:
+    controls_information:
+      PVs:
+        bact: XCORR:ZONE1:140:BACT
+        bctrl: XCORR:ZONE1:140:BCTRL
+        ctrl: XCORR:ZONE1:140:READY
+      control_name: DT3H_A_N
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      type: short_trim
+      l_eff: 0.0
+      b_tolerance: 0.3
+      sum_l_meters: 4.3244
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bipolar_1 #This differs from EPICS alias
+        channel: 6 #This differs from EPICS alias
+
+  SLZ1002:
+    controls_information:
+      PVs:
+        bact: SOLN:ZONE1:150:BACT
+        bctrl: SOLN:ZONE1:150:BCTRL
+        ctrl: SOLN:ZONE1:150:READY
+      control_name: DS5
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      type: solenoid
+      b_tolerance: 2
+      sum_l_meters: 4.588
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: DAC1
+        channel: 62
+        readback: ADC1
+        readback_channel: 13
+
+  YCZ1004:
+    controls_information:
+      PVs:
+        bact: YCORR:ZONE1:160:BACT
+        bctrl: YCORR:ZONE1:160:BCTRL
+        ctrl: YCORR:ZONE1:160:READY
+      control_name: DT4V_A_N
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      type: short_trim
+      l_eff: 0.0
+      b_tolerance: 0.3
+      sum_l_meters: 5.8674
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bipolar_1 #This differs from EPICS alias
+        channel: 7 #This differs from EPICS alias
+
+  XCZ1004:
+    controls_information:
+      PVs:
+        bact: XCORR:ZONE1:160:BACT
+        bctrl: XCORR:ZONE1:160:BCTRL
+        ctrl: XCORR:ZONE1:160:READY
+      control_name: DT4H_A_N
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      type: short_trim
+      l_eff: 0.0
+      b_tolerance: 0.3
+      sum_l_meters: 5.8674
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bipolar_1 #This differs from EPICS alias
+        channel: 8 #This differs from EPICS alias
+
+
+  SLZ1003:
+    controls_information:
+      PVs:
+        bact: SOLN:ZONE1:170:BACT
+        bctrl: SOLN:ZONE1:170:BCTRL
+        ctrl: SOLN:ZONE1:170:READY
+      control_name: DS6
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      type: solenoid
+      b_tolerance: 2
+      sum_l_meters: 6.6231
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: DAC1
+        channel: 63
+        readback: ADC1
+        readback_channel: 12
+
+  YCZ1005:
+    controls_information:
+      PVs:
+        bact: YCORR:ZONE1:180:BACT
+        bctrl: YCORR:ZONE1:180:BCTRL
+        ctrl: YCORR:ZONE1:180:READY
+      control_name: DT5V_A_N
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      type: short_trim
+      l_eff: 0.0
+      b_tolerance: 0.3
+      sum_l_meters: 7.0549
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bipolar_1 #This differs from EPICS alias
+        channel: 11 #This differs from EPICS alias
+
+  XCZ1005:
+    controls_information:
+      PVs:
+        bact: XCORR:ZONE1:180:BACT
+        bctrl: XCORR:ZONE1:180:BCTRL
+        ctrl: XCORR:ZONE1:180:READY
+      control_name: DT5H_A_N
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      type: short_trim
+      l_eff: 0.0
+      b_tolerance: 0.3
+      sum_l_meters: 7.0549
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bipolar_1 #This differs from EPICS alias
+        channel: 12 #This differs from EPICS alias
+
+  YCZ1006:
+    controls_information:
+      PVs:
+        bact: YCORR:ZONE1:190:BACT
+        bctrl: YCORR:ZONE1:190:BCTRL
+        ctrl: YCORR:ZONE1:190:READY
+      control_name: DT6V_A_N
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      type: short_trim
+      l_eff: 0.0
+      b_tolerance: 0.3
+      sum_l_meters: 9.8108
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bipolar_1 #This differs from EPICS alias
+        channel: 15 #This differs from EPICS alias
+
+  XCZ1006:
+    controls_information:
+      PVs:
+        bact: XCORR:ZONE1:190:BACT
+        bctrl: XCORR:ZONE1:190:BCTRL
+        ctrl: XCORR:ZONE1:190:READY
+      control_name: DT6H_A_N
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      type: short_trim
+      l_eff: 0.0
+      b_tolerance: 0.3
+      sum_l_meters: 9.8108
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bipolar_1 #This differs from EPICS alias
+        channel: 16 #This differs from EPICS alias
+
+
+screens:
+  DYG1:
+    controls_information:
+      control_name: DYG1
+      PVs:
+        image: AWANIFG:ImgData
+        yag: AWA:DO1:Ch00
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      type: frame_grabber
+      video_number: 0
+      n_col: 640
+      n_row: 480
+      resolution: 0.11597833344650466
+      center:
+      - 315
+      - 196
+      radius: 215.55750334635843
+      trigger_mode: trigger  # trigger
+      sum_l_meters: 3.0099
+
+  DYG2:
+    controls_information:
+      control_name: DYG2
+      PVs:
+        image: AWANIFG:ImgData
+        yag: AWA:DO1:Ch01
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      type: frame_grabber
+      video_number: 1
+      n_col: 640
+      n_row: 480
+      resolution: 0.12263045835663662
+      center:
+      - 395.13044195280224
+      - 241.36413871286766
+      radius: 203.86452
+      trigger_mode: trigger  # trigger
+      sum_l_meters: 6.29285
+
+  DYG3:
+    controls_information:
+      control_name: DYG3
+      PVs:
+        image: AWANIFG:ImgData
+        yag: AWA:DO1:Ch02
+    metadata:
+      area: Zone_1
+      beam_path: ['Straight_Through', 'EEX']
+      type: frame_grabber
+      video_number: 2
+      n_col: 640
+      n_row: 480
+      resolution: 0.1226304583
+      center:
+      - 387.4076531920769
+      - 288.17242810358044
+      radius: 203.8645238
+      trigger_mode: trigger  # trigger
+      sum_l_meters: 9.525
+
+
