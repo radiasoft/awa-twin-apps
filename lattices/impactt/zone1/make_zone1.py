@@ -1,13 +1,15 @@
 """ImpactT_<source>.in: Impact-T lattices of zone 1 (the cathode to YAG4), one per position set of
 ../../zone1_positions.json, the same elements as ../../opal/make_zone1.py's (the twin's G4 gun, AWA's maps, the
-2026-11-19 21:51-22:22 solenoid readbacks, K4's linacs L4 and L6 off: left out), the gun and the field scales as
-../yag1/ImpactT_g4.in has them (matched to the twin: the gun's peak 80 MV/m, the linacs' 22 MV/m, a magnet's map in
+2026-11-19 21:51-22:22 solenoid readbacks, K4's linacs L4 and L6 off: left out), the gun and the field scales
+matched to the twin ( the gun's peak 80 MV/m, the linacs' 22 MV/m, a magnet's map in
 Gauss at its reference current). Every cavity's phase is 0: autophase each (in order) before a run. Also writes the
 maps (1T<id>.T7, `MAPS`: OPAL's, its first line dropped) beside the inputs; made, not kept. Impact-T gives NaN from
 the first step with an element's edge before the cathode (z < 0), so a SolM peaking before GUNSOL_M440A's own peak
 (`SOLM_PEAK`) has a map of its own (`SHIFTED_SOLM`), GUNSOL_M440A from that far into it, at edge 0.
 
-Usage: python make_zone1.py [SOURCE...]  (rftrack, opal, yaml; default all)
+`codes.impactt` runs it (rftrack) when the maps are not there.
+
+Usage: python make_zone1.py [SOURCE...]  (rftrack, opal, yaml; default rftrack, the one the codes run)
 """
 
 import json
@@ -135,4 +137,4 @@ def _shifted_solm(shift_m, path):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:] or ["rftrack", "opal", "yaml"])
+    main(sys.argv[1:] or ["rftrack"])
