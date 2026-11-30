@@ -19,6 +19,10 @@ console script; they share one install.
 
 Reports, each as a page and a PDF to share:
 
+- what was built for each point of the plan, with pictures: [reports/plan/report.html](reports/plan/report.html)
+  ([PDF](reports/plan/report.pdf));
+- the three browser apps (image, data and twin viewers), what each shows and how to use it, with screenshots:
+  [reports/apps/report.html](reports/apps/report.html) ([PDF](reports/apps/report.pdf));
 - how the twin uses each recorded value (as logged, fitted, flipped, or not used) and where it puts the elements:
   [reports/calibration/report.html](reports/calibration/report.html) ([PDF](reports/calibration/report.pdf));
 - the lattice codes compared: [reports/lattice/report.html](reports/lattice/report.html)

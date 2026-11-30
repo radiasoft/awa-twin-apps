@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWA twin: the plan's programs</title>
+<style>
+:root { --ink: #1d2329; --muted: #5b6670; --line: #d9dee3; --bg: #ffffff; --panel: #f5f7f9; --link: #1f5fa8; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font-size: 26px; margin: 0 0 4px; }
+h2 { font-size: 19px; margin: 40px 0 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+p, li { max-width: 820px; }
+.sub { color: var(--muted); margin: 0 0 20px; }
+a { color: var(--link); }
+code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--panel); padding: 1px 4px; border-radius: 3px; }
+figure { margin: 14px 0 8px; }
+figure img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 4px; }
+figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; max-width: 820px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 760px) { .pair { grid-template-columns: 1fr; } }
+table { border-collapse: collapse; margin: 10px 0; font-size: 14px; }
+th, td { text-align: left; padding: 5px 12px 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+@media print { @page { size: letter; margin: 0.5in; } main { padding: 0; } table { font-size: 12px; } tr, figure, .pair { break-inside: avoid; } h2 { break-after: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>AWA twin: the plan's programs</h1>
+<p class="sub">2026-11-30. Each point of the twin's plan, what was built, and a picture of it. Data: the
+2026-11-19 centering and data-collection runs (<code>example-data2</code>). How to run each program is in the repository's
+<code>README.md</code>.</p>
+
+<table>
+<tr><th>Point</th><th>Program</th><th>Status</th></tr>
+<tr><td>Trustworthy data</td><td><code>utils/check_data.py</code>, <code>utils/fix_data.py</code>, <code>hints.yaml</code></td><td>done</td></tr>
+<tr><td>1. Image viewer</td><td><code>awa-image-viewer</code></td><td>done</td></tr>
+<tr><td>2. Data viewer</td><td><code>awa-data-viewer</code></td><td>done</td></tr>
+<tr><td>3. Lattice codes</td><td><code>awa-lattice-report</code></td><td>done (<a href="../lattice/report.html">its report</a>)</td></tr>
+<tr><td>4. Fitting</td><td><code>awa-calibrate-trims</code>, <code>awa-calibrate-sizes</code></td><td>trims done; beam sizes paused</td></tr>
+<tr><td>5. Twin viewer</td><td><code>awa-twin-viewer</code></td><td>done</td></tr>
+<tr><td>6. Virtual accelerator</td><td><code>awa-virtual-accelerator</code></td><td>done</td></tr>
+</table>
+
+<h2>Trustworthy data</h2>
+<p>AWA's tools read a frame before the trims had moved, so some steps show the beam of the setting before ("stale
+frames"). <code>utils/check_data.py</code> finds them from the steps' beam positions against their trims, and also
+reports beam in the background, repeated frames, saturation, interlacing and hot and dead pixels.
+<code>utils/fix_data.py</code> repaired the files in place: 62 stale steps were set to the setting their frame was taken
+at and marked <code>adjusted</code> (what changed, from what, and why); 18 too near to tell were marked
+<code>untrusted</code>. The files' own backgrounds are not used. What the files have wrong or leave out (turned
+cameras, trims that drive the other plane or kick the other way, the trims' types, when the LLRF was not logged) is in
+<code>awa_twin_apps/hints.yaml</code>, each with its evidence.</p>
+<figure><img src="data_stale_fix.png" alt="Beam position against trim setting for one run, with stale steps moved to their frame's setting">
+<figcaption>One DYG2 centering run. Open circles: stale steps at the setting the file logged, off the line. Arrows: the
+setting their frame was taken at, where <code>fix_data</code> moved them; they land on the line.</figcaption></figure>
+
+<h2>1. Image viewer</h2>
+<p>The camera's frames step by step, how the beam is found, its flags and whether it is trusted for calibration.
+Views: <b>raw</b> (with "interlaced" at full resolution, as the frame grabber saved it), <b>processed</b> (labelled as
+awa_tools' own, already clipped at 0, so that option is not offered there), <b>clean</b>, <b>improved</b> (the good
+shots stacked, with the Gaussian fit), and <b>fit</b> (the exact image the calibration and the twin viewer use, as
+<code>awa-preprocess</code> keeps it; its options are fixed). Each view shows only the options that act on it. "Fix
+hot/dead pixels" was kept: it moves positions under 0.5 px but changes sizes by 3-12% on a few steps.</p>
+<div class="pair">
+<figure><img src="image_raw_interlaced.png" alt="Image viewer, raw view at full resolution showing the interlaced lines">
+<figcaption>Raw, interlaced: the beam in every other line (DYG1).</figcaption></figure>
+<figure><img src="image_processed.png" alt="Image viewer, processed view with the note that awa_tools processed it">
+<figcaption>Processed: awa_tools' image, as the measurement saw it.</figcaption></figure>
+</div>
+<figure><img src="image_fit.png" alt="Image viewer, fit view with the beam outlines and the fit ellipse">
+<figcaption>Fit: the kept image, with the half-peak line (white), the saturated area (orange) and the Gaussian's 2 sigma
+ellipse (dashed).</figcaption></figure>
+
+<h2>2. Data viewer</h2>
+<p>The same frame views, with the beamline drawn from the twin's sources (the elements this dataset varies outlined, its
+camera dashed), every logged value of the step (those that changed highlighted), and a chart of any values picked,
+against the step or any value, with the beam's position.</p>
+<figure><img src="data_viewer.png" alt="Data viewer: beamline, frame, charted values and the step's readings">
+<figcaption>A DYG3 centering run, step 6: the trims XCZ1005 and YCZ1005 and the beam's x charted over the run.</figcaption></figure>
+
+<h2>3. Lattice codes</h2>
+<p>The same lattice in RF-Track (our copy of AWA's, the source of truth for the elements' positions), OPAL and
+Impact-T at the same positions and field maps, and OPAL handing its beam to Cheetah after the gun's solenoids (0.55 m)
+or after the last field map (10.95 m), all from one cathode bunch. At the 2026-11-19 state (2 nC): Impact-T within 1%
+of RF-Track, OPAL 9-10% larger, both hybrids within 0.1% of OPAL. Impact-T's beam can now also be carried on to YAG5
+in Cheetah (its screens' particles are drifted to one z first). The full report:
+<a href="../lattice/report.html">reports/lattice/report.html</a>.</p>
+<figure><img src="lattice_report.png" alt="The lattice report: the codes' beams along z and at the screens">
+<figcaption>The top of the lattice report.</figcaption></figure>
+
+<h2>4. Fitting</h2>
+<p><code>awa-calibrate-trims</code> writes the twin's calibration file: a centroid model from 0.55 m (the linacs'
+field map, the linac solenoids, zone 2's quads; its responses within 4% of RF-Track's) fitted to the 247 trusted steps'
+beam positions: one kick per ampere per trim type (short 0.279 &plusmn; 0.002, long 0.642 &plusmn; 0.016 T mm/A,
+their ratio 2.30 against the lengths' 2.25), each screen's offset, each run's launch. Three methods: least squares with
+an autograd Jacobian (the default, 28 s), lume-applications' <code>calibrate_model</code> (Adam), and Nelder-Mead.</p>
+<figure><img src="fit_trims.png" alt="Measured against model beam positions, all screens">
+<figcaption>Measured against the calibrated model, x and y, every trusted step, by screen.</figcaption></figure>
+<p><code>awa-calibrate-sizes</code> fits the gun, the laser spot and the linacs to the beam's sizes on YAG1, YAG3 and
+YAG5 (the twin to 0.55 m, then Cheetah; the same camera and measurement as the data). It is paused: the data's beam
+narrows at YAG3 and widens again, which no model with the linacs at their design field reproduces, and the fits that do
+need settings the trims argue against. AWA has been asked for the gun's solenoids' and the linacs' calibrations,
+which would settle it.</p>
+
+<h2>5. Twin viewer</h2>
+<p>The twin (RF-Track) at each recorded step's settings beside the measurement, inline (no EPICS): the calibration's
+trims, each run's launch, the screens' offsets. A quick twin (500 macroparticles) runs every step; unchecking "quick"
+runs the step on view with the full one. Knobs can be edited to see their effect. The K2 scan goes through the EEX
+bend to EYG1.</p>
+<figure><img src="twin_viewer.png" alt="Twin viewer: beamline, measured and twin images, profiles">
+<figcaption>DYG3 centering run, step 6: the measured image beside the twin's beam at YAG3, and their profiles.</figcaption></figure>
+
+<h2>6. Virtual accelerator</h2>
+<p>A Channel Access IOC with AWA's PV names (awa_tools' Zone1 and Zone2 YAML and the frame grabber's) whose beam is the
+calibrated twin's. The devices behave as AWA's notes describe (the trims settle in about a second, the screens' actuators
+take 5 s in), and <code>TWIN:BEAM:CURRENT</code> tells a client when a frame shows the current setting, for production
+code to wait on. AWA's own beam centering (awa_tools) runs against it unmodified and centers the twin's beam on DYG3
+to 0.6-4.4 px in three runs. <a href="../va/centering.html">The centering page</a>.</p>
+<figure><img src="va_demo.png" alt="AWA's beam centering running against the twin">
+<figcaption>The centering page: three runs, and the median run's evaluations step by step.</figcaption></figure>
+
+<h2>lume-applications</h2>
+<p>lume-applications is used in the trims' fit (<code>TorchModelWithTransforms</code>, <code>TorchAffineTransform</code>,
+<code>calibrate_model</code>); the default least-squares fit uses the same model with an autograd Jacobian.</p>
+</main>
+</body>
+</html>
