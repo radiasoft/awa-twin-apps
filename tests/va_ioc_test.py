@@ -1,0 +1,180 @@
+"""va.ioc: the machine's magnets, knobs and frames, with a stand-in for the twin
+
+:copyright: Copyright (c) 2026 RadiaSoft LLC.  All Rights Reserved.
+:license: http://www.apache.org/licenses/LICENSE-2.0.html
+"""
+
+
+def test_beams():
+    import time
+
+    import numpy
+
+    from awa_twin_apps import twin
+    from awa_twin_apps.va import ioc
+    from pykern import pkunit
+
+    class _Twin:
+        def run(self, knobs, screen):
+            time.sleep(0.2)
+            return twin.Beam(numpy.array([knobs["a"]]), numpy.zeros(1), 1.0)
+
+    def _wait():
+        for _ in range(50):
+            if not b.busy():
+                return
+            time.sleep(0.05)
+
+    b = ioc.Beams(_Twin())
+    pkunit.pkeq((None, False), b({"a": 1.0}, "YAG1"))
+    pkunit.pkok(b.busy(), "the run started")
+    # a second setting waits for the first's run to end
+    pkunit.pkeq((None, False), b({"a": 2.0}, "YAG1"))
+    _wait()
+    x, c = b({"a": 1.0}, "YAG1")
+    pkunit.pkeq((1.0, True), (float(x.x_mm[0]), c))
+    pkunit.pkeq(1, len(b.runs))
+    # while the twin runs a new setting: the latest beam at the screen, not current
+    x, c = b({"a": 3.0}, "YAG1")
+    pkunit.pkeq((1.0, False), (float(x.x_mm[0]), c))
+    _wait()
+    x, c = b({"a": 3.0}, "YAG1")
+    pkunit.pkeq((3.0, True), (float(x.x_mm[0]), c))
+
+
+def test_machine():
+    import time
+
+    import numpy
+
+    from awa_twin_apps import twin
+    from awa_twin_apps.va import ioc
+    from pykern import pkunit
+
+    ioc.SETTLE_S = {k: 0.2 for k in ioc.SETTLE_S}
+    # the actuators at once and no readback offset here: test_devices has them
+    ioc.SCREEN_IN_S = ioc.SCREEN_OUT_S = 0.0
+    ioc.TRIM_READBACK_OFFSET_A = (0.0, 0.0)
+    asked = []
+
+    def _beam(knobs, screen):
+        asked.append((dict(knobs), screen))
+        # a beam 1 mm to +x and 0.5 mm up, 2000 macroparticles of 0.2 mm; with the trim past 0.5 A the twin is
+        # still running the setting, and this is its latest beam
+        g = numpy.random.default_rng(1)
+        b = twin.Beam(1.0 + 0.2 * g.standard_normal(2000), 0.5 + 0.2 * g.standard_normal(2000), 1000.0)
+        return b, knobs.get("DT1_strength_x", 0.0) <= 0.5
+
+    m = ioc.Machine(
+        pkunit.data_dir(),
+        _beam,
+        {
+            "magnets": {"XCZ1001": 0.5},
+            "cavities": {"K4": {"amplitude": 14.0, "phase": 10.0}},
+            "charge_pc": 1000.0,
+            "exposure": {"level": 50.0, "noise": 2.0, "counts": 20000.0},
+        },
+        fit_values={"scale": 0.27, "scales": {"DT1_strength_x": 0.3}, "offsets": {}},
+    )
+    v = m.supported_variables
+    pkunit.pkok(v["AWA:Drive:XCZ1001:RB"].read_only, "a readback is read only")
+    pkunit.pkok(not v["AWA:Drive:XCZ1001:Ctrl"].read_only, "a setpoint is writable")
+    pkunit.pkeq((64 * 48,), v["AWANIFG:ImgData"].shape)
+    for n in ioc.FRAME_GRABBER_PVS.values():
+        pkunit.pkok(n in v, "{} is served", n)
+    pkunit.pkok("XXXX" not in v, "a placeholder is not served")
+    # the starting state: the trim's kick its current times its own scale, K4 (amplitude 14) off
+    k = m.knobs()
+    pkunit.pkeq(0.15, round(k["DT1_strength_x"], 9))
+    pkunit.pkeq(0.0, k["L4_P_actual"])
+    pkunit.pkeq(1000.0, k[twin.CHARGE_KNOB])
+    # no screen selected: no frame
+    pkunit.pkeq(False, m.capture())
+    m.set({"AWACamSw:NIFG:Source": 0.0})
+    # the screen out: a frame without a beam
+    pkunit.pkeq(True, m.capture())
+    f = m.get(["AWANIFG:ImgData"])["AWANIFG:ImgData"]
+    pkunit.pkok(f.max() < 80, "no beam with the screen out: max {}", f.max())
+    pkunit.pkeq(0, len(asked))
+    m.set({"AWA:DO1:Ch00": 1.0})
+    pkunit.pkeq(True, m.capture())
+    # awa_tools' img[x, y], (n_col, n_row), as the run files store it: the beam's x along its second axis
+    f = m.get(["AWANIFG:ImgData"])["AWANIFG:ImgData"].reshape(48, 64).T
+    # the beam at x 1 mm, y 0.5 mm: 10 px along the second axis from the center's 24, 5 px down the first from 32
+    r, c = numpy.unravel_index(numpy.argmax(scipy_smooth(f)), f.shape)
+    pkunit.pkok(abs(c - 34) <= 1 and abs(r - 27) <= 1, "beam at row {} column {}", r, c)
+    pkunit.pkok(f.max() <= 1023, "clipped to 10 bits")
+    d = m.get(list(ioc.DIAGNOSTIC_PVS.values()))
+    pkunit.pkeq(2.0, d["TWIN:FRAMES"])
+    pkunit.pkeq(1.0, d["TWIN:BEAM:CURRENT"])
+    pkunit.pkok(abs(d["TWIN:BEAM:X_MM"] - 1.0) < 0.02, "the beam's true x: {}", d["TWIN:BEAM:X_MM"])
+    # a new setpoint: the readback, kick and READY follow only after SETTLE_S
+    m.set({"AWA:Drive:XCZ1001:Ctrl": 2.0})
+    pkunit.pkeq(2.0, m.get(["AWA:Drive:XCZ1001:Ctrl"])["AWA:Drive:XCZ1001:Ctrl"])
+    pkunit.pkeq("Not Ready", m.get(["AWA:Drive:XCZ1001:READY"])["AWA:Drive:XCZ1001:READY"])
+    pkunit.pkeq(0.15, round(m.knobs()["DT1_strength_x"], 9))
+    time.sleep(0.3)
+    pkunit.pkeq("Ready", m.get(["AWA:Drive:XCZ1001:READY"])["AWA:Drive:XCZ1001:READY"])
+    pkunit.pkok(abs(m.get(["AWA:Drive:XCZ1001:RB"])["AWA:Drive:XCZ1001:RB"] - 2.0) < 0.01, "the readback settled")
+    # the twin has not run the new setting: a frame of its latest beam, not current
+    n = m.frames
+    pkunit.pkeq(True, m.capture())
+    pkunit.pkeq(n + 1, m.frames)
+    pkunit.pkeq(0.0, m.get(["TWIN:BEAM:CURRENT"])["TWIN:BEAM:CURRENT"])
+    # the shutter closed: a frame without the beam, and no charge
+    m.set({"Laser:Shutter:Ctrl": 0.0})
+    pkunit.pkeq(True, m.capture())
+    pkunit.pkok(m.get(["AWANIFG:ImgData"])["AWANIFG:ImgData"].max() < 80, "no beam with the shutter closed")
+    pkunit.pkeq(0.0, m.get(["AWAVXI11ICT:Ch1"])["AWAVXI11ICT:Ch1"])
+    m.set({"Laser:Shutter:Ctrl": 1.0})
+    q = m.get(["AWAVXI11ICT:Ch1"])["AWAVXI11ICT:Ch1"]
+    pkunit.pkok(0.8e-9 < q < 1.2e-9, "the ICT reads the charge in C: {}", q)
+    # reset: back to the starting step's
+    m.reset()
+    pkunit.pkeq(0.5, m.get(["AWA:Drive:XCZ1001:Ctrl"])["AWA:Drive:XCZ1001:Ctrl"])
+
+
+def scipy_smooth(f):
+    import scipy.ndimage
+
+    return scipy.ndimage.uniform_filter(f.astype(float), 5)
+
+
+def test_devices():
+    import time
+
+    import numpy
+
+    from awa_twin_apps.va import ioc
+    from pykern import pkunit
+
+    g = numpy.random.default_rng(0)
+    # a trim's readback sits its offset above its output, and it is still ready (within its tolerance)
+    t = ioc._Supply(1.0, 0.3, g, settle_s=0.0, offset=0.08)
+    r = numpy.mean([t.readback() for _ in range(200)])
+    pkunit.pkok(abs(r - 1.08) < 0.01, f"readback {r}")
+    pkunit.pkok(t.ready(), "ready")
+    # a mirror turning back takes MIRROR_BACKLASH_S longer
+    ioc.MIRROR_BACKLASH_S = 0.3
+    m = ioc._Supply(0.0, 0.001, g, speed=10.0)
+    m.set(1.0)
+    pkunit.pkeq(0.1, round(m.settle, 9))
+    time.sleep(0.15)
+    m.set(1.5)
+    pkunit.pkeq(0.05, round(m.settle, 9))
+    time.sleep(0.1)
+    m.set(1.0)
+    pkunit.pkeq(0.35, round(m.settle, 9))
+    # a screen's actuator: in SCREEN_IN_S after it is pushed in, out SCREEN_OUT_S after it is pulled
+    ioc.SCREEN_IN_S, ioc.SCREEN_OUT_S = 0.2, 0.1
+    a = ioc._Actuator()
+    pkunit.pkok(not a.inserted(), "starts out")
+    a.set(1)
+    pkunit.pkok(not a.inserted(), "not in at once")
+    time.sleep(0.25)
+    pkunit.pkok(a.inserted(), "in")
+    a.set(0)
+    pkunit.pkok(a.inserted(), "still in while it is pulled")
+    time.sleep(0.15)
+    pkunit.pkok(not a.inserted(), "out")
+    pkunit.pkeq(("solenoid", "quad", "dipole", "trim"), tuple(ioc._magnet_kind(n) for n in ("MSol", "QDZ2001", "DPZ2001", "XCZ1001")))

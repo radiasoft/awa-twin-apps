@@ -1,0 +1,131 @@
+"""fitting: the trims' calibration recovers known gains and offsets from positions its own model made
+
+:copyright: Copyright (c) 2026 RadiaSoft LLC.  All Rights Reserved.
+:license: http://www.apache.org/licenses/LICENSE-2.0.html
+"""
+
+
+def test_calibrate_synthetic():
+    import numpy
+    import torch
+
+    from awa_twin_apps.fitting import calibrate, trims
+    from pykern import pkunit
+
+    r = numpy.random.default_rng(1)
+    steps = []
+    for i in range(24):
+        s = "YAG3" if i % 2 else "YAG5"
+        steps.append(
+            {
+                "screen": s,
+                "trims_a": {
+                    "DT5_strength_x": r.uniform(-0.6, 0.6),
+                    "DT5_strength_y": r.uniform(-0.6, 0.6),
+                    "DT8_strength_x": r.uniform(-0.6, 0.6) if s == "YAG5" else 0.0,
+                },
+                "knobs": {"L4_P_actual": 0.0, "L6_P_actual": 0.0},
+                "position_mm": (0.0, 0.0),
+            }
+        )
+    truth = {"DT5_strength_x": 0.31, "DT5_strength_y": 0.24, "DT8_strength_x": -0.5}
+    m = trims.model(per_a=truth)
+    with torch.no_grad():
+        m.model.offsets[2] = torch.tensor([1.5, -2.0])
+        m.model.offsets[4] = torch.tensor([-3.0, 0.5])
+        m.set(trims.inputs(steps))
+        mu = m.get(["screen_mu"])["screen_mu"].numpy()
+    for s, p in zip(steps, mu):
+        s["position_mm"] = (float(p[0]), float(p[1]))
+    c, summary = calibrate.fit(steps, "lsq")
+    pkunit.pkeq(sorted(truth), sorted(c["fitted"]))
+    for k, v in truth.items():
+        # within 5%: the priors hold the offsets toward 0 and the gains a little toward the nominal
+        pkunit.pkok(abs(c["per_a"][k] / v - 1) < 0.05, f"{k} {c['per_a'][k]} against {v}")
+    pkunit.pkok(summary["rms_mm"]["all"] < 0.3, f"rms {summary['rms_mm']}")
+
+
+def test_calibrate_tied():
+    import numpy
+    import torch
+
+    from awa_twin_apps.fitting import calibrate, trims
+    from pykern import pkunit
+
+    # one kick per ampere per trim type, DT8's x reversed (the hints' sign): the tied fit recovers both types'
+    r = numpy.random.default_rng(2)
+    steps = []
+    for i in range(24):
+        s = "YAG3" if i % 2 else "YAG5"
+        steps.append(
+            {
+                "screen": s,
+                "trims_a": {
+                    "DT5_strength_x": r.uniform(-0.6, 0.6),
+                    "DT5_strength_y": r.uniform(-0.6, 0.6),
+                    "DT8_strength_x": r.uniform(-0.6, 0.6) if s == "YAG5" else 0.0,
+                    "DT8_strength_y": r.uniform(-0.6, 0.6) if s == "YAG5" else 0.0,
+                },
+                "knobs": {"L4_P_actual": 0.0, "L6_P_actual": 0.0},
+                "position_mm": (0.0, 0.0),
+            }
+        )
+    truth = {"DT5_strength_x": 0.29, "DT5_strength_y": 0.29, "DT8_strength_x": -0.6, "DT8_strength_y": 0.6}
+    m = trims.model(per_a=truth)
+    with torch.no_grad():
+        m.set(trims.inputs(steps))
+        mu = m.get(["screen_mu"])["screen_mu"].numpy()
+    for s, p in zip(steps, mu):
+        s["position_mm"] = (float(p[0]), float(p[1]))
+    c, summary = calibrate.fit(steps, "lsq", tied=True)
+    pkunit.pkok(abs(c["types"]["short"][0] / 0.29 - 1) < 0.05, f"short {c['types']['short']}")
+    pkunit.pkok(abs(c["types"]["long"][0] / 0.6 - 1) < 0.05, f"long {c['types']['long']}")
+    pkunit.pkok(c["per_a"]["DT8_strength_x"] < 0 < c["per_a"]["DT8_strength_y"], "DT8's signs")
+
+
+def test_sizes():
+    """The size fit's measure of a beam (the synthetic camera, as the data) and its misses."""
+    import numpy
+    from pykern import pkunit
+
+    from awa_twin_apps import synthetic_camera
+    from awa_twin_apps import twin as awa_twin
+    from awa_twin_apps.fitting import sizes
+
+    synthetic_camera.CAMERAS = {}
+    o = {
+        "screen": "YAG5",
+        "run": "r",
+        "sigma_mm": [1.5, 2.5],
+        "error_mm": [0.15, 0.25],
+        "rho": -0.2,
+        "rho_error": 0.05,
+        "counts": 4e4,
+        "shape": [640, 480],
+        "metadata": {"screen_name": "DYG1", "center": [320.0, 240.0], "radius": 220.0, "resolution": 0.1},
+    }
+    r = numpy.random.default_rng(1)
+    b = awa_twin.Beam(r.normal(3.0, 1.5, 100000), r.normal(-2.0, 2.5, 100000), 1900.0)
+    # a dim screen's counts are raised (`COUNTS_MIN`): the sigmas, about the beam's own center, come back
+    z = sizes.size(b, o)
+    pkunit.pkok(abs(z[0] / 1.5 - 1) < 0.05 and abs(z[1] / 2.5 - 1) < 0.05, "{}", z)
+    pkunit.pkeq(None, sizes.size(awa_twin.Beam(numpy.empty(0), numpy.empty(0), 0.0), o))
+    p = {k: 1.0 for k in sizes.PARAMETERS}
+    numpy.testing.assert_allclose(sizes._residuals(p, [o], [z]), [(z[0] - 1.5) / 0.15, (z[1] - 2.5) / 0.25] + [0] * len(sizes.PARAMETERS))
+    # a beam the camera does not show costs ten errors a sigma; a parameter off by its prior one
+    pkunit.pkeq([10.0, 10.0, 1.0], list(sizes._residuals({**p, "charge": 1.2}, [o], [None])[[0, 1, 5]].round(9)))
+    # an upright beam's correlation is about 0; with `tilt` it is fitted too
+    pkunit.pkok(abs(z[2]) < 0.03, "{}", z)
+    numpy.testing.assert_allclose(sizes._residuals(p, [o], [z], True)[2], (z[2] + 0.2) / 0.05)
+    # the core of a uniform disk (radius 4 mm) is 2 mm a side, where its Gaussian is wider
+    a, u = r.uniform(0, 2 * numpy.pi, 200000), numpy.sqrt(r.uniform(0, 1, 200000)) * 4.0
+    d = awa_twin.Beam(u * numpy.cos(a), u * numpy.sin(a), 1900.0)
+    z = sizes.size(d, {**o, "measure": "core", "counts": 2e6})
+    pkunit.pkok(abs(z[0] / 2.0 - 1) < 0.05 and abs(z[1] / 2.0 - 1) < 0.05 and abs(z[2]) < 0.03, "{}", z)
+    # the linacs' parameters act on the run's knobs: the linac solenoids' currents, the linacs' power (one off stays off)
+    k = sizes._knobs({"SolL1_current": 3.0, "SolM_current": 400.0, "L4_P_actual": 0.0}, {**p, "linac_sol": 1.5, "linac_gain": 1.1})
+    pkunit.pkeq((4.5, 400.0, 0.0), (k["SolL1_current"], k["SolM_current"], k["L4_P_actual"]))
+    pkunit.pkok(abs(k["L1_P_actual"] - 1.21) < 1e-12, "{}", k["L1_P_actual"])
+    k = sizes._knobs({"SolBF_current": 550.0, "SolM_current": 400.0, "SolL1_current": 3.0}, {**p, "gun_sol": 1.1, "gun_gain": 0.9})
+    pkunit.pkok(abs(k["SolBF_current"] - 605.0) < 1e-9 and abs(k["SolM_current"] - 440.0) < 1e-9, "{}", k)
+    pkunit.pkok(abs(k["Gun_P_actual"] - 0.81) < 1e-12 and k["SolL1_current"] == 3.0, "{}", k)

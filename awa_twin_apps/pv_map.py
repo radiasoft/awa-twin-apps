@@ -1,0 +1,200 @@
+"""The AWA data's PVs to the twin's knobs: which recorded device is which twin element, and how its reading converts.
+
+`settings()` makes a step's twin knobs from what it logged: solenoid currents, trim kicks and quad strengths (scaled by
+the constants here), and the charge. Each constant says where its number comes from (fitted, nominal or provisional).
+The klystrons (`KLYSTRONS`) are only recorded, not mapped: their LLRF readbacks are not calibrated to a field or a phase
+from crest, so the twin runs its linacs at their nominal fields, autophased (until AWA's LLRF calibration). A screen whose
+camera is turned is in `CAMERA_ROTATIONS_DEG`. The layout follows slaclab/virtual-accelerator's PV mappings
+(`models/cu_hxr.py`): a device's PV, its twin knob, and a scale.
+
+:copyright: Copyright (c) 2026 RadiaSoft LLC.  All Rights Reserved.
+:license: http://www.apache.org/licenses/LICENSE-2.0.html
+"""
+
+from __future__ import annotations
+
+from awa_twin_apps import hints
+from awa_twin_apps import twin as awa_twin
+
+# The logged PV of the beam charge, and its pC per logged unit: the AWA scans log the integrating
+# current transformer in coulombs (it matches the `target_charge` of 5e-10 the camera records).
+CHARGE_PC_PER_UNIT = 1e12
+CHARGE_PV = "AWAVXI11ICT:Ch1"
+# A run file's ICT, in coulombs too though it is named nC (2e-9 is about 2 nC; 2e-9 nC would be no beam), and the twin's
+# charge from it is rounded to `RUN_CHARGE_STEP_PC`: a new charge re-tracks zone 1 (25-50 s), and each step's charge
+# differs (one shot: 1.97 +- 0.34 nC over centering_DYG1_20261119_215101)
+RUN_CHARGE = "icts/ICT1/charge_nC"
+RUN_CHARGE_STEP_PC = 100.0
+# The klystrons as the data records them: their LLRF readbacks, the linacs each is said to feed (the sources disagree:
+# awa_tools' YAML control names, the AWA notes), and the readback amplitude below which its linacs are taken as off
+# (K4 reads about 14 against K2's 5680), the one use the twin makes of them (see the module's docstring). The
+# amplitude's scale to a field [V/m] and the phase's to the crest are not known (K2's crest in the K2 scan only:
+# `hints.yaml` `k2_scan`).
+# Which of `KLYSTRONS`' linac lists the twin uses to switch a klystron's linacs off (`settings()`): the AWA notes', K4
+# being L4 and L6 and K3 L3 and L5 (chosen 2026-11-26, from the YAML's of 2026-11-25; the K2 scan through EYG1 matches
+# two of K4's linacs off, L5 and L6 or L4 and L6 alike, `fits/README.md`, and DT3's response at YAG2-YAG5 differs by
+# under 4% between them)
+LINACS_FROM = "notes"
+KLYSTRONS = {
+    "G4": {
+        "amplitude_pv": "LLRF:K1:AmpRBV",
+        "phase_pv": "LLRF:K1:PhRBV",
+        "linacs": {"yaml": ["Gun"], "notes": ["Gun"]},
+        "off_below": 100.0,
+    },
+    "K2": {
+        "amplitude_pv": "LLRF:K2:AmpRBV",
+        "phase_pv": "LLRF:K2:PhRBV",
+        "linacs": {"yaml": ["L1", "L2"], "notes": ["L1", "L2"]},
+        "off_below": 100.0,
+    },
+    "K3": {
+        "amplitude_pv": "LLRF:K3:AmpRBV",
+        "phase_pv": "LLRF:K3:PhRBV",
+        "linacs": {"yaml": ["L3", "L4"], "notes": ["L3", "L5"]},
+        "off_below": 100.0,
+    },
+    "K4": {
+        "amplitude_pv": "LLRF:K4:AmpRBV",
+        "phase_pv": "LLRF:K4:PhRBV",
+        "linacs": {"yaml": ["L5", "L6"], "notes": ["L4", "L6"]},
+        "off_below": 100.0,
+    },
+}
+# The normalized strength K1 [1/m^2] of a quad per unit of its logged readback `bact`: PROVISIONAL.
+# It assumes the readback is a gradient in T/m and the beam's rigidity is 0.2 T*m (60 MeV/c, as the
+# twin's zone 2 is built); the logged quads are all about 0, which is what matters.
+QUAD_K1_PER_UNIT = 5.0
+# The cavities of a run file to the twin's: K2-K4 are at the positions of LINAC1-3 (1.19, 3.85 and
+# 5.40 m); G4 is the gun. Only to name the element a scan varies: the cavities are not mapped.
+RUN_CAVITIES = {"G4": "Gun", "K2": "L1", "K3": "L2", "K4": "L3"}
+# The quads of a run file to the twin's: `QDZ2001`-`QDZ2010` are DQ1-DQ10 (zone 2).
+RUN_QUADS = {f"QDZ20{n:02d}": f"DQ{n}_K1" for n in range(1, 11)}
+# The screens of a run file to the twin's: the YAGs DYG1-DYG4 are YAG1-YAG4 (zone 1), and DYG5 and
+# DYG6 are YAG5 and YAG7 (zone 2; DYG6 is probable, by position). The twin has no dipole, so DYG5 is
+# the dipole-off, straight-through beam. EYG1 has no twin screen.
+RUN_SCREENS = {
+    "DYG1": "YAG1",
+    "DYG2": "YAG2",
+    "DYG3": "YAG3",
+    "DYG4": "YAG4",
+    "DYG5": "YAG5",
+    "DYG6": "YAG7",
+    # the EEX branch, from zone 2's beam (`twin._eex()`)
+    "EYG1": "EYG1",
+}
+# POSIT: after `RUN_SCREENS`, which it maps the hints' cameras by.
+# The twin's screens whose camera is turned, by the degrees it is turned (a multiple of 90; `hints.yaml` `cameras`,
+# with the evidence: DYG5 180, EYG1 -90): its frames show the beam's (x, y) turned by that, (-y, x) for 90. The data
+# viewers show the camera's view; the twin viewer and the fits turn it back.
+CAMERA_ROTATIONS_DEG = {RUN_SCREENS[k]: v["rotation_deg"] for k, v in hints.load()["cameras"].items()}
+# The magnet names of a run file to the twin's solenoid: the beamline table's positions, 0, 2.07,
+# 4.59 and 6.62 m (SLZ1001-3 are the twin's SolL1, SolL2 and SolL4, the beamline's DS1-DS3).
+RUN_SOLENOIDS = {
+    "BFSol": "SolBF",
+    "MSol": "SolM",
+    "SLZ1001": "SolL1",
+    "SLZ1002": "SolL2",
+    "SLZ1003": "SolL4",
+}
+# The AWA trims (see `RUN_TRIMS`) in the data of `scans.datasets()`' run files, keyed by the device
+# name `<X|Y>CZ<zone><n>`, to the twin's corrector: DT1-DT6 are `XCZ1001`...`XCZ1006` and DT7 is
+# `XCZ2001`; zone 2's `XCZ2002`-`XCZ2006` are DT8, DT9, DT10, DT12 and ET2 (the beamline table's
+# order). `XC` kicks in x, `YC` in y.
+RUN_TRIMS = {
+    f"{p}CZ{n}": f"{e}_strength_{p.lower()}"
+    for e, n in zip(
+        (
+            "DT1",
+            "DT2",
+            "DT3",
+            "DT4",
+            "DT5",
+            "DT6",
+            "DT7",
+            "DT8",
+            "DT9",
+            "DT10",
+            "DT12",
+            "ET2",
+        ),
+        (
+            "1001",
+            "1002",
+            "1003",
+            "1004",
+            "1005",
+            "1006",
+            "2001",
+            "2002",
+            "2003",
+            "2004",
+            "2005",
+            "2006",
+        ),
+    )
+    for p in ("X", "Y")
+}
+# A trim whose PV names the other plane drives the hints' knob (`hints.yaml` `trims`: XCZ2002 and YCZ2002, DT8, the
+# other way round); zone 2's other trims are not imaged in the data: as named
+RUN_TRIMS.update({k: hints.trim_knob(k, v) for k, v in RUN_TRIMS.items()})
+# The logged solenoid readback [A] -> the twin's solenoid (its `<name>_current` variable). DS1 is
+# the bucking-focusing solenoid, DS3 the matching solenoid and DS5 the second linac solenoid,
+# by the twin's naming of the AWA power supplies.
+SOLENOIDS = {
+    "AWA:Drive:DS1:RB": "SolBF",
+    "AWA:Drive:DS3:RB": "SolM",
+    "AWA:Drive:DS5:RB": "SolL2",
+}
+# The kick [T*mm] of a trim per ampere of its setpoint, fitted to the trim scans of 2026-11-19 by an
+# early per-trim fit (twin apertures of 25 mm): 0.275 and 0.258 for DT1 x and y, 0.284 and
+# 0.277 for DT5, +-0.01 to 0.04; the mean of those is 0.269. DT3 and DT6 are not determined.
+TRIM_T_MM_PER_A = 0.27
+
+
+def settings(step_data) -> dict:
+    """The twin's knobs for a step (`step_data` is a `scans.StepData`), as {variable: value}.
+
+    A scan file's: the solenoid currents [A] (the mean of each logged readback in `SOLENOIDS`)
+    as {`<solenoid>_current`}, and the beam charge [pC] from the logged ICT (`CHARGE_PV`) as
+    `awa_twin.CHARGE_KNOB`, if there is one.
+
+    A run file's (the readbacks are keyed `magnets/<device>/<pv>`): the solenoid currents from the
+    readback `bact` of `RUN_SOLENOIDS`, the trim kicks, `TRIM_T_MM_PER_A` times the setpoint
+    `bctrl` of `RUN_TRIMS`, and the quads' K1, `QUAD_K1_PER_UNIT` times the readback `bact` of
+    `RUN_QUADS`, and the linacs of a klystron that is off (its logged LLRF amplitude under its `off_below`, K2-K4 of
+    `KLYSTRONS`, their linacs by `LINACS_FROM`) at no power, `<linac>_P_actual` 0, and the charge [pC] from ICT1
+    (`RUN_CHARGE`, to the nearest `RUN_CHARGE_STEP_PC`, at least that). Not mapped: the dipole (the twin has none) and
+    the klystrons that are on (their LLRF amplitude and phase are not calibrated to the twin's field and autophased
+    phase: the linacs run at their nominal ones)."""
+    res = {
+        f"{SOLENOIDS[k]}_current": float(v.mean())
+        for k, v in step_data.readbacks.items()
+        if k in SOLENOIDS
+    }
+    for k, v in step_data.readbacks.items():
+        p = k.split("/")
+        if len(p) != 3 or p[0] != "magnets":
+            continue
+        if p[1] in RUN_SOLENOIDS and p[2] == "bact":
+            res[f"{RUN_SOLENOIDS[p[1]]}_current"] = float(v.mean())
+        elif p[1] in RUN_TRIMS and p[2] == "bctrl":
+            res[RUN_TRIMS[p[1]]] = TRIM_T_MM_PER_A * float(v.mean())
+        elif p[1] in RUN_QUADS and p[2] == "bact":
+            res[RUN_QUADS[p[1]]] = QUAD_K1_PER_UNIT * float(v.mean())
+    for k in ("K2", "K3", "K4"):
+        a = step_data.readbacks.get(f"cavities/{k}/amplitude")
+        if a is not None and float(a.mean()) < KLYSTRONS[k]["off_below"]:
+            for n in KLYSTRONS[k]["linacs"][LINACS_FROM]:
+                res[f"{n}_P_actual"] = 0.0
+    if CHARGE_PV in step_data.readbacks:
+        # rounded, so the conversion's rounding error is not shown (5e-10 C is 500 pC)
+        res[awa_twin.CHARGE_KNOB] = round(
+            float(step_data.readbacks[CHARGE_PV].mean()) * CHARGE_PC_PER_UNIT, 6
+        )
+    if RUN_CHARGE in step_data.readbacks:
+        q = float(step_data.readbacks[RUN_CHARGE].mean()) * CHARGE_PC_PER_UNIT
+        res[awa_twin.CHARGE_KNOB] = (
+            max(1, round(q / RUN_CHARGE_STEP_PC)) * RUN_CHARGE_STEP_PC
+        )
+    return res

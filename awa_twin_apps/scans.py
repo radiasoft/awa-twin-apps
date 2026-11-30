@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import ast
 import dataclasses
+import datetime
 import pathlib
 import re
 
@@ -35,6 +36,10 @@ METADATA_ATTRIBUTES = (
     "target_charge",
     "trig_time",
 )
+# A cavity's LLRF amplitude setpoint above which it is on (off runs read 0-8, on 2500-6500)
+RF_ON = 100.0
+# An entry of a run file (`save_data()`): `<index>_<date>_<time>`, e.g. `0003_20261119_204208`
+_ENTRY = re.compile(r"[0-9]{4}_[0-9]{8}_[0-9]{6}")
 # A scan file's name: `<camera>_<scan>_sol_<value>_<time>[_background].(h5|npy)`
 _NAME = re.compile(
     r"(?P<dataset>[A-Za-z0-9]+_[A-Za-z0-9]+)_sol_(?P<value>-?[0-9.]+?)_(?P<time>[0-9]+(?:\.[0-9]+)?)"
@@ -51,6 +56,10 @@ class Step:
     time: float
     path: pathlib.Path
     background: pathlib.Path | None = None
+    # the group of `path` holding the step, for a run file (many steps in a file), else None
+    entry: str | None = None
+    # the readback (`<kind>/<device>/<pv>`) that `value` is of, for a run file, None if it is the index
+    setting: str | None = None
 
 
 @dataclasses.dataclass
@@ -82,13 +91,9 @@ class StepData:
     readbacks: dict
     roi: dict | None
     metadata: dict
-
-
-def crop(image: numpy.ndarray, roi: dict) -> numpy.ndarray:
-    """`image` (a full frame) cut to `roi`, centered on (`xcenter`, `ycenter`)."""
-    x0 = roi["xcenter"] - roi["xwidth"] // 2
-    y0 = roi["ycenter"] - roi["ywidth"] // 2
-    return image[y0 : y0 + roi["ywidth"], x0 : x0 + roi["xwidth"]]
+    # a run file's processed image of each shot, (shots, rows, columns); None for a scan file (it
+    # has only the one `processed`)
+    processed_shots: numpy.ndarray | None = None
 
 
 def datasets(data: pathlib.Path) -> dict[str, list[Step]]:
@@ -96,16 +101,24 @@ def datasets(data: pathlib.Path) -> dict[str, list[Step]]:
     (then time). A step's background is the one of the same dataset and setpoint nearest to its
     file in time, else None.
 
+    A file not named like a scan file is a run file if it holds entries (`<index>_<date>_<time>`
+    groups, as `save_data()` writes), each a step. A run is one dataset, named by the file's stem
+    (and the entries' comment if the file has several), its steps in the order they were taken:
+    the value of a step is the setting that varies most through the run (a magnet's `bctrl` or a
+    cavity's `phase`), else the entry's index. See `_run_datasets()`.
+
     Raises:
         ValueError: `data` is not a directory
     """
     data = pathlib.Path(data)
     if not data.is_dir():
         raise ValueError(f"not a directory: {data}")
-    files, backgrounds = [], {}
+    files, backgrounds, runs = [], {}, []
     for p in sorted(data.rglob("*")):
         m = _NAME.fullmatch(p.name)
         if not m:
+            if p.suffix == ".h5" and p.is_file():
+                runs.append(p)
             continue
         k = (m["dataset"], float(m["value"]))
         t = float(m["time"])
@@ -119,13 +132,16 @@ def datasets(data: pathlib.Path) -> dict[str, list[Step]]:
         res.setdefault(k[0], []).append(
             Step(k[0], k[1], t, p, _background(backgrounds.get(k, []), t))
         )
-    return {
-        n: sorted(s, key=lambda x: (x.value, x.time)) for n, s in sorted(res.items())
-    }
+    res = {n: sorted(s, key=lambda x: (x.value, x.time)) for n, s in res.items()}
+    for p in runs:
+        res.update(_run_datasets(p))
+    return dict(sorted(res.items()))
 
 
 def read(step: Step) -> StepData:
     """Everything `step`'s file (and background) holds."""
+    if step.entry is not None:
+        return _read_entry(step)
     with h5py.File(step.path, "r") as f:
         images = f["images"][()].astype(numpy.float64)
         processed = f["processed_image"][()]
@@ -163,8 +179,141 @@ def _background(candidates: list, time: float) -> pathlib.Path | None:
     return min(candidates, key=lambda c: abs(c[0] - time))[1]
 
 
+def _circular_range(values: list) -> float:
+    """The range [degrees] of the angles `values` on a circle: 360 less the largest gap."""
+    v = numpy.sort(numpy.mod(values, 360.0))
+    return float(360.0 - numpy.max(numpy.diff(numpy.append(v, v[0] + 360.0))))
+
+
+def _entry_arrays(g: h5py.Group) -> dict:
+    """The one-value-per-shot datasets of the entry `g`'s devices, as {`<kind>/<device>/<pv>`: values}."""
+    n = g["shot_times"].shape[0]
+    res = {}
+    for kind in g["devices"]:
+        for dev in g["devices"][kind]:
+            for pv, d in g["devices"][kind][dev].items():
+                if isinstance(d, h5py.Dataset) and d.ndim == 1 and d.shape[0] == n:
+                    res[f"{kind}/{dev}/{pv}"] = d[()].astype(numpy.float64)
+    return res
+
+
+def _entry_screen(g: h5py.Group) -> str:
+    """The name of the screen the entry `g` imaged."""
+    return next(iter(g["images"]))
+
+
 def _plain(value):
     """An HDF5 attribute as a plain Python value: h5py returns numpy scalars and bytes."""
     if isinstance(value, bytes):
         return value.decode()
     return value.item() if isinstance(value, numpy.generic) else value
+
+
+def _range(values: list) -> float:
+    return float(numpy.ptp(values))
+
+
+def _read_entry(step: Step) -> StepData:
+    """A run file's entry. The frames are as stored, (640, 480): the XC trims move the beam along
+    the 480 axis (the columns, x across) and the YC trims along the 640 axis (the rows). The
+    notebooks call them [x, y], with the opposite axes; the data of the trim scans decides it. The
+    screen's `center` is (row, column) of them. The processed image is the mean of the shots'; the
+    background is the entry's own, if it has one."""
+    with h5py.File(step.path, "r") as f:
+        g = f[step.entry]
+        yag = _entry_screen(g)
+        i = g["images"][yag]
+        images = i["raw"][()].astype(numpy.float64)
+        processed_shots = i["processed"][()].astype(numpy.float64)
+        processed = processed_shots.mean(axis=0)
+        background = (
+            i["background"][()].astype(numpy.float64) if "background" in i else None
+        )
+        readbacks = _entry_arrays(g)
+        a = g["devices"]["screens"][yag].attrs
+        metadata = {
+            k: _plain(a[k]) if numpy.ndim(a[k]) == 0 else numpy.asarray(a[k]).tolist()
+            for k in ("center", "radius", "resolution")
+            if k in a
+        }
+        metadata["screen_name"] = yag
+        metadata["comment"] = _plain(g.attrs.get("comment", ""))
+        # utils/fix_data.py's marks: a step it left out (`untrusted`, why) or repaired (`adjusted`, what)
+        for k in ("untrusted", "adjusted"):
+            if k in g.attrs:
+                metadata[k] = _plain(g.attrs[k])
+    mean = images.mean(axis=0)
+    if background is not None:
+        mean = mean - background
+    return StepData(
+        step=step,
+        images=images,
+        background=background,
+        mean=mean,
+        processed=processed,
+        readbacks=readbacks,
+        roi=None,
+        metadata=metadata,
+        processed_shots=processed_shots,
+    )
+
+
+def _rf_on(arrays: list, phase_key: str) -> bool:
+    """True if the cavity of `phase_key` (`cavities/<name>/phase`) has an amplitude above `RF_ON`."""
+    k = phase_key[: -len("phase")] + "amplitude"
+    return all(k in a and a[k].mean() > RF_ON for a in arrays)
+
+
+def _run_datasets(path: pathlib.Path) -> dict[str, list[Step]]:
+    """`path`'s datasets if it is a run file, else {}: one per comment if it has several, else the
+    file's stem."""
+    try:
+        with h5py.File(path, "r") as f:
+            keys = [k for k in f if _ENTRY.fullmatch(k)]
+            if not keys:
+                return {}
+            groups = {}
+            for k in keys:
+                g = f[k]
+                if "images" not in g or "devices" not in g:
+                    continue
+                groups.setdefault(_plain(g.attrs.get("comment", "")), []).append((k, g))
+            res = {}
+            for c, entries in groups.items():
+                n = path.stem if len(groups) == 1 else f"{path.stem} ({c})"
+                k, v = _run_values([_entry_arrays(g) for _, g in entries])
+                res[n] = [
+                    Step(
+                        n,
+                        v[i],
+                        datetime.datetime.fromisoformat(
+                            _plain(g.attrs["timestamp"])
+                        ).timestamp(),
+                        path,
+                        entry=e,
+                        setting=k,
+                    )
+                    for i, (e, g) in enumerate(entries)
+                ]
+            return res
+    except OSError:
+        # not an HDF5 file
+        return {}
+
+
+def _run_values(arrays: list) -> tuple:
+    """(the readback, its value per entry) of the setting that varies most through a run: a magnet's
+    `bctrl` (the setpoint) first, else a cavity's `phase` with its amplitude above `RF_ON` (an off
+    cavity's phase is noise; the range is circular, in degrees), else (None, the entry's index)."""
+    n = len(arrays)
+    for suffix, rng in (("/bctrl", _range), ("/phase", _circular_range)):
+        best, size, key = None, 1e-9, None
+        for k in arrays[0] if arrays else ():
+            if not k.endswith(suffix) or (suffix == "/phase" and not _rf_on(arrays, k)):
+                continue
+            v = [a[k].mean() for a in arrays if k in a]
+            if len(v) == n and rng(v) > size:
+                best, size, key = v, rng(v), k
+        if best is not None:
+            return key, [float(x) for x in best]
+    return None, [float(i) for i in range(n)]

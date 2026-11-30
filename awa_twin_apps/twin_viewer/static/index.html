@@ -15,17 +15,18 @@
 </header>
 <main>
   <section class="synoptic" aria-label="Beamline synoptic">
-    <h2>Beamline <span class="muted">(zone 1, to scale; the scanned solenoid is outlined; below an element are the twin's solenoid currents and any knob you have edited)</span></h2>
+    <h2>Beamline <span class="muted">(zones 1 and 2, to scale; the scanned solenoid is outlined; below an element are the twin's solenoid currents and any knob you have edited)</span></h2>
     <ul class="legend muted" aria-label="Element kinds">
       <li><i class="swatch cavity"></i>cavity</li>
       <li><i class="swatch solenoid"></i>solenoid</li>
       <li><i class="swatch corrector"></i>corrector</li>
       <li><i class="swatch quadrupole"></i>quadrupole</li>
       <li><i class="swatch screen"></i>screen</li>
+      <li id="legend-dipole" hidden><i class="swatch dipole"></i>dipole (EEX)</li>
       <li><i class="swatch scanned"></i>scanned</li>
       <li><i class="swatch camera"></i>camera screen</li>
     </ul>
-    <div class="synoptic-scroll"><svg id="synoptic" role="img" aria-label="AWA zone 1, in beam order"></svg></div>
+    <div class="synoptic-scroll"><svg id="synoptic" role="img" aria-label="AWA zones 1 and 2, in beam order"></svg></div>
   </section>
 
   <section class="controls" id="controls" aria-label="Dataset and step">
@@ -36,6 +37,8 @@
       <input id="step" type="range" min="0" max="0" value="0" aria-label="Step">
     </label>
     <button id="reset" type="button" disabled>No edits</button>
+    <label id="quick-label" hidden><input id="quick" type="checkbox"> quick</label>
+    <span class="muted" id="run-kind"></span>
   </section>
 
   <section aria-label="Twin output against the measurement">
@@ -46,6 +49,11 @@
       <div class="plot" id="plot-px"></div>
       <div class="plot" id="plot-py"></div>
     </div>
+  </section>
+
+  <section id="curve-section" aria-label="Beam position against the scanned setting" hidden>
+    <h2>Position against the setting <span class="muted">(measured from the YAG's center, the twin's from its axis; the twin's points fill in as it is run)</span></h2>
+    <div class="plot" id="plot-curve"></div>
   </section>
 
   <section aria-label="Values">

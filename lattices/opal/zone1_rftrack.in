@@ -1,0 +1,82 @@
+// Zone 1, the cathode to YAG4, at the rftrack positions (lattices/zone1_positions.json): made by make_zone1.py
+// from AWA's awaDrive_CathodetoYag4.in with the twin's G4 gun. Edit the generator, or this file for a one-off.
+OPTION, PSDUMPFREQ = 100000;
+OPTION, STATDUMPFREQ = 10;
+OPTION, BOUNDPDESTROYFQ = 10;
+OPTION, AUTOPHASE = 4;
+OPTION, VERSION = 10900;
+Title, string = "AWA zone 1, rftrack positions";
+REAL n_particles = 20000;  // particles
+REAL charge_C = 2e-09;  // bunch charge [C]
+REAL spot_m = 0.002;  // laser spot: the Gaussian's sigma (DIST GAUSS) or the radius (FLATTOP) [m]
+REAL cut_r = 3.0;  // the Gaussian spot's cut [sigmas]
+REAL t_fwhm = 6e-12;  // laser plateau [s]
+REAL t_rise = 3e-13;  // laser rise and fall [s]
+REAL e_kin = 0.615;  // emission's kinetic energy [eV]: half of 4.73 - 3.5, for the twin's thermal emittance (README)
+REAL mx = 8;  // space-charge grid, transverse
+REAL mt = 16;  // space-charge grid, longitudinal
+REAL gun_mv_m = 80.0;  // gun peak field [MV/m]
+REAL gun_lag_deg = 0.0;  // gun phase from crest [deg]
+REAL linac_mv_m = 22.0;  // linac peak field [MV/m]
+REAL k2_lag_deg = 0.0;  // L1 and L2 phase from crest [deg]
+REAL k3_lag_deg = 0.0;  // L3 and L5 phase from crest [deg]
+REAL k4_lag_deg = 0.0;  // L4 and L6 phase from crest [deg]
+REAL l1_on = 1;  // linac on (1) or off (0: `OFF_FIELD` of its field)
+REAL l2_on = 1;
+REAL l3_on = 1;
+REAL l4_on = 0;  // K4 off (pv_map.LINACS_FROM)
+REAL l5_on = 1;
+REAL l6_on = 0;
+REAL i_bf = 551.9;  // BFSol readback [A]
+REAL i_m = 399.3;  // MSol readback [A]
+REAL i_sl1 = 3.61;  // SLZ1001 [A]
+REAL i_sl2 = 1.2;  // SLZ1002 [A]
+REAL i_sl4 = 1.0;  // SLZ1003 [A]
+REAL bf_scale = 1.0;  // SolBF field per its current, relative to the map's
+REAL m_scale = 1.0;  // SolM field per its current, relative to the map's
+STRING p2 = "./awa_fieldmaps_2D";
+STRING pl = "./local_fieldmaps";
+REAL Edes = 1.4e-9;
+REAL gamma = (Edes + EMASS)/EMASS;
+REAL beta = sqrt(1 - (1/gamma^2));
+REAL P0 = gamma*beta*EMASS;
+YAG1: MONITOR, ORIGIN = {0, 0, 2.9000}, OUTFN = "YAG1.h5";
+YAG2: MONITOR, ORIGIN = {0, 0, 6.2920}, OUTFN = "YAG2.h5";
+YAG3: MONITOR, ORIGIN = {0, 0, 9.5250}, OUTFN = "YAG3.h5";
+YAG4: MONITOR, ORIGIN = {0, 0, 11.3720}, OUTFN = "YAG4.h5";
+GUN: RFCavity, L = 0.28449, VOLT = gun_mv_m, ORIGIN = {0, 0, 0}, TYPE = "STANDING", FMAPFN = "${pl}/G4gun.T7",
+    FREQ = 1300.013338990260, LAG = gun_lag_deg*Pi/180.0;
+// one supply drives the bucking and focusing coils: AWA's combined map, peak 0.1201813 T at 550 A
+SolBF: Solenoid, L = 1.0, ELEMEDGE = 0.0, KS = bf_scale*(i_bf/550.0)*0.1201813, FMAPFN = "${p2}/GUNSOL_BF550A.T7";
+// GUNSOL_M440A peaks at 0.31 m with ELEMEDGE 0: moved to peak at 0.301667
+SolM: Solenoid, L = 1.0, ELEMEDGE = -0.008333, KS = m_scale*(i_m/440.0)*0.2860568,
+    FMAPFN = "${p2}/GUNSOL_M440A.T7";
+L1: RFCavity, L = 1.20713, FREQ = 1300.0, TYPE = "STANDING", FMAPFN = "${p2}/driveLinac2D.T7",
+    VOLT = linac_mv_m*(l1_on + (1 - l1_on)*1e-06), LAG = k2_lag_deg*Pi/180.0, ORIGIN = {0, 0, 1.18000 - 1.20713/2.0};
+L2: RFCavity, L = 1.20713, FREQ = 1300.0, TYPE = "STANDING", FMAPFN = "${p2}/driveLinac2D.T7",
+    VOLT = linac_mv_m*(l2_on + (1 - l2_on)*1e-06), LAG = k2_lag_deg*Pi/180.0, ORIGIN = {0, 0, 3.91000 - 1.20713/2.0};
+L3: RFCavity, L = 1.20713, FREQ = 1300.0, TYPE = "STANDING", FMAPFN = "${p2}/driveLinac2D.T7",
+    VOLT = linac_mv_m*(l3_on + (1 - l3_on)*1e-06), LAG = k3_lag_deg*Pi/180.0, ORIGIN = {0, 0, 5.46000 - 1.20713/2.0};
+L4: RFCavity, L = 1.20713, FREQ = 1300.0, TYPE = "STANDING", FMAPFN = "${p2}/driveLinac2D.T7",
+    VOLT = linac_mv_m*(l4_on + (1 - l4_on)*1e-06), LAG = k4_lag_deg*Pi/180.0, ORIGIN = {0, 0, 7.59000 - 1.20713/2.0};
+L5: RFCavity, L = 1.20713, FREQ = 1300.0, TYPE = "STANDING", FMAPFN = "${p2}/driveLinac2D.T7",
+    VOLT = linac_mv_m*(l5_on + (1 - l5_on)*1e-06), LAG = k3_lag_deg*Pi/180.0, ORIGIN = {0, 0, 8.93000 - 1.20713/2.0};
+L6: RFCavity, L = 1.20713, FREQ = 1300.0, TYPE = "STANDING", FMAPFN = "${p2}/driveLinac2D.T7",
+    VOLT = linac_mv_m*(l6_on + (1 - l6_on)*1e-06), LAG = k4_lag_deg*Pi/180.0, ORIGIN = {0, 0, 10.34000 - 1.20713/2.0};
+SolL1: Solenoid, L = 1.0, ELEMEDGE = 0.0, KS = (i_sl1/500.0)*0.4458, FMAPFN = "${p2}/LINSOL_LB_500A.T7",
+    ORIGIN = {0, 0, 2.04400 - 1.0/2.0};
+SolL2: Solenoid, L = 1.0, ELEMEDGE = 0.0, KS = (i_sl2/500.0)*0.4881, FMAPFN = "${p2}/LINSOL_500A.T7",
+    ORIGIN = {0, 0, 4.62000 - 1.0/2.0};
+SolL4: Solenoid, L = 1.0, ELEMEDGE = 0.0, KS = (i_sl4/500.0)*0.4881, FMAPFN = "${p2}/LINSOL_500A.T7",
+    ORIGIN = {0, 0, 6.38100 - 1.0/2.0};
+Z1: Line = (GUN, SolBF, SolM, L1, SolL1, YAG1, L2, SolL2, L3, YAG2, SolL4, L4, L5, YAG3, L6, YAG4);
+Dist: DISTRIBUTION, TYPE = GAUSS, SIGMAX = spot_m, SIGMAY = spot_m, CUTOFFR = cut_r,
+    TRISE = t_rise, TFALL = t_rise, TPULSEFWHM = t_fwhm, CUTOFFLONG = 4.0, NBIN = 1, EMISSIONSTEPS = 200,
+    EMISSIONMODEL = ASTRA, EKIN = e_kin, EMITTED = True;
+FS: Fieldsolver, FSTYPE = FFT, MX = mx, MY = mx, MT = mt, PARFFTX = true, PARFFTY = true, PARFFTT = true,
+    BCFFTX = open, BCFFTY = open, BCFFTT = open, BBOXINCR = 1, GREENSF = INTEGRATED;
+BEAM1: BEAM, PARTICLE = ELECTRON, pc = P0, NPART = n_particles, BFREQ = 1300.0, BCURRENT = charge_C*1.3e9,
+    CHARGE = -1;
+TRACK, LINE = Z1, BEAM = BEAM1, MAXSTEPS = 1000000, DT = {1.0E-12, 1.0E-11}, ZSTOP = {1.0, 11.45};
+RUN, METHOD = "PARALLEL-T", BEAM = BEAM1, FIELDSOLVER = FS, DISTRIBUTION = Dist;
+ENDTRACK;

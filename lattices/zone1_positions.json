@@ -1,0 +1,19 @@
+{
+  "about": "Zone 1 element positions [m from the cathode] by source, for lattices/opal/make_zone1.py. A cavity's or linac solenoid's is its field map's center (the map's span is centered on it); SolM's is its field's peak on axis (its maps carry their own z: OPAL's GUNSOL_M440A peaks at 0.310, the twin's sol_matching_m440A at 0.3017); the gun and SolBF are at their maps' own z in every source. rftrack: AWA's RF-Track lattice (rftrack/awa-rftrack-lattices/awa_beamlines/zone1.py, `s`), which the twin's zone1_source.py has; opal: AWA's OPAL lattice (opal/awaDrive_CathodetoYag4.in); yaml: awa_tools' Zone1.yaml `sum_l_meters` (its meaning not stated; null where it has none: the OPAL position is used).",
+  "elements": {
+    "SolM": {"kind": "solenoid", "rftrack": 0.301667, "opal": 0.310, "yaml": 0.246, "note": "the YAML's 0.246 is 6.4 cm before OPAL's peak: if it is the coil's center the field is there"},
+    "L1": {"kind": "linac", "rftrack": 1.180, "opal": 1.18745, "yaml": 1.1875},
+    "SolL1": {"kind": "solenoid", "rftrack": 2.044, "opal": 2.07010, "yaml": 2.0671},
+    "YAG1": {"kind": "screen", "rftrack": 2.900, "opal": 3.010, "yaml": 3.0099},
+    "L2": {"kind": "linac", "rftrack": 3.910, "opal": 3.85445, "yaml": 3.8545, "note": "the YAML has K3 here, by its klystron (`Linac3&4`): taken as L2's"},
+    "SolL2": {"kind": "solenoid", "rftrack": 4.620, "opal": 4.59105, "yaml": 4.5880},
+    "L3": {"kind": "linac", "rftrack": 5.460, "opal": 5.40703, "yaml": 5.4039, "note": "the YAML has K4 here (`Linac5&6`): taken as L3's"},
+    "YAG2": {"kind": "screen", "rftrack": 6.292, "opal": 6.292, "yaml": 6.2928},
+    "SolL4": {"kind": "solenoid", "rftrack": 6.381, "opal": 6.62305, "yaml": 6.6231, "note": "OPAL's sol_L3; the RF-Track lattice puts it before YAG2, OPAL and the YAML after"},
+    "L4": {"kind": "linac", "rftrack": 7.590, "opal": 7.51840, "yaml": null},
+    "L5": {"kind": "linac", "rftrack": 8.930, "opal": 8.85508, "yaml": null},
+    "YAG3": {"kind": "screen", "rftrack": 9.525, "opal": 9.525, "yaml": 9.525},
+    "L6": {"kind": "linac", "rftrack": 10.340, "opal": 10.26478, "yaml": null},
+    "YAG4": {"kind": "screen", "rftrack": 11.372, "opal": 11.372, "yaml": 11.3729}
+  }
+}

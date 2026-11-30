@@ -1,0 +1,623 @@
+######################
+# Zone 2 Config File #
+######################
+
+
+#Missing Mask Location
+#Missing ICTS/BPMS
+#Missing Trims
+#Missing Screen PVs
+
+
+screens:
+  DYG4:
+    controls_information:
+      control_name: DYG4
+      PVs:
+        image: AWANIFG:ImgData
+        yag: AWA:DO1:Ch03
+    metadata:
+      area: Zone_2
+      beam_path: ['Straight_Through', 'EEX']
+      type: frame_grabber
+      video_number: 3
+      trigger_mode: trigger  # free_run or trigger
+      n_col: 640
+      n_row: 480
+      resolution: 0.12144309432333232
+      center:
+      - 319.914212224451
+      - 243.6740
+      radius: 205.85773229262045
+      sum_l_meters: 11.3729
+
+  DYG5:
+    controls_information:
+      control_name: DYG5
+      PVs:
+        image: AWANIFG:ImgData
+        yag: AWA:DO1:Ch04
+    metadata:
+      area: Zone_2
+      beam_path: ['Straight_Through']
+      type: frame_grabber
+      video_number: 4
+      trigger_mode: trigger
+      n_col: 640
+      n_row: 480
+      resolution: 0.12183296900641283
+      center:
+      - 301.42396498194717
+      - 258.99886405512814
+      radius: 205.19897203427828
+      sum_l_meters: 16.484
+
+  DYG6:
+    controls_information:
+      control_name: DYG6
+      PVs:
+        image: AWANIFG:ImgData
+        yag: AWA:DO1:Ch05
+    metadata:
+      area: Zone_2
+      beam_path: ['Straight_Through']
+      type: frame_grabber
+      video_number: 5
+      trigger_mode: trigger
+      n_col: 640
+      n_row: 480
+      resolution: 0.12489831475678526
+      center:
+      - 329.28924906582466
+      - 247.35220321018724
+      radius: 200.16282884747125
+      sum_l_meters: 17.792
+
+  EYG1:
+    controls_information:
+      control_name: EYG1
+      PVs:
+        image: AWANIFG:ImgData
+        yag: AWA:DO-2:Ch00
+    metadata:
+      area: Zone_2
+      beam_path: ['EEX']
+      type: frame_grabber
+      video_number: 32
+      trigger_mode: trigger
+      n_col: 640
+      n_row: 480
+      resolution: 0.12489831475678526
+      center:
+      - 329.28924906582466
+      - 247.35220321018724
+      radius: 200.16282884747125
+      sum_l_meters: 15
+
+
+charges:
+  ICT2:
+    controls_information:
+      PVs:
+        wfm: XXXX
+        amp: XXXX
+    metadata:
+      area: Zone_2
+      beam_path: ['Straight_Through', 'EEX']
+      sum_l_meters: 11.373
+
+  BPM1:
+    controls_information:
+      PVs:
+        wfm: XXXX
+        amp: XXXX
+    metadata:
+      area: Zone_2
+      beam_path: ['Straight_Through', 'EEX']
+      type: stripline
+      sum_l_meters: 11.748
+
+  BPM2:
+    controls_information:
+      PVs:
+        wfm: XXXX
+        amp: XXXX
+    metadata:
+      area: Zone_2
+      beam_path: ['EEX']
+      type: button
+      sum_l_meters: 17.577
+
+magnets:
+  YCZ2001:
+    controls_information:
+      PVs:
+        bact: YCORR:ZONE2:110:BACT
+        bctrl: YCORR:ZONE2:110:BCTRL
+        ctrl: YCORR:ZONE2:110:READY
+      control_name: DT7V_A_N
+    metadata:
+      area: Zone_2
+      beam_path: ['Straight_Through', 'EEX']
+      type: long_trim
+      l_eff: 0.0
+      b_tolerance: 0.3
+      sum_l_meters: 11.1633
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bipolar_1 #This differs from EPICS alias
+        channel: 17 #This differs from EPICS alias
+
+  XCZ2001:
+    controls_information:
+      PVs:
+        bact: XCORR:ZONE2:110:BACT
+        bctrl: XCORR:ZONE2:110:BCTRL
+        ctrl: XCORR:ZONE2:110:READY
+      control_name: DT7H_A_N
+    metadata:
+      area: Zone_2
+      beam_path: ['Straight_Through', 'EEX']
+      type: long_trim
+      l_eff: 0.0
+      b_tolerance: 0.3
+      sum_l_meters: 11.1633
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bipolar_1 #This differs from EPICS alias
+        channel: 18 #This differs from EPICS alias
+
+  YCZ2002:
+    controls_information:
+      PVs:
+        bact: YCORR:ZONE2:120:BACT
+        bctrl: YCORR:ZONE2:120:BCTRL
+        ctrl: YCORR:ZONE2:120:READY
+      control_name: DT8V_A_N
+    metadata:
+      area: Zone_2
+      beam_path: ['Straight_Through', 'EEX']
+      type: long_trim
+      l_eff: 0.0
+      b_tolerance: 0.3
+      sum_l_meters: 12.0142
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bipolar_1 #This differs from EPICS alias
+        channel: 19 #This differs from EPICS alias
+
+  XCZ2002:
+    controls_information:
+      PVs:
+        bact: XCORR:ZONE2:120:BACT
+        bctrl: XCORR:ZONE2:120:BCTRL
+        ctrl: XCORR:ZONE2:120:READY
+      control_name: DT8H_A_N
+    metadata:
+      area: Zone_2
+      beam_path: ['Straight_Through', 'EEX']
+      type: long_trim
+      l_eff: 0.0
+      b_tolerance: 0.3
+      sum_l_meters: 12.0142
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bipolar_1 #This differs from EPICS alias
+        channel: 20 #This differs from EPICS alias
+
+  YCZ2003:
+    controls_information:
+      PVs:
+        bact: YCORR:ZONE2:160:BACT
+        bctrl: YCORR:ZONE2:160:BCTRL
+        ctrl: YCORR:ZONE2:160:READY
+      control_name: DT9V_A_N
+    metadata:
+      area: Zone_2
+      beam_path: ['Straight_Through', 'EEX']
+      type: long_trim
+      l_eff: 0.0
+      b_tolerance: 0.3
+      sum_l_meters: 13.1128
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bipolar_1 #This differs from EPICS alias
+        channel: 21 #This differs from EPICS alias
+
+  XCZ2003:
+    controls_information:
+      PVs:
+        bact: XCORR:ZONE2:160:BACT
+        bctrl: XCORR:ZONE2:160:BCTRL
+        ctrl: XCORR:ZONE2:160:READY
+      control_name: DT9H_A_N
+    metadata:
+      area: Zone_2
+      beam_path: ['Straight_Through', 'EEX']
+      type: long_trim
+      l_eff: 0.0
+      b_tolerance: 0.3
+      sum_l_meters: 13.1128
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bipolar_1 #This differs from EPICS alias
+        channel: 22 #This differs from EPICS alias
+
+  YCZ2004:
+    controls_information:
+      PVs:
+        bact: YCORR:ZONE2:170:BACT
+        bctrl: YCORR:ZONE2:170:BCTRL
+        ctrl: YCORR:ZONE2:170:READY
+      control_name: DT10V_A_N
+    metadata:
+      area: Zone_2
+      beam_path: ['Straight_Through', 'EEX']
+      type: long_trim
+      l_eff: 0.0
+      b_tolerance: 0.3
+      sum_l_meters: 13.3414
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bipolar_1 #This differs from EPICS alias
+        channel: 23 #This differs from EPICS alias
+
+  XCZ2004:
+    controls_information:
+      PVs:
+        bact: XCORR:ZONE2:170:BACT
+        bctrl: XCORR:ZONE2:170:BCTRL
+        ctrl: XCORR:ZONE2:170:READY
+      control_name: DT10H_A_N
+    metadata:
+      area: Zone_2
+      beam_path: ['Straight_Through', 'EEX']
+      type: long_trim
+      l_eff: 0.0
+      b_tolerance: 0.3
+      sum_l_meters: 13.3414
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bipolar_1 #This differs from EPICS alias
+        channel: 24 #This differs from EPICS alias
+
+  YCZ2005:  # not working or not Connected
+    controls_information:
+      PVs:
+        bact: YCORR:ZONE2:240:BACT
+        bctrl: YCORR:ZONE2:240:BCTRL
+        ctrl: YCORR:ZONE2:240:READY
+      control_name: DT11V_A_N  # Should be this I think, but it gives DT12V_A_N and it's not working
+    metadata:
+      area: Zone_2
+      beam_path: ['EEX']
+      type: long_trim
+      l_eff: 0.0
+      b_tolerance: 0.3
+      sum_l_meters: 16.1481
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bipolar_3 #This differs from EPICS alias
+        channel: 9 #This differs from EPICS alias
+
+  XCZ2005:
+    controls_information:
+      PVs:
+        bact: XCORR:ZONE2:240:BACT
+        bctrl: XCORR:ZONE2:240:BCTRL
+        ctrl: XCORR:ZONE2:240:READY
+      control_name: DT11H_A_N # Should be this I think, but it gives DT12H_A_N and it's not working
+    metadata:
+      area: Zone_2
+      beam_path: ['EEX']
+      type: long_trim
+      l_eff: 0.0
+      b_tolerance: 0.3
+      sum_l_meters: 16.1481
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bipolar_3 #This differs from EPICS alias
+        channel: 10 #This differs from EPICS alias
+
+  YCZ2006:
+    controls_information:
+      PVs:
+        bact: YCORR:ZONE2:270:BACT
+        bctrl: YCORR:ZONE2:270:BCTRL
+        ctrl: YCORR:ZONE2:270:READY
+      control_name: DT12V_A_N # Currently not working
+    metadata:
+      area: Zone_2
+      beam_path: ['EEX']
+      type: long_trim
+      l_eff: 0.0
+      b_tolerance: 0.3
+      sum_l_meters: 17.2085
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bipolar_3 #This differs from EPICS alias
+        channel: 13 #This differs from EPICS alias
+
+  XCZ2006:
+    controls_information:
+      PVs:
+        bact: XCORR:ZONE2:270:BACT
+        bctrl: XCORR:ZONE2:270:BCTRL
+        ctrl: XCORR:ZONE2:270:READY
+      control_name: DT12H_A_N
+    metadata:
+      area: Zone_2
+      beam_path: ['EEX']
+      type: long_trim
+      l_eff: 0.0
+      b_tolerance: 0.3
+      sum_l_meters: 17.2085
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bipolar_3 #This differs from EPICS alias
+        channel: 14 #This differs from EPICS alias
+
+  QDZ2001:
+    controls_information:
+      PVs:
+        bact: QUAD:ZONE2:130:BACT
+        bctrl: QUAD:ZONE2:130:BCTRL
+        ctrl: QUAD:ZONE2:130:READY
+      control_name: QUAD:ZONE2:130
+    metadata:
+      area: Zone_2
+      beam_path: ['Straight_Through', 'EEX']
+      orientation: regular
+      plot_color: red
+      type: rectangular_skew_quad
+      l_eff: 0.15
+      b_tolerance: 0.01
+      sum_l_meters: 12.2555
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bira3
+        channel: 0
+        counters_to_gradient: 0.7873
+
+  QDZ2002:
+    controls_information:
+      PVs:
+        bact: QUAD:ZONE2:140:BACT
+        bctrl: QUAD:ZONE2:140:BCTRL
+        ctrl: QUAD:ZONE2:140:READY
+      control_name: QUAD:ZONE2:140
+    metadata:
+      area: Zone_2
+      beam_path: ['Straight_Through', 'EEX']
+      orientation: skew
+      plot_color: red
+      type: rectangular_skew_quad
+      l_eff: 0.15
+      b_tolerance: 0.01
+      sum_l_meters: 12.5001
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bira3
+        channel: 1
+        counters_to_gradient: 0.7873
+
+  QDZ2003:
+    controls_information:
+      PVs:
+        bact: QUAD:ZONE2:150:BACT
+        bctrl: QUAD:ZONE2:150:BCTRL
+        ctrl: QUAD:ZONE2:150:READY
+      control_name: QUAD:ZONE2:150
+    metadata:
+      area: Zone_2
+      beam_path: ['Straight_Through', 'EEX']
+      orientation: skew
+      plot_color: red
+      type: rectangular_skew_quad
+      l_eff: 0.15
+      b_tolerance: 0.01
+      sum_l_meters: 12.8842
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bira3
+        channel: 2
+        counters_to_gradient: 0.7873
+
+  QDZ2004:
+    controls_information:
+      PVs:
+        bact: QUAD:ZONE2:180:BACT
+        bctrl: QUAD:ZONE2:180:BCTRL
+        ctrl: QUAD:ZONE2:180:READY
+      control_name: QUAD:ZONE2:180
+    metadata:
+      area: Zone_2
+      beam_path: ['Straight_Through', 'EEX']
+      orientation: regular
+      plot_color: blue
+      type: Big_IMP_quad
+      l_eff: 0.12
+      b_tolerance: 0.01
+      sum_l_meters: 13.5923
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bira3
+        channel: 3
+        counters_to_gradient: 0.893
+
+  QDZ2005:
+    controls_information:
+      PVs:
+        bact: QUAD:ZONE2:190:BACT
+        bctrl: QUAD:ZONE2:190:BCTRL
+        ctrl: QUAD:ZONE2:190:READY
+      control_name: QUAD:ZONE2:190
+    metadata:
+      area: Zone_2
+      beam_path: ['Straight_Through', 'EEX']
+      orientation: regular
+      plot_color: blue
+      type: Big_IMP_quad
+      l_eff: 0.12
+      b_tolerance: 0.01
+      sum_l_meters: 13.8557
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bira3
+        channel: 4
+        counters_to_gradient: 0.893
+
+  QDZ2006:
+    controls_information:
+      PVs:
+        bact: QUAD:ZONE2:200:BACT
+        bctrl: QUAD:ZONE2:200:BCTRL
+        ctrl: QUAD:ZONE2:200:READY
+      control_name: QUAD:ZONE2:200
+    metadata:
+      area: Zone_2
+      beam_path: ['Straight_Through', 'EEX']
+      orientation: regular
+      plot_color: blue
+      type: Big_IMP_quad
+      l_eff: 0.12
+      b_tolerance: 0.01
+      sum_l_meters: 14.1097
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bira3
+        channel: 5
+        counters_to_gradient: 0.893
+
+  QDZ2007:
+    controls_information:
+      PVs:
+        bact: QUAD:ZONE2:210:BACT
+        bctrl: QUAD:ZONE2:210:BCTRL
+        ctrl: QUAD:ZONE2:210:READY
+      control_name: QUAD:ZONE2:210
+    metadata:
+      area: Zone_2
+      beam_path: ['Straight_Through', 'EEX']
+      orientation: regular
+      plot_color: blue
+      type: Big_IMP_quad
+      l_eff: 0.12
+      b_tolerance: 0.01
+      sum_l_meters: 14.3828
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bira3
+        channel: 6
+        counters_to_gradient: 0.893
+
+  QDZ2008:
+    controls_information:
+      PVs:
+        bact: QUAD:ZONE2:250:BACT
+        bctrl: QUAD:ZONE2:250:BCTRL
+        ctrl: QUAD:ZONE2:250:READY
+      control_name: QUAD:ZONE2:250
+    metadata:
+      area: Zone_2
+      beam_path: ['EEX']
+      orientation: regular
+      plot_color: pink
+      type: Peach_quad
+      l_eff: 0.0845
+      b_tolerance: 0.01
+      sum_l_meters: 16.7069
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bira3
+        channel: 12
+        counters_to_gradient: 0.96
+
+  QDZ2009:
+    controls_information:
+      PVs:
+        bact: QUAD:ZONE2:260:BACT
+        bctrl: QUAD:ZONE2:260:BCTRL
+        ctrl: QUAD:ZONE2:260:READY
+      control_name: QUAD:ZONE2:260
+    metadata:
+      area: Zone_2
+      beam_path: ['EEX']
+      orientation: regular
+      plot_color: pink
+      type: Peach_quad
+      l_eff: 0.0845
+      b_tolerance: 0.01
+      sum_l_meters: 17.0561
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bira3
+        channel: 13
+        counters_to_gradient: 0.96
+
+  QDZ2010:
+    controls_information:
+      PVs:
+        bact: QUAD:ZONE2:280:BACT
+        bctrl: QUAD:ZONE2:280:BCTRL
+        ctrl: QUAD:ZONE2:280:READY
+      control_name: QUAD:ZONE2:280
+    metadata:
+      area: Zone_2
+      beam_path: ['EEX']
+      orientation: regular
+      plot_color: pink
+      type: Peach_quad
+      l_eff: 0.0845
+      b_tolerance: 0.01
+      sum_l_meters: 17.3642
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bira3
+        channel: 14
+        counters_to_gradient: 0.96
+
+  DPZ2001:
+    controls_information:
+      PVs:
+        bact: DIP:ZONE2:230:BACT
+        bctrl: DIP:ZONE2:230:BCTRL
+        ctrl: DIP:ZONE2:230:READY
+      control_name: ED1_R_30
+    metadata:
+      area: Zone_2
+      beam_path: ['Straight_Through', 'EEX']
+      type: Dipole_eex
+      b_tolerance: 0.1
+      sum_l_meters: 15.4686
+      bmax: null
+      bmin: null
+      hardware:
+        power_supply: Bira2
+        channel: 6
+
+
+
+

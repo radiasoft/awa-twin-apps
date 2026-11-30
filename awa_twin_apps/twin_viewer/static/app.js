@@ -4,8 +4,9 @@
 // synoptic with the twin's solenoid currents, the twin's beam beside the camera's image, and the
 // values below.
 
-// edits: edit key -> value, sent with every step (see server.py's docstring)
-const state = { datasets: [], dataset: null, beamline: [], settings: [], edits: {}, request: 0 };
+// edits: edit key -> value, sent with every step (see server.py's docstring); quick: run the quick twin (`quick=1`), on
+// at the start: the full twin is minutes a step, run only for the step on view when quick is turned off
+const state = { datasets: [], dataset: null, beamline: [], settings: [], edits: {}, quick: true, request: 0 };
 
 const $ = (id) => document.getElementById(id);
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -13,8 +14,38 @@ const plotConfig = { displayModeBar: false, responsive: true };
 
 // The synoptic: the room around the beamline's ends, and what keeps neighbors apart [px].
 const SYNOPTIC = { pad: 14, width: 1060, beamY: 92, minBox: 10, gap: 2, labelPitch: 16 };
-// The twin's screen the camera looks at (twin.SCREEN).
-const CAMERA_SCREEN = "YAG1";
+// The twin's screen the camera looks at: the dataset's.
+const cameraScreen = () => (state.dataset && state.dataset.screen) || "YAG1";
+
+// What every twin request carries besides the dataset and step: the edits, and `quick=1` for the quick twin.
+function runQuery() {
+  return (Object.keys(state.edits).length ? `&edits=${encodeURIComponent(JSON.stringify(state.edits))}` : "")
+    + (state.quick ? "&quick=1" : "");
+}
+
+// The page's selections are kept in the address (as the data and image viewers do), so a view can be bookmarked or
+// shared and a reload comes back to it: the dataset, the step (numbered from 1), the edits, and `quick=0` if the quick
+// twin is off (it is on otherwise).
+function writeUrl() {
+  if (!state.dataset) return;
+  const q = new URLSearchParams();
+  q.set("scan", state.dataset.scan);
+  q.set("step", Number($("step").value) + 1);
+  if (Object.keys(state.edits).length) q.set("edits", JSON.stringify(state.edits));
+  if (!state.quick) q.set("quick", "0");
+  try { history.replaceState(null, "", `?${q}`); } catch (e) { /* a page that is not allowed to */ }
+}
+
+// The selections in the address, checked (anything else is left at its default): {scan, step, edits, quick}.
+function readUrl() {
+  const q = new URLSearchParams(location.search), res = { scan: q.get("scan"), step: parseInt(q.get("step"), 10) - 1 };
+  try {
+    const e = JSON.parse(q.get("edits") || "{}");
+    res.edits = Object.fromEntries(Object.entries(e).filter(([, v]) => typeof v === "number" && Number.isFinite(v)));
+  } catch (err) { res.edits = {}; }
+  res.quick = q.get("quick") !== "0";
+  return res;
+}
 
 async function api(path) {
   const r = await fetch(path);
@@ -58,7 +89,7 @@ function inputValue(v) {
   return v === null || v === undefined ? "" : String(Number(v.toPrecision(4)));
 }
 
-// --- the synoptic: zone 1 to scale, overlapping elements pushed apart (as the Phoebus display does)
+// --- the synoptic: zones 1 and 2 to scale, overlapping elements pushed apart (as the Phoebus display does)
 
 // The elements' x [px] and width: each at its true position unless that would overlap the one
 // before it, or crowd its rotated name, when it is pushed right; the elements clear of it stay put.
@@ -77,8 +108,25 @@ function place(elements, pxPerM, x0) {
   return out;
 }
 
+// The bent leg from the EEX dipole's centre to EYG1, drawn up from the straight line (the twin bends it to -x), the
+// camera's screen at its end. Not to scale: at the drawing's scale 1.15 m at 20 deg would run into the labels of the
+// elements after the dipole, so the leg is drawn at `EEX_DRAWN_DEG` and at least `EEX_DRAWN_PX` long.
+const EEX_DRAWN_DEG = 55, EEX_DRAWN_PX = 80;
+function eexBranch(d, eex, pxPerM, y) {
+  const cx = d.x + d.w / 2, a = EEX_DRAWN_DEG * Math.PI / 180, l = Math.max(eex.screen.along_m * pxPerM, EEX_DRAWN_PX);
+  const sx = cx + l * Math.cos(a), sy = y - l * Math.sin(a);
+  const tip = `${eex.screen.name} (screen), ${eex.screen.along_m.toFixed(2)} m along the bent leg; ${eex.dipole.name} bends `
+    + `${eex.angle_deg.toFixed(0)} deg (the branch is drawn steeper and longer than it is)`;
+  return `<line class="beam" x1="${cx}" y1="${y}" x2="${sx}" y2="${sy}"/>`
+    + `<g><title>${escapeHtml(tip)}</title><rect class="el screen camera" x="${sx - 5}" y="${sy - 12}" width="10" height="24" rx="3" transform="rotate(${90 - EEX_DRAWN_DEG} ${sx} ${sy})"/>`
+    + `<text x="${sx - 12}" y="${sy + 4}" text-anchor="end">${escapeHtml(eex.screen.name)}</text></g>`;
+}
+
 function drawSynoptic(scanned) {
-  const els = state.beamline;
+  // the EEX branch's dipole is drawn only when EYG1's dataset is on view, the beam then bent off the straight line
+  const eex = state.eex && cameraScreen() === state.eex.screen.name ? state.eex : null;
+  const els = eex ? [...state.beamline, { ...eex.dipole, kind: "dipole" }] : state.beamline;
+  $("legend-dipole").hidden = !eex;
   const svg = $("synoptic");
   if (!els.length) {
     svg.innerHTML = "";
@@ -96,12 +144,12 @@ function drawSynoptic(scanned) {
   for (const { e, x, w: bw } of placed) {
     const cx = x + bw / 2;
     const rows = knobs(e.name);
-    const cls = ["el", e.kind, e.name === scanned ? "scanned" : "", e.name === CAMERA_SCREEN ? "camera" : ""].join(" ");
+    const cls = ["el", e.kind, e.name === scanned ? "scanned" : "", e.name === cameraScreen() ? "camera" : ""].join(" ");
     const tip = [`${e.name} (${e.kind}), z = ${e.z_m.toFixed(3)} m`];
     for (const r of rows) {
       tip.push(`${r.name}: ${fmt(r.twin)} ${r.unit}${r.logged === null ? "" : ` (logged ${fmt(r.logged)})`}${r.edited ? " edited" : ""}`);
     }
-    if (e.name === CAMERA_SCREEN) tip.push("the camera's screen: the twin's beam here is compared with the image");
+    if (e.name === cameraScreen()) tip.push("the camera's screen: the twin's beam here is compared with the image");
     s += `<g><title>${escapeHtml(tip.join("\n"))}</title>`;
     s += `<rect class="${cls}" x="${x}" y="${y - 12}" width="${bw}" height="24" rx="3"/>`;
     s += `<text x="${cx}" y="${y - 20}" text-anchor="start" transform="rotate(-90 ${cx} ${y - 20})">${escapeHtml(e.name)}</text>`;
@@ -114,6 +162,7 @@ function drawSynoptic(scanned) {
     }
     s += "</g>";
   }
+  if (eex) s += eexBranch(placed.find((p) => p.e.kind === "dipole"), eex, pxPerM, y);
   svg.setAttribute("viewBox", `0 0 ${w} 190`);
   svg.style.minWidth = `${w}px`;
   svg.innerHTML = s;
@@ -126,11 +175,15 @@ function centers(lo, hi, n) {
   return Array.from({ length: n }, (_, i) => lo + (i + 0.5) * d);
 }
 
-// An image on mm axes from its extent [x0, x1, y0, y1]; row 0 is at the top, as in the camera.
-function heatmap(div, title, image, extent) {
-  const layout = baseLayout(title, "x [mm]", "y [mm]");
+// An image on mm axes from its extent [x0, x1, y0, y1], y0 that of row 0, which is at the top, as in the camera: y
+// runs up when y0 is the larger (the whole screen's images), down otherwise (the ones centered on their beam).
+// `title` a short headline, `details` the lines under it, smaller (a plot's title does not wrap: a long one is cut off).
+function heatmap(div, title, details, image, extent) {
+  const sub = details.map((d) => `<span style="font-size:11px;color:${css("--text-secondary")}">${escapeHtml(d)}</span>`);
+  const layout = baseLayout([escapeHtml(title), ...sub].join("<br>"), "x [mm]", "y [mm]");
+  layout.margin.t = 26 + 15 * details.length;
   layout.xaxis.showgrid = layout.yaxis.showgrid = false;
-  layout.yaxis.autorange = "reversed";
+  if (extent[2] < extent[3]) layout.yaxis.autorange = "reversed";
   layout.yaxis.scaleanchor = "x";
   layout.yaxis.constrain = "domain";
   layout.xaxis.constrain = "domain";
@@ -160,17 +213,74 @@ function profile(div, title, axisName, p) {
 }
 
 function drawPlots(r) {
-  const n = state.particles ? `${state.particles} macroparticles` : "the twin";
-  heatmap($("plot-m"), "Measured: processed image, centered on its beam", r.measured.image, r.measured.extent_mm);
-  heatmap($("plot-t"), `Twin at ${CAMERA_SCREEN}: ${n}, centered on its centroid`, r.twin.image, r.twin.extent_mm);
+  // the twin that made this result: the quick one's macroparticles, or the full one's
+  const k = r.quick ? state.twins.quick : state.twins.full;
+  const n = k && k.particles ? `${k.particles} macroparticles` : "the twin";
+  const screen = r.frame === "screen";
+  const where = screen ? "the whole screen" : "centered on its beam";
+  heatmap($("plot-m"), "Measured",
+    [r.measured.kind === "improved" ? "improved image: the good shots stacked, clipped" : "the processed image", where],
+    r.measured.image, r.measured.extent_mm);
+  const bins = r.twin.bin_mm ? `, ${r.twin.bin_mm.toFixed(2)} mm bins` : "";
+  heatmap($("plot-t"), `Twin at ${cameraScreen()}`, [`${n}${bins}`,
+    screen ? "the whole screen: its position plus the screen's offset" : "centered on its centroid"],
+    r.twin.image, r.twin.extent_mm);
   profile($("plot-px"), "Horizontal profile", "x", r.profiles.x);
   profile($("plot-py"), "Vertical profile", "y", r.profiles.y);
+}
+
+// The beam's position against the dataset's setting, measured and the twin's (as far as it has
+// been simulated); the current step is marked. Run files only: a scan file has no position.
+function drawCurve(c, step) {
+  const d = state.dataset;
+  // a centering run moves two trims at once: the position against one of them is not a curve
+  const has = c.single && c.steps.some((s) => s.measured);
+  $("curve-section").hidden = !has;
+  if (!has) return;
+  const v = c.steps.map((s) => s.value);
+  const trace = (name, f, color, dash, mode) => ({
+    type: "scatter", mode, name, x: v, y: c.steps.map(f), line: { color, dash }, marker: { color, size: 6 },
+    connectgaps: false,
+  });
+  const layout = baseLayout(`Beam position at ${d.screen}: ${c.done} of ${c.steps.length} steps simulated`, c.axis, "position [mm]");
+  layout.uirevision = d.scan;
+  layout.shapes = [{ type: "line", xref: "x", yref: "paper", x0: v[step], x1: v[step], y0: 0, y1: 1,
+    line: { color: css("--text-secondary"), width: 1, dash: "dot" } }];
+  Plotly.react($("plot-curve"), [
+    trace("x measured", (s) => s.measured && s.measured.x, css("--series-1"), "solid", "markers"),
+    trace("y measured", (s) => s.measured && s.measured.y, css("--series-3"), "solid", "markers"),
+    trace("x twin", (s) => s.twin && s.twin.x, css("--series-1"), "dash", "lines+markers"),
+    trace("y twin", (s) => s.twin && s.twin.y, css("--series-3"), "dash", "lines+markers"),
+    // a measured position not trusted for calibration (the fits leave it out) gets a red x
+    ...["x", "y"].map((a) => {
+      const bad = c.steps.map((s, i) => (s.trusted === false && s.measured ? i : -1)).filter((i) => i >= 0);
+      return { type: "scatter", mode: "markers", name: "not trusted", legendgroup: "untrusted", showlegend: a === "x",
+        x: bad.map((i) => v[i]), y: bad.map((i) => c.steps[i].measured[a]), hovertemplate: "not trusted for calibration<extra></extra>",
+        marker: { symbol: "x", size: 10, color: "#d64545", line: { width: 2 } } };
+    }),
+  ], layout, plotConfig);
+}
+
+// Loads the curve once a step is shown: its twin points are the steps simulated so far (nothing fills in the rest).
+async function loadCurve() {
+  const d = state.dataset;
+  try {
+    const c = await api(`/api/curve?scan=${encodeURIComponent(d.scan)}${runQuery()}`);
+    if (d !== state.dataset) return;
+    drawCurve(c, Number($("step").value));
+  } catch (err) {
+    $("curve-section").hidden = true;
+  }
 }
 
 // --- the values
 
 function drawTables(r) {
-  $("numbers").tBodies[0].innerHTML = r.numbers
+  // whether the step is one to calibrate on, as the data viewers judge it (a run file's; the trim fits leave the others out)
+  const t = r.trust;
+  const trust = !t ? "" : `<tr class="${t.trusted ? "" : "untrusted"}"><td>trusted for calibration</td><td colspan="2">`
+    + (t.trusted ? "yes" : `no: ${escapeHtml(t.flags.filter((f) => !["saturated", "outliers"].includes(f)).join(", "))}`) + "</td></tr>";
+  $("numbers").tBodies[0].innerHTML = trust + r.numbers
     .map((n) => `<tr><td>${escapeHtml(n.name)}${n.unit ? ` <span class="muted">[${escapeHtml(n.unit)}]</span>` : ""}</td>`
       + `<td class="num">${fmt(n.measured)}</td><td class="num">${fmt(n.twin)}</td></tr>`)
     .join("");
@@ -206,7 +316,7 @@ function drawEdits() {
 function stepLabel(i, value) {
   const d = state.dataset;
   const v = value === undefined ? d.values[i] : value;
-  $("step-label").textContent = `${i + 1} of ${d.steps}: ${d.scanned} = ${v} A`;
+  $("step-label").textContent = `${i + 1} of ${d.steps}: ${d.axis} = ${Number(Number(v).toPrecision(5))}`;
 }
 
 async function loadStep() {
@@ -214,17 +324,20 @@ async function loadStep() {
   const i = Number($("step").value);
   stepLabel(i);
   const id = ++state.request;
-  $("status").textContent = "running the twin…";
+  $("status").textContent = state.quick ? "running the quick twin…" : "running the twin…";
   $("controls").classList.add("busy");
+  writeUrl();
   try {
-    const e = Object.keys(state.edits).length ? `&edits=${encodeURIComponent(JSON.stringify(state.edits))}` : "";
-    const r = await api(`/api/step?scan=${encodeURIComponent(d.scan)}&step=${i}${e}`);
+    const r = await api(`/api/step?scan=${encodeURIComponent(d.scan)}&step=${i}${runQuery()}`);
     if (id !== state.request) return; // a later step was asked for meanwhile
+    showRunKind(r.quick);
     state.settings = r.settings;
     drawSynoptic(d.scanned);
     drawPlots(r);
     drawTables(r);
-    $("status").textContent = "";
+    loadCurve();
+    // a step the twin lost the beam in is shown (the measured image, a blank twin's) with why
+    $("status").textContent = r.error ? `error: ${r.error}` : "";
   } catch (e) {
     if (id === state.request) $("status").textContent = `error: ${e.message}`;
   } finally {
@@ -232,11 +345,19 @@ async function loadStep() {
   }
 }
 
-function selectDataset(scan) {
+// Which twin made the result on view: the quick one's macroparticles and space charge, or the full one's.
+function showRunKind(quick) {
+  const k = quick ? state.twins.quick : state.twins.full;
+  const g = k && k.space_charge && k.space_charge.grid;
+  $("run-kind").textContent = !k ? "" : `${quick ? "quick twin" : "full twin"}: ${k.particles} macroparticles`
+    + (g ? `, space charge ${g.join("x")} every ${k.space_charge.dt_mm} mm` : "");
+}
+
+function selectDataset(scan, step = 0) {
   state.dataset = state.datasets.find((d) => d.scan === scan);
   const s = $("step");
   s.max = String(state.dataset.steps - 1);
-  s.value = "0";
+  s.value = String(Number.isInteger(step) && step >= 0 && step < state.dataset.steps ? step : 0);
   s.disabled = state.dataset.steps < 2;
   loadStep();
 }
@@ -252,11 +373,27 @@ async function init() {
   }
   state.datasets = v.datasets;
   state.beamline = v.beamline;
+  state.eex = v.eex;
   state.particles = v.particles;
+  state.twins = { full: { particles: v.particles, space_charge: v.space_charge }, quick: v.quick };
+  const u = readUrl();
+  // the quick twin: offered if the server has one; turning it off runs the step on view again with the full one
+  $("quick-label").hidden = !v.quick;
+  if (v.quick) {
+    const g = v.quick.space_charge && v.quick.space_charge.grid;
+    $("quick-label").title = `a quicker, rougher twin: ${v.quick.particles} macroparticles`
+      + (g ? `, space charge on a ${g.join("x")} grid every ${v.quick.space_charge.dt_mm} mm` : "")
+      + "; turn it off to run the step on view with the full twin (minutes: the rest of the dataset is the quick twin's only)";
+  }
+  state.quick = !!v.quick && u.quick;
+  $("quick").checked = state.quick;
+  $("quick").addEventListener("change", () => { state.quick = $("quick").checked; loadStep(); });
+  state.edits = u.edits;
   $("source").textContent = `Twin: lume-rftrack's AWA zone 1 at its nominal settings but for the solenoid currents`
     + `${v.particles ? `, ${v.particles} macroparticles` : ""}. Data: ${v.data}`;
+  // a dataset whose camera has no twin screen is listed but not selectable (EYG1's is the EEX branch, `twin._eex()`)
   $("dataset").innerHTML = v.datasets
-    .map((d) => `<option value="${escapeHtml(d.scan)}">${escapeHtml(d.title)}</option>`)
+    .map((d) => `<option value="${escapeHtml(d.scan)}"${d.screen ? "" : " disabled"}>${escapeHtml(d.title)} (${d.steps})${d.screen ? "" : " (no twin screen)"}</option>`)
     .join("");
   $("dataset").addEventListener("change", (e) => selectDataset(e.target.value));
   // an input's change (Enter or leaving it) reruns the twin with it; an emptied one is unedited
@@ -280,10 +417,11 @@ async function init() {
     clearTimeout(timer);
     timer = setTimeout(loadStep, 150);
   });
-  const q = new URLSearchParams(location.search).get("scan");
-  const d = v.datasets.find((x) => x.scan === q) || v.datasets[0];
+  // the one in the address if the twin runs it, else the first with a twin screen and the RF on
+  const runs = v.datasets.filter((x) => x.screen);
+  const d = runs.find((x) => x.scan === u.scan) || runs.find((x) => x.beam) || runs[0] || v.datasets[0];
   $("dataset").value = d.scan;
-  selectDataset(d.scan);
+  selectDataset(d.scan, d.scan === u.scan ? u.step : 0);
 }
 
 init();

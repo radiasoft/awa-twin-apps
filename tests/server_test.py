@@ -18,6 +18,8 @@ def test_datasets():
 
 
 def test_step():
+    import math
+
     from pykern import pkunit
 
     from awa_twin_apps import twin
@@ -37,7 +39,10 @@ def test_step():
     pkunit.pkok(abs(r["measured"]["rms_x_mm"] / 0.6 - 1) < 0.03, "{}", r["measured"])
     pkunit.pkok(abs(r["measured"]["rms_y_mm"] / 0.9 - 1) < 0.03, "{}", r["measured"])
     pkunit.pkeq((80, 60), (len(r["measured"]["image"]), len(r["measured"]["image"][0])))
-    pkunit.pkeq((80, 60), (len(r["twin"]["image"]), len(r["twin"]["image"][0])))
+    # the twin's over the same area, in bins of two of the shown pixels (`_bins()`: Scott's rule, 9, does not cap it)
+    b = round(r["twin"]["bin_mm"] / r["display_pixel_mm"])
+    pkunit.pkeq(2, b)
+    pkunit.pkeq((math.ceil(80 / b), math.ceil(60 / b)), (len(r["twin"]["image"]), len(r["twin"]["image"][0])))
     pkunit.pkeq(1.0, max(max(x) for x in r["measured"]["image"]))
     # the twin's rms size is the stub's, from the matching solenoid
     pkunit.pkok(abs(r["twin"]["rms_x_mm"] / 3.0 - 1) < 0.05, "{}", r["twin"])
@@ -57,7 +62,11 @@ def test_step():
     )
     pkunit.pkeq("AWAVXI11ICT:Ch1", s["Charge"]["pv"])
     pkunit.pkeq(False, "AWAVXI11ICT:Ch1" in s)
-    pkunit.pkeq(list(twin.KNOBS), [x["key"] for x in r["settings"] if x["key"]][:-1])
+    # the knobs, then the trim kick scale and the pixel size
+    pkunit.pkeq(
+        list(twin.KNOBS) + ["trim_T_mm_per_A"],
+        [x["key"] for x in r["settings"] if x["key"]][:-1],
+    )
     pkunit.pkeq(200.0, s["SolM current"]["logged"])
     pkunit.pkeq(200.0, s["SolM current"]["twin"])
     pkunit.pkeq(True, s["SolM current"]["scanned"])
@@ -90,6 +99,60 @@ def test_step_cached():
     v.step("Cam_SolMScan", 1, {})
     v.step("Cam_SolMScan", 0, {"SolBF_current": 500})
     pkunit.pkeq(3, len(t.calls))
+    # a quick request runs the quick twin, cached apart; with no quick twin it is the full one's
+    pkunit.pkeq(True, v.step("Cam_SolMScan", 0, {}, quick=True) is a)
+    from awa_twin_apps.twin_viewer import server
+
+    q = _Twin()
+    w = server.Viewer(v.data, t, quick=q)
+    r = w.step("Cam_SolMScan", 0, {}, quick=True)
+    pkunit.pkeq((1, True), (len(q.calls), r["quick"]))
+    f = w.step("Cam_SolMScan", 0, {})
+    pkunit.pkeq((1, False), (len(q.calls), f["quick"]))
+    pkunit.pkeq(True, w.step("Cam_SolMScan", 0, {}, quick=True) is r)
+    pkunit.pkeq(1, len(q.calls))
+    # a full twin given as a function is built only for a full run: not for the datasets or a quick step
+    built = []
+
+    def _full():
+        built.append(1)
+        return t
+
+    _full.n_particles = 7
+    z = server.Viewer(v.data, _full, quick=q)
+    pkunit.pkeq(7, z.datasets()["particles"])
+    z.step("Cam_SolMScan", 1, {}, quick=True)
+    pkunit.pkeq([], built)
+    z.step("Cam_SolMScan", 1, {})
+    pkunit.pkeq([1], built)
+
+
+def test_lost_beam():
+    import numpy
+    from pykern import pkunit
+
+    from awa_twin_apps import twin
+    from awa_twin_apps.twin_viewer import server
+
+    class _Lost(_Twin):
+        def run(self, values, screen="YAG1"):
+            self.calls.append(dict(values))
+            return twin.Beam(numpy.empty(0), numpy.empty(0), 0.0)
+
+    t = _Lost()
+    v = server.Viewer(_write_data(pkunit.empty_work_dir()), t)
+    # the step is shown: the measured image, a blank twin's, and why
+    r = v.step("Cam_SolMScan", 0, {})
+    pkunit.pkre("lost the beam", r["error"])
+    pkunit.pkok(numpy.array(r["measured"]["image"]).max() > 0, "no measured image")
+    pkunit.pkeq(0.0, float(numpy.array(r["twin"]["image"]).max()))
+    pkunit.pkeq(None, r["position"]["twin"])
+    n = {x["name"]: x for x in r["numbers"]}
+    pkunit.pkeq((None, None), (n["rms x"]["twin"], n["rms x / y"]["twin"]))
+    # the curve has no twin point for it
+    pkunit.pkeq(None, v.curve("Cam_SolMScan", {})["steps"][0]["twin"])
+    # a beam the twin keeps has no error
+    pkunit.pkeq(None, _viewer(pkunit.empty_work_dir())[0].step("Cam_SolMScan", 0, {})["error"])
 
 
 def test_edits():
@@ -263,6 +326,208 @@ def test_http():
         server.VIEWER = None
 
 
+def test_run_dataset():
+    from awa_twin_apps import synthetic_camera as _sc
+
+    # the test's frames are drawn without a camera angle (`synthetic_camera.CAMERAS`' measured ones)
+    _sc.CAMERAS = {}
+    import numpy
+    from pykern import pkunit
+
+    from awa_twin_apps import pv_map
+    from awa_twin_apps.twin_viewer import server
+
+    t = _RunTwin()
+    v = server.Viewer(_write_run(pkunit.empty_work_dir()), t)
+    d = {x["scan"]: x for x in v.datasets()["datasets"]}
+    pkunit.pkeq(["eyg", "off", "run"], sorted(d))
+    r = d["run"]
+    pkunit.pkeq(
+        ("XCZ1001 setpoint [A]", "YAG2", True, [-1.0, 0.0, 1.0]),
+        (r["axis"], r["screen"], r["beam"], r["values"]),
+    )
+    pkunit.pkeq("DT1", r["scanned"])
+    # RF off is flagged; EYG1 is the EEX branch's screen
+    pkunit.pkeq(False, d["off"]["beam"])
+    pkunit.pkeq("EYG1", d["eyg"]["screen"])
+    # a camera the twin has no screen for is listed but not run
+    e = pv_map.RUN_SCREENS.pop("EYG1")
+    try:
+        # a store of its own: the mapping is changed here, not in pv_map.py, which the kept files are stamped with
+        from awa_twin_apps import preprocess
+
+        w = server.Viewer(
+            v.data,
+            _RunTwin(),
+            store=preprocess.Store(v.data, pkunit.work_dir().join("unmapped")),
+        )
+        pkunit.pkeq(None, w._dataset("eyg")["screen"])
+        with pkunit.pkexcept("no screen for its camera"):
+            w.step("eyg", 0, {})
+    finally:
+        pv_map.RUN_SCREENS["EYG1"] = e
+    s = v.step("run", 2, {})
+    # the twin ran at YAG2 with the trim's kick, and the solenoid from its readback
+    c = t.calls[0]
+    pkunit.pkeq("YAG2", c[1])
+    pkunit.pkeq(pv_map.TRIM_T_MM_PER_A, c[0]["DT1_strength_x"])
+    pkunit.pkeq(399.0, c[0]["SolM_current"])
+    # the measured beam from the YAG's center, the twin's from its axis
+    pkunit.pkok(abs(s["position"]["measured"]["x"] - 5.0) < 0.1, "{}", s["position"])
+    pkunit.pkok(abs(s["position"]["measured"]["y"] + 5.0) < 0.1, "{}", s["position"])
+    # both images over the whole screen, in mm from its center with y up, each beam where it is: the measured one's
+    # peak at its position, the twin's at its own
+    pkunit.pkeq("screen", s["frame"])
+    x0, x1, y0, y1 = s["measured"]["extent_mm"]
+    pkunit.pkok(abs(x0 + x1) < 1e-9 and abs(y0 + y1) < 1e-9 and y0 > 0 > y1, "{}", s["measured"]["extent_mm"])
+
+    def _peak(image, extent):
+        a = numpy.array(image, dtype=float)
+        i, j = numpy.unravel_index(numpy.nanargmax(a), a.shape)
+        e0, e1, f0, f1 = extent
+        return e0 + (j + 0.5) * (e1 - e0) / a.shape[1], f0 + (i + 0.5) * (f1 - f0) / a.shape[0]
+
+    px, py = _peak(s["measured"]["image"], s["measured"]["extent_mm"])
+    pkunit.pkok(abs(px - 5.0) < 1.0 and abs(py + 5.0) < 1.0, "measured peak {} {}", px, py)
+    # the twin's in bins of its own (`_bins()`), a whole number of the camera's
+    b = s["twin"]["bin_mm"] / s["display_pixel_mm"]
+    pkunit.pkok(abs(b - round(b)) < 1e-9 and b >= 1, "bin {}", s["twin"]["bin_mm"])
+    tx, ty = _peak(s["twin"]["image"], s["twin"]["extent_mm"])
+    o = s["position"]["offset"] or {"x": 0.0, "y": 0.0}
+    pkunit.pkok(
+        abs(tx - s["position"]["twin"]["x"] - o["x"]) < max(1.0, s["twin"]["bin_mm"])
+        and abs(ty - s["position"]["twin"]["y"] - o["y"]) < max(1.0, s["twin"]["bin_mm"]),
+        "twin peak {} {} at {} + {}",
+        tx,
+        ty,
+        s["position"]["twin"],
+        o,
+    )
+    pkunit.pkok(
+        abs(s["position"]["twin"]["x"] - 10.0 * pv_map.TRIM_T_MM_PER_A) < 0.1,
+        "{}",
+        s["position"],
+    )
+    pkunit.pkeq(["position x", "position y"], [n["name"] for n in s["numbers"]][:2])
+    # the scanned element's rows are marked
+    pkunit.pkeq(
+        {"DT1_strength_x", "DT1_strength_y"},
+        {x["key"] for x in s["settings"] if x["scanned"]},
+    )
+    # the trim scale edit scales the kick (twice the scale, twice the kick)
+    v.step("run", 2, {"trim_T_mm_per_A": 2.0 * pv_map.TRIM_T_MM_PER_A})
+    pkunit.pkeq(2.0 * pv_map.TRIM_T_MM_PER_A, t.calls[1][0]["DT1_strength_x"])
+    # the curve: measured everywhere, the twin's where it has been simulated
+    c = v.curve("run", {})
+    pkunit.pkeq("XCZ1001 setpoint [A]", c["axis"])
+    pkunit.pkeq([-1.0, 0.0, 1.0], [x["value"] for x in c["steps"]])
+    pkunit.pkeq(
+        [None, None, True], [None if x["twin"] is None else True for x in c["steps"]]
+    )
+    pkunit.pkeq(1, c["done"])
+    pkunit.pkok(numpy.isfinite(c["steps"][0]["measured"]["x"]), "{}", c)
+
+
+def test_observations():
+    from awa_twin_apps import synthetic_camera as _sc
+
+    # the test's frames are drawn without a camera angle (`synthetic_camera.CAMERAS`' measured ones)
+    _sc.CAMERAS = {}
+    from pykern import pkunit
+
+    from awa_twin_apps.twin_viewer import server
+
+    v = server.Viewer(
+        _write_carry(pkunit.empty_work_dir()), _RunTwin()
+    )
+    o = {(x["scan"], x["step"]): x for x in v.observations()}
+    pkunit.pkeq(["a", "b"], sorted({x["scan"] for x in o.values()}))
+    # a records XCZ1001 only: YCZ1001 was never set, so 0
+    pkunit.pkeq(0.7, o[("a", 2)]["trims"]["DT1_strength_x"])
+    pkunit.pkeq(0.0, o[("a", 2)]["trims"]["DT1_strength_y"])
+    # b records YCZ1001 only: XCZ1001 stays where a left it
+    pkunit.pkeq(0.7, o[("b", 0)]["trims"]["DT1_strength_x"])
+    pkunit.pkeq([0.2, 0.4], [o[("b", i)]["trims"]["DT1_strength_y"] for i in (0, 1)])
+    pkunit.pkeq(True, o[("b", 0)]["time"] > o[("a", 2)]["time"])
+
+
+def test_carry_and_fit():
+    from awa_twin_apps import synthetic_camera as _sc
+
+    # the test's frames are drawn without a camera angle (`synthetic_camera.CAMERAS`' measured ones)
+    _sc.CAMERAS = {}
+    from pykern import pkunit
+
+    from awa_twin_apps import pv_map
+    from awa_twin_apps.twin_viewer import server
+
+    k = pv_map.TRIM_T_MM_PER_A
+    t = _RunTwin()
+    v = server.Viewer(_write_carry(pkunit.empty_work_dir()), t)
+    # b records YCZ1001 only: the twin is run with XCZ1001 where a left it (0.7 A)
+    v.step("b", 0, {})
+    c = t.calls[-1][0]
+    pkunit.pkeq(0.7 * k, c["DT1_strength_x"])
+    pkunit.pkeq(0.2 * k, c["DT1_strength_y"])
+    # with a fit: its kick per ampere replaces the default, its offset is added to the twin's position
+    t = _RunTwin()
+    f = {"scale": 0.5, "offsets": {"YAG2": {"x": 1.0, "y": -2.0}}, "path": "f.json"}
+    v = server.Viewer(
+        _write_carry(pkunit.empty_work_dir()), t, fit_values=f
+    )
+    pkunit.pkeq({"path": "f.json", "scale": 0.5}, v.datasets()["fit"])
+    r = v.step("a", 2, {})
+    pkunit.pkeq(0.7 * 0.5, t.calls[-1][0]["DT1_strength_x"])
+    pkunit.pkeq({"x": 1.0, "y": -2.0}, r["position"]["offset"])
+    n = {x["name"]: x for x in r["numbers"]}
+    raw = r["position"]["twin"]
+    pkunit.pkok(
+        abs(n["position x (twin + offset)"]["twin"] - raw["x"] - 1.0) < 1e-9, "{}", n
+    )
+    pkunit.pkok(
+        abs(n["position y (twin + offset)"]["twin"] - raw["y"] + 2.0) < 1e-9, "{}", n
+    )
+    # the curve is the twin's position plus the offset
+    c = v.curve("a", {})
+    pkunit.pkok(abs(c["steps"][2]["twin"]["x"] - raw["x"] - 1.0) < 1e-9, "{}", c)
+    # an edit of the scale replaces the fit's
+    v.step("a", 2, {"trim_T_mm_per_A": 1.0})
+    pkunit.pkeq(0.7 * 1.0, t.calls[-1][0]["DT1_strength_x"])
+    s = {x["key"]: x for x in r["settings"] if x["key"]}
+    pkunit.pkeq(0.5, s["trim_T_mm_per_A"]["twin"])
+
+
+class _RunTwin:
+    """A stub twin for run files: a round beam of 1 mm rms, 10 mm per T*mm of DT1's x kick off the
+    axis."""
+
+    n_particles = 2000
+
+    def __init__(self):
+        self.calls = []
+
+    def defaults(self):
+        from awa_twin_apps import twin
+
+        return {k: 0.0 for k in twin.KNOBS}
+
+    def elements(self):
+        return []
+
+    def run(self, values, screen="YAG1"):
+        import numpy
+
+        from awa_twin_apps import twin
+
+        self.calls.append((dict(values), screen))
+        rng = numpy.random.default_rng(3)
+        return twin.Beam(
+            x_mm=rng.normal(10.0 * values.get("DT1_strength_x", 0.0), 1.0, 20000),
+            y_mm=rng.normal(0, 1.0, 20000),
+            charge_pc=500.0,
+        )
+
+
 class _Twin:
     """A stub twin: a round beam whose rms size [mm] is 1 + SolM / 100, and a record of its runs."""
 
@@ -282,17 +547,27 @@ class _Twin:
         phase offset and no kicks."""
         from awa_twin_apps import twin
 
-        nominal = {"SolBF": 550.0, "SolM": 440.0, "SolL1": 1.0, "SolL2": 1.0}
+        nominal = {
+            "SolBF": 550.0,
+            "SolM": 440.0,
+            "SolL1": 1.0,
+            "SolL2": 1.0,
+            "SolL4": 1.0,
+        }
         return {
-            k: 1000.0
-            if k == twin.CHARGE_KNOB
-            else nominal[k.split("_")[0]]
-            if k.endswith("_current")
-            else float(k.endswith("P_actual"))
+            k: (
+                1000.0
+                if k == twin.CHARGE_KNOB
+                else (
+                    nominal[k.split("_")[0]]
+                    if k.endswith("_current")
+                    else float(k.endswith("P_actual"))
+                )
+            )
             for k in twin.KNOBS
         }
 
-    def run(self, values):
+    def run(self, values, screen="YAG1"):
         import numpy
 
         from awa_twin_apps import twin
@@ -312,7 +587,7 @@ def _viewer(root):
     from awa_twin_apps.twin_viewer import server
 
     t = _Twin()
-    return server.Viewer(_write_data(root), t, background=False), t
+    return server.Viewer(_write_data(root), t), t
 
 
 def _write_data(root):
@@ -341,12 +616,120 @@ def _write_data(root):
                 ("LLRF:K1:Amp:SetPoint", 4.2),
             ):
                 f[k] = numpy.full(2, v)
-            f["images"].attrs["roi"] = (
-                "{'xcenter': 4, 'ycenter': 4, 'xwidth': 8, 'ywidth': 8}"
-            )
+            f["images"].attrs[
+                "roi"
+            ] = "{'xcenter': 4, 'ycenter': 4, 'xwidth': 8, 'ywidth': 8}"
             f["images"].attrs["resolution"] = numpy.float64(0.1)
 
     _file("Cam_SolMScan_sol_100_10.h5", 100.0, 1.5)
     _file("Cam_SolMScan_sol_200_20.h5", 200.0, 1.5)
     _file("Cam_Sol4Scan_sol_70_30.h5", 250.0, 70.0)
     return d
+
+
+def _write_run(root):
+    """A data directory of three run files, each a three-entry scan of XCZ1001 (-1, 0, 1 A) on one
+    screen with a gaussian beam of sigma 5 pixels at row 110, column 80 + 20 per ampere of a 200 x 160 frame, the YAG
+    center at row 60, column 50 and 0.1 mm per pixel: `run` (DYG2, RF on), `off` (DYG2, RF off) and `zone2`
+    (EYG1)."""
+    import h5py
+    import numpy
+
+    d = root.join("data")
+    d.ensure(dir=True)
+    # stored (rows, columns); the beam is at column 80 + 20 * (the trim's setpoint)
+    x, y = numpy.mgrid[0:200, 0:160]
+
+    def _blob(trim):
+        return (
+            1000 * numpy.exp(-((x - 110) ** 2 + (y - 80 - 20 * trim) ** 2) / 2 / 25)
+        ).astype("float32")
+
+    for name, yag, amp in (
+        ("run", "DYG2", 2500.0),
+        ("off", "DYG2", 7.0),
+        ("eyg", "EYG1", 2500.0),
+    ):
+        with h5py.File(str(d.join(f"{name}.h5")), "w") as f:
+            for i, t in enumerate((-1.0, 0.0, 1.0)):
+                g = f.create_group(f"{i:04d}_20261119_21343{i}")
+                g.attrs["comment"] = "X scan"
+                g.attrs["timestamp"] = f"2026-11-19T21:34:3{i}"
+                g["shot_times"] = numpy.array([1.0, 2.0])
+                m = g.create_group("devices/magnets")
+                m["XCZ1001/bctrl"] = numpy.full(2, t)
+                m["MSol/bact"] = numpy.full(2, 399.0)
+                g["devices/cavities/G4/amplitude"] = numpy.full(2, amp)
+                s = g.create_group(f"devices/screens/{yag}")
+                s.attrs["resolution"] = 0.1
+                s.attrs["center"] = numpy.array([60.0, 50.0])
+                s.attrs["radius"] = 80.0
+                s["yag"] = numpy.ones(2)
+                im = g.create_group(f"images/{yag}")
+                # the beam in the raw frames too, on a dark level with noise (what the viewers measure)
+                im["raw"] = (
+                    0.6 * numpy.stack([_blob(t), _blob(t)])
+                    + 50
+                    + 3 * numpy.random.default_rng(i).standard_normal((2, 200, 160))
+                ).astype("uint16")
+                im["processed"] = numpy.stack([_blob(t), _blob(t)])
+    return d
+
+
+def _write_carry(root):
+    """Two run files on DYG2: `a`, three entries at 21:34:30-32 recording only XCZ1001 (-1, 0, 0.7 A),
+    and `b`, two at 21:40:00-01 recording only YCZ1001 (0.2, 0.4 A)."""
+    import h5py
+    import numpy
+
+    d = root.join("data")
+    d.ensure(dir=True)
+    x, y = numpy.mgrid[0:200, 0:160]
+    blob = (1000 * numpy.exp(-((x - 110) ** 2 + (y - 80) ** 2) / 2 / 25)).astype(
+        "float32"
+    )
+    for name, trim, times, values in (
+        ("a", "XCZ1001", ("21:34:30", "21:34:31", "21:34:32"), (-1.0, 0.0, 0.7)),
+        ("b", "YCZ1001", ("21:40:00", "21:40:01"), (0.2, 0.4)),
+    ):
+        with h5py.File(str(d.join(f"{name}.h5")), "w") as f:
+            for i, (h, t) in enumerate(zip(times, values)):
+                g = f.create_group(f"{i:04d}_20261119_{h.replace(':', '')}")
+                g.attrs["comment"] = "scan"
+                g.attrs["timestamp"] = f"2026-11-19T{h}"
+                g["shot_times"] = numpy.array([1.0, 2.0])
+                g[f"devices/magnets/{trim}/bctrl"] = numpy.full(2, t)
+                g["devices/magnets/MSol/bact"] = numpy.full(2, 399.0)
+                g["devices/cavities/G4/amplitude"] = numpy.full(2, 2500.0)
+                s = g.create_group("devices/screens/DYG2")
+                s.attrs["resolution"] = 0.1
+                s.attrs["center"] = numpy.array([60.0, 50.0])
+                s["yag"] = numpy.ones(2)
+                im = g.create_group("images/DYG2")
+                # the beam in the raw frames too, on a dark level with noise (what the viewers measure)
+                im["raw"] = (
+                    0.6 * numpy.stack([blob, blob])
+                    + 50
+                    + 3 * numpy.random.default_rng(i).standard_normal((2, 200, 160))
+                ).astype("uint16")
+                im["processed"] = numpy.stack([blob, blob])
+    return d
+
+
+def test_turned():
+    import numpy
+    from pykern import pkunit
+
+    from awa_twin_apps import preprocess
+
+    # a beam at x 1, y 2 (x across, y up) seen by a camera turned 90 degrees, at (-2, 1): 2 left of the center, 1 up
+    im = numpy.zeros((11, 11))
+    im[5 - 1, 5 - 2] = 1.0
+    t, p = preprocess._turned(im, {"x": -2.0, "y": 1.0}, 90)
+    pkunit.pkeq({"x": 1.0, "y": 2.0}, p)
+    # turned back, the pixel is 1 right of the center and 2 up
+    pkunit.pkeq(
+        (5 - 2, 5 + 1), tuple(int(x) for x in numpy.unravel_index(t.argmax(), t.shape))
+    )
+    # not turned, nothing changes
+    pkunit.pkok(preprocess._turned(im, None, 0)[0] is im, "changed")

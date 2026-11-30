@@ -26,22 +26,49 @@ readme = "README.md"
 requires-python = ">=3.10"
 
 [project.optional-dependencies]
+# builds the storage ring viewer's data bundle from saved data (reads SDDS files)
+prepare = [
+    "soliday.sdds",
+]
 test = [
     "pykern",
+]
+# the virtual accelerator (awa_twin_apps.va): a Channel Access IOC through lume-pva
+va = [
+    "lume-base",
+    "lume-pva",
+    "pcaspy",
+    "pyyaml",
+]
+# the trims' calibration (awa_twin_apps.fitting) and the lattice codes' hybrids (awa_twin_apps.codes)
+fit = [
+    "cheetah-accelerator",
+    "lume-applications",
+    "scipy",
+    "torch",
 ]
 # also needs the AWA twin (lume-rftrack's examples/awa-zone-twin), which is not on PyPI
 twin = [
     "lume-rftrack",
+    # cathode files (awa_twin_apps.laser)
+    "openpmd-beamphysics",
 ]
 
 [project.scripts]
+awa-calibrate-sizes = "awa_twin_apps.fitting.sizes:main"
+awa-calibrate-trims = "awa_twin_apps.fitting.calibrate:main"
+awa-data-viewer = "awa_twin_apps.data_viewer.server:main"
+awa-image-viewer = "awa_twin_apps.image_viewer.server:main"
+awa-lattice-report = "awa_twin_apps.codes.report:main"
+awa-preprocess = "awa_twin_apps.preprocess:main"
 awa-twin-viewer = "awa_twin_apps.twin_viewer.server:main"
+awa-virtual-accelerator = "awa_twin_apps.va.ioc:main"
 
 [project.urls]
 Homepage = "https://github.com/radiasoft/awa-twin-apps"
 
 [tool.setuptools.package-data]
-awa_twin_apps = ["*/static/**"]
+awa_twin_apps = ["*/static/**", "fits/*.json", "va/yaml/*.yaml"]
 
 [tool.setuptools.packages.find]
 include = ["awa_twin_apps*"]

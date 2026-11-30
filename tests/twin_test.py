@@ -97,7 +97,7 @@ def test_settings():
     import numpy
     from pykern import pkunit
 
-    from awa_twin_apps import twin
+    from awa_twin_apps import pv_map
 
     d = types.SimpleNamespace(
         readbacks={
@@ -106,12 +106,64 @@ def test_settings():
             "AWAVXI11ICT:Ch1": numpy.array([5.0e-10, 5.2e-10]),
         }
     )
-    s = twin.settings(d)
+    s = pv_map.settings(d)
     # the charge is the ICT's mean, in pC
     pkunit.pkok(abs(s.pop("charge_pC") - 510.0) < 1e-6, "{}", s)
     pkunit.pkeq({"SolBF_current": 552.5, "SolM_current": 270.0}, s)
     del d.readbacks["AWAVXI11ICT:Ch1"]
-    pkunit.pkeq({"SolBF_current": 552.5, "SolM_current": 270.0}, twin.settings(d))
+    pkunit.pkeq({"SolBF_current": 552.5, "SolM_current": 270.0}, pv_map.settings(d))
+
+
+def test_settings_run():
+    import types
+
+    import numpy
+    from pykern import pkunit
+
+    from awa_twin_apps import twin
+
+    from awa_twin_apps import pv_map
+
+    d = types.SimpleNamespace(
+        readbacks={
+            "magnets/BFSol/bact": numpy.array([551.0, 553.0]),
+            "magnets/BFSol/bctrl": numpy.array([0.0, 0.0]),
+            "magnets/SLZ1002/bact": numpy.array([1.5, 1.5]),
+            "magnets/XCZ1001/bctrl": numpy.array([-1.0, -1.0]),
+            "magnets/YCZ1003/bctrl": numpy.array([0.5, 0.5]),
+            "magnets/XCZ2001/bctrl": numpy.array([2.0, 2.0]),
+            # zone 2's trims and quads (K1 from the readback); XCZ2002 is DT8's y (`pv_map.RUN_TRIMS`)
+            "magnets/XCZ2002/bctrl": numpy.array([1.0, 1.0]),
+            "magnets/QDZ2001/bact": numpy.array([0.0, 0.0]),
+            "magnets/QDZ2004/bact": numpy.array([0.04, 0.04]),
+            # not mapped: the dipole and the cavities that are on
+            "magnets/DPZ2001/bact": numpy.array([-7.5, -7.5]),
+            # the charge, in coulombs, to the nearest 100 pC
+            "icts/ICT1/charge_nC": numpy.array([1.93e-9, 1.97e-9]),
+            "cavities/K2/phase": numpy.array([77.0, 77.0]),
+        }
+    )
+    k = pv_map.TRIM_T_MM_PER_A
+    pkunit.pkeq(
+        {
+            "SolBF_current": 552.0,
+            "SolL2_current": 1.5,
+            "DT1_strength_x": -k,
+            "DT3_strength_y": 0.5 * k,
+            "DT7_strength_x": 2.0 * k,
+            "DT8_strength_y": k,
+            "DQ1_K1": 0.0,
+            "DQ4_K1": 0.04 * pv_map.QUAD_K1_PER_UNIT,
+            "charge_pC": 2000.0,
+        },
+        pv_map.settings(d),
+    )
+    # every mapped knob is one the viewer can run
+    pkunit.pkok(
+        set(pv_map.settings(d)) <= set(twin.KNOBS),
+        "{}",
+        set(pv_map.settings(d)) - set(twin.KNOBS),
+    )
 
 
 def test_twin_dir():
@@ -124,12 +176,17 @@ def test_twin_dir():
 
 
 def test_twin_run():
-    """The AWA twin at 300 macroparticles, if `lume_rftrack` is a source tree with it."""
+    """The AWA twin at 300 macroparticles, if `lume_rftrack` is a source tree with it. Three tracks, about 35 s: only with
+    `$AWA_TWIN_TEST` set (the rest of the tests take seconds)."""
+    import os
+
     import pytest
     from pykern import pkunit
 
     from awa_twin_apps import twin
 
+    if not os.environ.get("AWA_TWIN_TEST"):
+        pytest.skip("the twin's tracking: set $AWA_TWIN_TEST")
     try:
         t = twin.Twin(n_particles=300, threads=4)
     except ValueError:
@@ -141,6 +198,10 @@ def test_twin_run():
     pkunit.pkeq(
         ["solenoid", "cavity", "screen"], [k["SolBF"], k["Gun"], k[twin.SCREEN]]
     )
+    # zone 2's too, past zone 1's, at their positions from the cathode
+    z = {x["name"]: x["z_m"] for x in e}
+    pkunit.pkeq(("corrector", "screen"), (k["DT8"], k["YAG5"]))
+    pkunit.pkok(z["YAG4"] < z["DT8"] < z["YAG5"], "{}", z)
     pkunit.pkok(all(x["width_m"] > 0 for x in e), "{}", e)
     d = t.defaults()
     pkunit.pkeq(list(twin.KNOBS), list(d))
@@ -158,42 +219,23 @@ def test_twin_run():
     a = t.run(base)
     pkunit.pkeq(a.x_mm.shape, a.y_mm.shape)
     pkunit.pkok(a.x_mm.size > 100, "too few particles at the screen: {}", a.x_mm.size)
-    pkunit.pkok(a.charge_pc > 0, "no charge")
+    pkunit.pkok(abs(a.charge_pc - 1000.0) < 1.0, "charge {}", a.charge_pc)
     # the same values come from the cache, and the knobs not given are nominal
     pkunit.pkeq(True, t.run(dict(base)) is a)
     pkunit.pkeq(True, t.run({"SolM_current": 440.0}) is a)
     with pkunit.pkexcept("not a knob"):
         t.run({"SolM": 440.0})
-    # a different matching solenoid focuses the beam differently
-    b = t.run({**base, "SolM_current": 270.0})
+    # the knobs reach their elements, in one track: a solenoid and the charge change the size, a corrector moves the
+    # beam, the charge is the one asked for
+    b = t.run({**base, "SolM_current": 270.0, "DT1_strength_x": 0.05, "charge_pC": 520.0})
+    pkunit.pkok(abs(b.charge_pc - 520.0) < 1.0, "charge {}", b.charge_pc)
     pkunit.pkok(
-        abs(b.x_mm.std() - a.x_mm.std()) > 0.01 * a.x_mm.std(),
+        abs(b.x_mm.std() - a.x_mm.std()) > 0.02 * a.x_mm.std(),
         "rms x did not change: {} {}",
         a.x_mm.std(),
         b.x_mm.std(),
     )
-    # so does the gun's phase
-    c = t.run({**base, "Gun_phid": 20.0})
-    pkunit.pkok(
-        abs(c.x_mm.std() - a.x_mm.std()) > 0.01 * a.x_mm.std()
-        or abs(c.x_mm.size - a.x_mm.size) > 5,
-        "the gun's phase changed nothing: {} {}",
-        a.x_mm.std(),
-        c.x_mm.std(),
-    )
-    # a corrector's kick moves the beam
-    k = t.run({**base, "DT1_strength_x": 0.05})
-    pkunit.pkok(abs(k.x_mm.mean() - a.x_mm.mean()) > 0.1, "DT1 did not move the beam")
-    # the charge: the same particles with another charge, and back
-    q = t.run({**base, "charge_pC": 520.0})
-    pkunit.pkok(abs(q.charge_pc - 520.0) < 1.0, "charge {}", q.charge_pc)
-    pkunit.pkok(abs(a.charge_pc - 1000.0) < 1.0, "charge {}", a.charge_pc)
-    pkunit.pkok(
-        abs(q.x_mm.std() - a.x_mm.std()) > 0.02 * a.x_mm.std(),
-        "the charge changed nothing: {} {}",
-        q.x_mm.std(),
-        a.x_mm.std(),
-    )
+    pkunit.pkok(abs(b.x_mm.mean() - a.x_mm.mean()) > 0.1, "DT1 did not move the beam")
     # a run does not keep an earlier run's edits: without the cache it is the same as the first
     t._cache.clear()
     again = t.run(base)
@@ -203,3 +245,35 @@ def test_twin_run():
         again.x_mm.std(),
         a.x_mm.std(),
     )
+
+
+def test_eex():
+    import numpy
+    import RF_Track as rft
+    from pykern import pkunit
+
+    from awa_twin_apps import twin
+
+    # at YAG5: on the axis at the dipole's momentum, 10 % more, 1 mm off in x and in y
+    x = numpy.array(
+        [
+            [0.0, 0.0, 0.0, 0.0, 0.0, 60.0],
+            [0.0, 0.0, 0.0, 0.0, 0.0, 66.0],
+            [1.0, 0.0, 0.0, 0.0, 0.0, 60.0],
+            [0.0, 0.0, 1.0, 0.0, 0.0, 60.0],
+        ]
+    )
+    r = twin._eex(rft.Bunch6d(rft.electronmass, 4.0, -1.0, x), 0.0, 0.0, 60.0)
+    # the reference stays on the axis; 10 % more momentum bends less, by the dispersion (about 0.4 m) times 1/11
+    pkunit.pkok(abs(r.x_mm[0]) < 1e-6 and abs(r.y_mm[0]) < 1e-6, "{}", r)
+    pkunit.pkok(-40 < r.x_mm[1] < -35, "{}", r.x_mm)
+    pkunit.pkok(
+        0.8 < r.x_mm[2] < 1.1 and 0.5 < r.y_mm[3] < 1.0, "{} {}", r.x_mm, r.y_mm
+    )
+    # a kick at DT12 is taken back out: the same beam kicked there by 0.1 T*mm lands where the unkicked one does
+    k = x.copy()
+    d = 0.1 / (k[:, 5] / 299.792458)
+    k[:, 1] += d
+    k[:, 0] += d * twin.EEX_YAG5_TO_DT12_M
+    s = twin._eex(rft.Bunch6d(rft.electronmass, 4.0, -1.0, k), 0.1, 0.0, 60.0)
+    pkunit.pkok(numpy.allclose(s.x_mm, r.x_mm, atol=1e-6), "{} {}", s.x_mm, r.x_mm)

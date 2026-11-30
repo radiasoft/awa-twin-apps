@@ -1,0 +1,45 @@
+# a cut of awa_tools' Zone1.yaml for twin_ioc_test
+magnets:
+  XCZ1001:
+    controls_information:
+      PVs:
+        bctrl: AWA:Drive:XCZ1001:Ctrl
+        bact: AWA:Drive:XCZ1001:RB
+        ctrl: AWA:Drive:XCZ1001:READY
+    metadata:
+      type: short_trim
+      b_tolerance: 0.01
+cavities:
+  K4:
+    controls_information:
+      PVs:
+        amplitude: LLRF:K4:AmpRBV
+        phase: LLRF:K4:PhRBV
+        rf_enable: XXXX
+lasers:
+  drive_laser:
+    controls_information:
+      PVs:
+        shutter: Laser:Shutter:Ctrl
+    metadata:
+      shutter_open: 1
+      shutter_closed: 0
+charges:
+  ICT1:
+    controls_information:
+      PVs:
+        charge_nC: AWAVXI11ICT:Ch1
+screens:
+  DYG1:
+    controls_information:
+      PVs:
+        image: AWANIFG:ImgData
+        yag: AWA:DO1:Ch00
+    metadata:
+      type: frame_grabber
+      video_number: 0
+      n_col: 64
+      n_row: 48
+      resolution: 0.1
+      center: [32.0, 24.0]
+      radius: 20.0
