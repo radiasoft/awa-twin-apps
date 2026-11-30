@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWA Twin Apps</title>
+<style>
+:root { --ink: #1d2329; --muted: #5b6670; --line: #d9dee3; --bg: #ffffff; --panel: #f5f7f9; --link: #1f5fa8; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ink: #e6e8eb; --muted: #9aa3ad; --line: #33383e;
+  --bg: #15171a; --panel: #1f2226; --link: #79a8ff; } }
+:root[data-theme="dark"] { --ink: #e6e8eb; --muted: #9aa3ad; --line: #33383e; --bg: #15171a; --panel: #1f2226; --link: #79a8ff; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font-size: 26px; margin: 0 0 4px; }
+h2 { font-size: 20px; margin: 40px 0 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+h3 { font-size: 16px; margin: 22px 0 6px; }
+p, li { max-width: 840px; }
+.sub { color: var(--muted); margin: 0 0 18px; }
+a { color: var(--link); }
+code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--panel); padding: 1px 4px; border-radius: 3px; }
+pre { background: var(--panel); padding: 10px 12px; border-radius: 4px; overflow-x: auto; font-size: 13px; }
+figure { margin: 14px 0 8px; }
+figure img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 4px; }
+figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; max-width: 840px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 760px) { .pair { grid-template-columns: 1fr; } }
+table { border-collapse: collapse; margin: 8px 0; font-size: 14px; }
+th, td { text-align: left; padding: 5px 14px 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+td:first-child { font-weight: 600; white-space: nowrap; }
+@media print { @page { size: letter; margin: 0.5in; } main { padding: 0; } figure, tr, .pair { break-inside: avoid; }
+  h2, h3 { break-after: avoid; } pre { white-space: pre-wrap; } }
+</style>
+</head>
+<body>
+<main>
+<h1>AWA twin apps</h1>
+<p class="sub">The three browser apps for looking at AWA's data and comparing the twin with it: what each shows and
+how to use it. Each takes the directory of AWA's run files (<code>DATA</code>) and serves a page on a local port.</p>
+
+<table>
+<tr><th>App</th><th>Command</th><th>Opens at</th><th>For</th></tr>
+<tr><td>Image viewer</td><td><code>awa-image-viewer DATA</code></td><td>http://127.0.0.1:8061</td><td>a step's camera frame: how the beam is found, its size, flags and trust</td></tr>
+<tr><td>Data viewer</td><td><code>awa-data-viewer DATA</code></td><td>http://127.0.0.1:8060</td><td>the same frame with every logged value, a beamline drawing and charts</td></tr>
+<tr><td>Twin viewer</td><td><code>awa-twin-viewer DATA</code></td><td>http://127.0.0.1:8070</td><td>the RF-Track twin at each recorded step's settings, beside the measurement</td></tr>
+</table>
+
+<h2>Before starting</h2>
+<pre>python utils/fix_data.py DATA          # once per data set: repairs stale steps in place (copy the files first)
+awa-preprocess DATA --jobs 12          # optional, about 3 minutes: measures every dataset once
+awa-image-viewer DATA --port 8061      # each app takes --port; --help lists the rest</pre>
+<p>Without <code>awa-preprocess</code> the apps measure a dataset the first time it is opened (seconds to a minute).
+The measurements are kept beside the data (<code>DATA-preprocessed/</code>) and made again when the data or the code
+changes.</p>
+
+<h3>Controls the apps share</h3>
+<ul>
+<li><b>Dataset</b>: a run file or a scan, with its number of steps.</li>
+<li><b>Step</b>: the slider, <b>&lt;</b> and <b>&gt;</b>, or <b>Play</b>, which shows each step once it is drawn and
+stops at the last.</li>
+<li><b>The address</b> keeps the dataset, step and options, so a view can be bookmarked or sent to someone.</li>
+</ul>
+
+<h2>Image viewer</h2>
+<p>One step's camera frame, how the analysis finds the beam in it, and whether the step is trusted for calibration.
+The table beside the frame gives the screen's calibration, the beam's position (in the camera's frame and in the beam's,
+the camera's turn taken back), its size (the core's rms, the Gaussian fit's sigmas, the radii holding 50% and 80%),
+the shots used, whether the frame is interlaced or saturated, and the step's flags.</p>
+
+<h3>Views</h3>
+<table>
+<tr><th>View</th><th>Shows</th></tr>
+<tr><td>raw</td><td>the frames as saved: the mean of the shots, or one shot (<b>Shot</b>); <b>interlaced (full resolution)</b> shows every line, as the frame grabber saved it</td></tr>
+<tr><td>processed</td><td>the image awa_tools processed and saved in the file, as its measurement saw it (already clipped at 0)</td></tr>
+<tr><td>background</td><td>the file's own background frame, where it has one</td></tr>
+<tr><td>clean</td><td>the shots' mean with the background removed and smoothed: where the beam is found</td></tr>
+<tr><td>improved</td><td>the good shots, cleaned, shifted onto one position and averaged, with the half-peak line (white), the saturated area (orange) and the Gaussian fit's 2-sigma ellipse (dashed)</td></tr>
+<tr><td>fit</td><td>the exact image the calibration and the twin viewer use, as <code>awa-preprocess</code> keeps it; its options are fixed</td></tr>
+</table>
+
+<h3>Options</h3>
+<table>
+<tr><th>Option</th><th>Does</th></tr>
+<tr><td>Frame</td><td><b>camera</b>: the frame's pixels as the camera sees them; <b>beam</b>: turned to the beam's x across and y up, in mm</td></tr>
+<tr><td>Background</td><td>what is taken off: <b>auto</b> (the frame's level), <b>beam-away median</b> (the dataset's frames where the beam was elsewhere), block, dataset median, the file's, or none; options that do not act on the step are greyed out, with a note why</td></tr>
+<tr><td>fix hot/dead pixels</td><td>replaces the camera's bad pixels (it moves positions under 0.5 px, sizes by up to 12% on a few steps)</td></tr>
+<tr><td>mask outside the screen</td><td>hides what lies outside the YAG's circle</td></tr>
+<tr><td>clip at 0</td><td>for display only</td></tr>
+<tr><td>Profile</td><td>the x and y profiles through the beam: a <b>cut</b> through its centre or the <b>sum</b></td></tr>
+</table>
+<p>Each view shows only the options that act on it.</p>
+
+<div class="pair">
+<figure><img src="image_raw_interlaced.png" alt="Image viewer, raw view at full resolution">
+<figcaption>raw, interlaced: the beam in every other line (DYG1).</figcaption></figure>
+<figure><img src="image_processed.png" alt="Image viewer, processed view">
+<figcaption>processed: awa_tools' own image.</figcaption></figure>
+</div>
+<div class="pair">
+<figure><img src="image_improved.png" alt="Image viewer, improved view in the beam's frame">
+<figcaption>improved, in the beam's frame with the beam-away background.</figcaption></figure>
+<figure><img src="image_fit.png" alt="Image viewer, fit view">
+<figcaption>fit: the image the calibration uses.</figcaption></figure>
+</div>
+
+<h2>Data viewer</h2>
+<p>Everything in the image viewer, plus what was logged with the frame.</p>
+<ul>
+<li><b>Beamline</b>: zones 1 and 2 drawn from the twin's sources; the elements this dataset varied are outlined, its
+camera's screen dashed, devices with no data greyed.</li>
+<li><b>Values</b>: pick any logged values (and the beam's position and size) to chart against the step, the time or any
+other value (<b>x axis</b>); <b>only values that change</b> trims the list; <b>Download CSV</b> saves the dataset's
+table.</li>
+<li><b>Screen geometry</b>: <b>Check the screens</b> reads every run file's beam-on frames (about 20 s) and says whether
+each file's screen circle sits on the screen the frames show.</li>
+<li><b>This step</b>: every reading the file recorded, those changed since the previous step highlighted, with the range
+over the dataset.</li>
+</ul>
+<figure><img src="data_viewer.png" alt="Data viewer: beamline, frame, charted values and the step's readings">
+<figcaption>A DYG3 centering run, step 6: the trims XCZ1005 and YCZ1005 and the beam's x charted over the run.</figcaption></figure>
+
+<h2>Twin viewer</h2>
+<p>The twin (RF-Track, from the cathode) run at each recorded step's settings, beside the measurement. It uses the
+trims' calibration (<code>awa_twin_apps/fits/trim_calibration_12_tied.json</code>, or <code>--fit FILE</code>): each
+trim's kick per ampere, each run's launch, and each screen's offset, added to the twin's position.</p>
+<pre>awa-twin-viewer DATA [--fit FILE] [--particles N] [--no-quick] [--threads N] [--twin-dir DIR] [--port N]</pre>
+<ul>
+<li><b>Starting</b>: it builds the quick twin first, a minute or two.</li>
+<li><b>quick</b> (on by default): every step runs on a quick twin (500 macroparticles, coarse space charge, 10-30 s a
+step). Unchecked, the step on view runs on the full twin (<code>--particles</code>, default 2000, full space charge),
+built on its first use; a full run takes minutes. <code>--no-quick</code> runs every step on the full twin.</li>
+<li><b>Twin against the data</b>: the measured image (the improved stack) beside the twin's beam at the same screen,
+both over the whole screen in mm, and their horizontal and vertical profiles.</li>
+<li><b>Values, Compared</b>: the measured and twin positions (twin plus the screen's offset), sizes and charge, and
+whether the step is trusted for calibration.</li>
+<li><b>Values, Settings</b>: every knob the twin ran with beside what was logged (or carried from an earlier step where
+not logged). Edit one and press Enter to rerun the twin with it; edits stay as you move through steps and datasets,
+<b>No edits</b> clears them, and the beamline marks the edited elements.</li>
+<li><b>The K2 scan</b> (<code>AWA_K2_Scan</code>) runs through the EEX bend to EYG1, drawn in the beamline when it is
+selected.</li>
+</ul>
+<figure><img src="twin_viewer.png" alt="Twin viewer: beamline, measured and twin images, profiles, compared values and settings">
+<figcaption>A DYG3 centering run, step 6, on the quick twin: the measured beam and the twin's at YAG3, their profiles,
+and the start of the values.</figcaption></figure>
+</main>
+</body>
+</html>
