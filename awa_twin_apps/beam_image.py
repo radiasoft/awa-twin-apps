@@ -158,7 +158,8 @@ CALIBRATIONS = {
         "note": "the holder's rim fitted to the K2 scan's frames; the files carry DYG6's",
     },
     # DYG3's first file (centering_DYG3_..220607) carries DYG2's; its second file and awa_tools' Zone1.yaml have this
-    # center (the radius and pixel size are still DYG2's in both: not known)
+    # center (the radius and pixel size are still DYG2's in both; the frames' own circle is 203.6 px, the same within
+    # 0.2%, so they hold for AWA's 50 mm screen seen from the front, as every file's 25 mm over its radius assumes)
     "DYG3": {
         "file": {"center": [395.13, 241.36], "radius": 203.86},
         "center": [387.41, 288.17],

@@ -33,6 +33,14 @@ lattice); `reports/calibration/report.html` compares them with AWA's OPAL lattic
 
 ## Local changes
 
+- `rftrack/twin/sources/zone1_source.py`: YAG1 at 3.0099 m, AWA's confirmed DYG1 position (2026-11-30; awa_tools' YAML
+  and the data's files agree), where AWA's RF-Track lattice has 2.900; `zone1_positions.json`'s `rftrack` YAG1 and the
+  OPAL and Impact-T inputs follow it. The trims fit 1.05 mm rms against 1.11 at 2.900 (1.04 with the gun at its fitted phase).
+- `rftrack/twin/sources/zone1_source.py`: the laser spot's `sig_x` and `sig_y` 1.67 -> 1.875 mm (a uniform disk 3.75
+  mm in radius), the beam sizes' fit of 2026-12-01 (1.857 by 1.875: the generator's radial disk is round, its `sig_y`
+  setting both, so x is 1% over the fit's) with the gun 21.2 deg before its crest
+  (`awa_twin_apps/hints.yaml` `gun_phase`). The cathode file every code starts from is the source's generator's, so
+  OPAL and Impact-T follow it.
 - `opal/awa_fieldmaps_2D/GUNSOL_BF550A.T7`, `GUNSOL_M440A.T7`: the first line `2DMagnetoStatic ZX` added (AWA's files
   start at the grid; OPAL 2022.1 stops without the type); the rest is AWA's, byte for byte.
 - `rftrack/twin/sources/zone1_source.py`: the space charge's `dt_mm` 3 -> 1 and `grid` (8, 8, 16) -> (16, 16, 32): at

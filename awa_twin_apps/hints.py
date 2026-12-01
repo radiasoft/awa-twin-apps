@@ -32,6 +32,16 @@ def frames_may_be_stale(saved: datetime.datetime, path=None) -> bool:
     return saved.date() < load(path)["stale_frames_before"]
 
 
+def gun_from_zero_crossing_deg(path=None) -> float:
+    """How far [deg] past its zero crossing the gun runs (`gun_phase`)."""
+    return float(load(path)["gun_phase"]["from_zero_crossing_deg"])
+
+
+def gun_solenoid_scale(path=None) -> float:
+    """The gun's solenoids' field per ampere over the twin's field maps' (`gun_solenoids`)."""
+    return float(load(path)["gun_solenoids"]["scale"])
+
+
 def k2_scan(dataset: str, path=None) -> dict | None:
     """The K2 scan's hints (`k2_scan`: crest_deg, eyg1_offset_mm, quads_off) if `dataset` is its, else None."""
     k = load(path)["k2_scan"]

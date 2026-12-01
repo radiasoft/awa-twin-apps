@@ -138,6 +138,8 @@ RUN_TRIMS = {
 # A trim whose PV names the other plane drives the hints' knob (`hints.yaml` `trims`: XCZ2002 and YCZ2002, DT8, the
 # other way round); zone 2's other trims are not imaged in the data: as named
 RUN_TRIMS.update({k: hints.trim_knob(k, v) for k, v in RUN_TRIMS.items()})
+# The gun's solenoids, whose logged currents are run times `hints.gun_solenoid_scale()` (`solenoid_current()`).
+GUN_SOLENOIDS = ("SolBF", "SolM")
 # The logged solenoid readback [A] -> the twin's solenoid (its `<name>_current` variable). DS1 is
 # the bucking-focusing solenoid, DS3 the matching solenoid and DS5 the second linac solenoid,
 # by the twin's naming of the AWA power supplies.
@@ -166,9 +168,9 @@ def settings(step_data) -> dict:
     `KLYSTRONS`, their linacs by `LINACS_FROM`) at no power, `<linac>_P_actual` 0, and the charge [pC] from ICT1
     (`RUN_CHARGE`, to the nearest `RUN_CHARGE_STEP_PC`, at least that). Not mapped: the dipole (the twin has none) and
     the klystrons that are on (their LLRF amplitude and phase are not calibrated to the twin's field and autophased
-    phase: the linacs run at their nominal ones)."""
+    phase: the linacs run at their nominal ones). Each solenoid's current is `solenoid_current()`'s."""
     res = {
-        f"{SOLENOIDS[k]}_current": float(v.mean())
+        f"{SOLENOIDS[k]}_current": solenoid_current(SOLENOIDS[k], float(v.mean()))
         for k, v in step_data.readbacks.items()
         if k in SOLENOIDS
     }
@@ -177,7 +179,7 @@ def settings(step_data) -> dict:
         if len(p) != 3 or p[0] != "magnets":
             continue
         if p[1] in RUN_SOLENOIDS and p[2] == "bact":
-            res[f"{RUN_SOLENOIDS[p[1]]}_current"] = float(v.mean())
+            res[f"{RUN_SOLENOIDS[p[1]]}_current"] = solenoid_current(RUN_SOLENOIDS[p[1]], float(v.mean()))
         elif p[1] in RUN_TRIMS and p[2] == "bctrl":
             res[RUN_TRIMS[p[1]]] = TRIM_T_MM_PER_A * float(v.mean())
         elif p[1] in RUN_QUADS and p[2] == "bact":
@@ -198,3 +200,9 @@ def settings(step_data) -> dict:
             max(1, round(q / RUN_CHARGE_STEP_PC)) * RUN_CHARGE_STEP_PC
         )
     return res
+
+
+def solenoid_current(solenoid: str, amps: float) -> float:
+    """The twin's `<solenoid>_current` for a logged current `amps` [A]: a gun solenoid's (`GUN_SOLENOIDS`) times
+    `hints.gun_solenoid_scale()`, another's as logged."""
+    return amps * hints.gun_solenoid_scale() if solenoid in GUN_SOLENOIDS else amps

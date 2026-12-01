@@ -40,7 +40,7 @@ REAL Edes = 1.4e-9;
 REAL gamma = (Edes + EMASS)/EMASS;
 REAL beta = sqrt(1 - (1/gamma^2));
 REAL P0 = gamma*beta*EMASS;
-YAG1: MONITOR, ORIGIN = {0, 0, 2.9000}, OUTFN = "YAG1.h5";
+YAG1: MONITOR, ORIGIN = {0, 0, 3.0099}, OUTFN = "YAG1.h5";
 YAG2: MONITOR, ORIGIN = {0, 0, 6.2920}, OUTFN = "YAG2.h5";
 YAG3: MONITOR, ORIGIN = {0, 0, 9.5250}, OUTFN = "YAG3.h5";
 YAG4: MONITOR, ORIGIN = {0, 0, 11.3720}, OUTFN = "YAG4.h5";

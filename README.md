@@ -12,8 +12,8 @@ console script; they share one install.
 | Data viewer | `awa-data-viewer DATA` | the frames and every logged value, step by step, with a beamline drawing and charts |
 | Lattice codes | `awa-lattice-report OUT` | the same lattice in RF-Track (the twin), OPAL, Impact-T and OPAL-to-Cheetah hybrids, from one state and one cathode bunch, compared in an HTML report |
 | Preprocessing | `awa-preprocess DATA` | measures every dataset once and keeps it beside the data, for the viewers and the fits |
-| Calibration | `awa-calibrate-trims DATA OUT.json` | the trims' kicks per ampere, the screens' offsets and each run's launch, fitted to the beam's centroids |
-| Size fit | `awa-calibrate-sizes DATA OUT.json` | the gun, laser spot and linacs fitted to the beam's sizes (exploratory: not part of the calibration yet) |
+| Calibration | `awa-calibrate-trims DATA OUT.json` | the trims' kicks per ampere, the beamline's steady steering, the screens' offsets and each run's launch, fitted to the beam's centroids |
+| Size fit | `awa-calibrate-sizes DATA OUT.json` | the gun, laser spot and linacs fitted to the beam's sizes (its gun phase, gun solenoid scale and spot are the twin's) |
 | Twin viewer | `awa-twin-viewer DATA` | the twin at each recorded step's settings, beside the measurement |
 | Virtual accelerator | `awa-virtual-accelerator DATA` | a Channel Access IOC with AWA's PV names whose beam is the twin's, for AWA's tools to run against |
 
@@ -48,8 +48,9 @@ Install once (next section), then, with `DATA` the directory of AWA's run files:
 7. **Run AWA's tools against the twin**: `awa-virtual-accelerator DATA`, then point
    awa_tools at it (`EPICS_CA_ADDR_LIST`, `EPICS_CA_MAX_ARRAY_BYTES` at least 10 MB) and run, e.g., the beam centering.
 
-Every program takes `--port` (the viewers) or `--help`. The size fit (`awa-calibrate-sizes`) is exploratory and
-paused until AWA calibrates the gun's solenoids and the linacs.
+Every program takes `--port` (the viewers) or `--help`. The size fit (`awa-calibrate-sizes`) set the twin's gun
+phase, gun solenoid scale and laser spot (`awa_twin_apps/hints.yaml`, `lattices/README.md`); it is to be rerun when AWA
+calibrates the gun's solenoids and the linacs.
 
 ## Install
 
@@ -61,9 +62,10 @@ python3 -m venv .venv
 The extras: `twin` the twin's (lume-rftrack, RF-Track, openpmd-beamphysics), `fit` the calibration's and the hybrids'
 (Cheetah, lume-applications, lume-torch, torch), `va` the virtual accelerator's (lume-base, lume-pva, pcaspy, pykern),
 `codes` the lattice codes' (lume-impact), `test` the tests' (pykern). The twin itself is
-lume-rftrack's `examples/awa-zone-twin`, which is not on PyPI; `lattices/` has a copy of it and the OPAL and Impact-T
-lattices built at its positions, with the field maps they use (`--twin-dir lattices/rftrack/twin` runs the twin's copy;
-[lattices/README.md](lattices/README.md)).
+lume-rftrack's `examples/awa-zone-twin`, which is not on PyPI; every program runs `lattices/`'s copy of it, with its
+local changes (YAG1's position, the fitted laser spot, the finer space charge), and the OPAL and Impact-T lattices are
+built at its positions, with the field maps they use ([lattices/README.md](lattices/README.md); `--twin-dir DIR` runs
+another copy).
 OPAL and Impact-T (for `awa-lattice-report`) are separate installs. Nothing here needs awa_tools: the virtual
 accelerator serves the PVs of a copy of its YAML (`awa_twin_apps/va/yaml/`); awa_tools is only the client run against it.
 
@@ -135,7 +137,9 @@ awa-calibrate-trims DATA OUT.json [--method lsq|adam|nm] [--tied] [--steps N]
 
 Fits a centroid model of the beamline (`fitting/trims.py`: from 0.55 m, the linacs' field map, the linac solenoids,
 zone 2's quads; its responses agree with RF-Track's within 4%) to the trusted steps' centroids: each trim's kick per
-ampere (`--tied`: one per trim type, the hints' signs), each screen's offset, each run's launch, with priors. Least
+ampere (`--tied`: one per trim type, the hints' signs), a steady steering kick at each trim (within 0.3 T mm), each
+screen's offset (within 1 mm: the beam's orbit goes in the steering, so the twin's beam is where the camera sees it),
+each run's launch, with priors. Least
 squares with an autograd Jacobian (`lsq`), lume-applications' `calibrate_model` (`adam`), or Nelder-Mead (`nm`). The
 calibrations are in `awa_twin_apps/fits/` ([fits/README.md](awa_twin_apps/fits/README.md)).
 

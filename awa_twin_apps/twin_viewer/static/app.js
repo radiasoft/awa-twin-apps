@@ -389,7 +389,8 @@ async function init() {
   $("quick").checked = state.quick;
   $("quick").addEventListener("change", () => { state.quick = $("quick").checked; loadStep(); });
   state.edits = u.edits;
-  $("source").textContent = `Twin: lume-rftrack's AWA zone 1 at its nominal settings but for the solenoid currents`
+  $("source").textContent = `Twin: the AWA twin (lattices/rftrack/twin, zones 1 and 2) at each step's logged settings and the calibration's`
+    + ` trims, launch and steering, the rest nominal (the gun at its fitted phase)`
     + `${v.particles ? `, ${v.particles} macroparticles` : ""}. Data: ${v.data}`;
   // a dataset whose camera has no twin screen is listed but not selectable (EYG1's is the EEX branch, `twin._eex()`)
   $("dataset").innerHTML = v.datasets

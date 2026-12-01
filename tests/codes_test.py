@@ -47,13 +47,15 @@ def test_state_values():
     pkunit.pkeq(s["solenoids_a"]["SolM"], v["SolM_current"])
     pkunit.pkeq(0.0, v["L4_P_actual"])
     pkunit.pkeq(0.0, v["DQ3_K1"])
-    pkunit.pkok("Gun_phid" not in v, "no phase knob on crest")
+    # the gun at AWA's operating phase; the linacs on crest have no phase knob
+    pkunit.pkeq(s["lags_deg"]["Gun"], v["Gun_phid"])
+    pkunit.pkok("L1_phid" not in v, "no phase knob on crest")
     o = opal.values(s, "c.h5")
     pkunit.pkeq((0, 1, 0), (o["l4_on"], o["l5_on"], o["l6_on"]))
     pkunit.pkeq(s["grid"], [o["mx"], o["mt"]])
     with pkunit.pkexcept("unknown"):
         d = pkunit.work_dir().join("s.yaml")
-        d.write(state.DEFAULT.read_text().replace("Gun: 0.0", "K9: 0.0"))
+        d.write(state.DEFAULT.read_text().replace("lags_deg:\n", "lags_deg:\n  K9: 0.0\n"))
         state.load(str(d))
 
 

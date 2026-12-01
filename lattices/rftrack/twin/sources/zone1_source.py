@@ -143,7 +143,7 @@ ELEMENTS = [
     ),
     PKDict(
         name='YAG1',
-        elemedge=2.9,
+        elemedge=3.0099,
         aperture_shape='circular',
         aperture_x=0.015,
         aperture_y=0.015,
@@ -451,8 +451,10 @@ BUNCH = PKDict(
     ref_zpos=0,
     rt=0.0003,
     sig_t=0.0012,
-    sig_x=1.67,
-    sig_y=1.67,
+    # local change (lattices/README.md): 1.67 -> 1.875, the beam sizes' fit (RF-Track's radial disk is round: sig_y
+    # sets both)
+    sig_x=1.875,
+    sig_y=1.875,
     species='electrons',
 )
 SETTINGS = PKDict(

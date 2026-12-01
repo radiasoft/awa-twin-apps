@@ -2,8 +2,9 @@
 
 Run `awa-twin-viewer [data directory] [--twin-dir DIR] [--port N]` and open
 http://127.0.0.1:8070. The data directory is required. The twin is
-`lume-rftrack`'s `examples/awa-zone-twin` as `awa_twin_apps.twin` runs it (zone 1 only, at its
-nominal settings but for the solenoid currents).
+the repository's copy of `lume-rftrack`'s `examples/awa-zone-twin` (`awa_twin_apps.twin.TWIN_DIR`) as `awa_twin_apps.twin`
+runs it (zones 1 and 2, and the EEX branch's EYG1): each step's logged settings, the calibration's trims, launch and
+steering, the rest nominal (the gun at its fitted phase).
 
 Each dataset (`scans.datasets()`) is a scan of a YAG1 solenoid; its steps are the scan's setpoints.
 For a step, the twin is run with the step's logged solenoid currents, and its beam at YAG1 is
@@ -530,7 +531,7 @@ def main():
     p.add_argument(
         "--twin-dir",
         type=pathlib.Path,
-        help="the AWA twin's twin/ directory (default: that of the installed lume-rftrack's source tree)",
+        help=f"the AWA twin's twin/ directory (default {awa_twin.TWIN_DIR})",
     )
     a = p.parse_args()
     try:
@@ -689,6 +690,14 @@ def _image(m: dict) -> dict:
     return preprocess.load(m)
 
 
+def _logged(knob: str, value: float | None) -> float | None:
+    """The logged value of `knob`, whose twin value is `value` (`pv_map.settings()`'s): a gun solenoid's current with
+    its calibration (`pv_map.solenoid_current()`) taken back out."""
+    if value is None or knob.removesuffix("_current") not in pv_map.GUN_SOLENOIDS:
+        return value
+    return value / hints.gun_solenoid_scale()
+
+
 def _lost(beam) -> dict:
     """`awa_twin.particle_stats()`' names for a beam with no macroparticles (lost before the screen): its charge, and
     None for what it has none of."""
@@ -784,7 +793,8 @@ def _result(
     d: dict, index: int, edits: dict, twin, fit_values=None, carried=None, launch=None, hinted=None
 ) -> dict:
     """The step's measured image and numbers, the twin's with the step's currents, its run's `launch` (kicks [T mm]
-    added to the step's, `Viewer._launch()`), the `hinted` knobs in place of what it logged (`Viewer._eex()`) and
+    added to the step's, `Viewer._launch()`), the calibration's steering (`fit_values`' `steering`, added to every
+    trim's), the `hinted` knobs in place of what it logged (`Viewer._eex()`) and
     `edits`, and the settings table."""
     m = _image(d["steps"][index])
     pixel = edits.get(PIXEL_KNOB, m["pixel_mm"])
@@ -805,7 +815,7 @@ def _result(
         for k, v in {**(carried or {}), **m["currents"]}.items()
     }
     knobs.update(hinted or {})
-    for k, v in (launch or {}).items():
+    for k, v in [*(launch or {}).items(), *(fit_values or {}).get("steering", {}).items()]:
         knobs[k] = knobs.get(k, 0.0) + v
     beam = twin.run({**knobs, **{k: v for k, v in edits.items() if k in EDIT_KNOBS}}, d["screen"])
     # a beam lost before the screen: the measured image and a blank twin's, with the error
@@ -1001,7 +1011,7 @@ def _settings(
             "key": k,
             "pv": pvs.get(k, k),
             "unit": unit,
-            "logged": m["currents"].get(k),
+            "logged": _logged(k, m["currents"].get(k)),
             "twin": edits.get(k, hinted.get(k, m["currents"].get(k, carried.get(k, defaults[k])))),
             "edited": k in edits,
             "editable": True,
