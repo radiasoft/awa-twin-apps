@@ -55,11 +55,12 @@ paused until AWA calibrates the gun's solenoids and the linacs.
 
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install -e '.[twin,fit,va,test]'
+.venv/bin/pip install -e '.[twin,fit,va,codes,test]'
 ```
 
-The extras: `twin` the twin's (lume-rftrack, openpmd-beamphysics), `fit` the calibration's and the hybrids' (Cheetah,
-lume-applications, torch, scipy), `va` the virtual accelerator's (lume-base, lume-pva, pcaspy). The twin itself is
+The extras: `twin` the twin's (lume-rftrack, RF-Track, openpmd-beamphysics), `fit` the calibration's and the hybrids'
+(Cheetah, lume-applications, lume-torch, torch), `va` the virtual accelerator's (lume-base, lume-pva, pcaspy, pykern),
+`codes` the lattice codes' (lume-impact), `test` the tests' (pykern). The twin itself is
 lume-rftrack's `examples/awa-zone-twin`, which is not on PyPI; `lattices/` has a copy of it and the OPAL and Impact-T
 lattices built at its positions, with the field maps they use (`--twin-dir lattices/rftrack/twin` runs the twin's copy;
 [lattices/README.md](lattices/README.md)).
@@ -159,8 +160,13 @@ client to wait on (awa_tools' `frame_ready_pv`). A client needs only the IOC's a
 PYTHONPATH=. pykern test tests
 ```
 
-Two kinds are left out unless asked for: the ones on the real data (`AWA_DATA=<data dir>`) and the twin's own tracking
-(`AWA_TWIN_TEST=1`).
+Three kinds are left out unless asked for:
+
+- `AWA_DATA=<dir>`: the tests on AWA's first sample data, the YAG1 solenoid scans (`Yag1_Sol4Scan`, `Yag1_SolMScan`),
+  its `Experimental Data` directory;
+- `AWA_DATA2=<dir>`: the K2 scan test on the 2026-11-19 runs, their
+  `2026_11_19_CenteringAndDataCollection/data/exp` directory;
+- `AWA_TWIN_TEST=1`: the twin's own tracking (about 35 s).
 
 ## Adding a program
 

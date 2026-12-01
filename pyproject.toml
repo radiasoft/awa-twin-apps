@@ -18,6 +18,10 @@ classifiers = [
 dependencies = [
     "h5py",
     "numpy",
+    # hints.yaml (awa_twin_apps.hints) and the codes' states
+    "pyyaml",
+    # the frames' analysis (awa_twin_apps.beam_image, synthetic_camera)
+    "scipy",
 ]
 description = "Small apps for looking at and working with AWA data and the AWA twin"
 dynamic = ["version"]
@@ -26,32 +30,35 @@ readme = "README.md"
 requires-python = ">=3.10"
 
 [project.optional-dependencies]
-# builds the storage ring viewer's data bundle from saved data (reads SDDS files)
-prepare = [
-    "soliday.sdds",
-]
-test = [
-    "pykern",
-]
-# the virtual accelerator (awa_twin_apps.va): a Channel Access IOC through lume-pva
-va = [
-    "lume-base",
-    "lume-pva",
-    "pcaspy",
-    "pyyaml",
+# the lattice codes (awa_twin_apps.codes, awa-lattice-report): Impact-T's Python interface; OPAL and Impact-T
+# themselves are separate installs
+codes = [
+    "lume-impact",
 ]
 # the trims' calibration (awa_twin_apps.fitting) and the lattice codes' hybrids (awa_twin_apps.codes)
 fit = [
     "cheetah-accelerator",
     "lume-applications",
-    "scipy",
+    "lume-base",
+    "lume-torch",
     "torch",
+]
+test = [
+    "pykern",
 ]
 # also needs the AWA twin (lume-rftrack's examples/awa-zone-twin), which is not on PyPI
 twin = [
     "lume-rftrack",
     # cathode files (awa_twin_apps.laser)
     "openpmd-beamphysics",
+    "RF-Track",
+]
+# the virtual accelerator (awa_twin_apps.va): a Channel Access IOC through lume-pva
+va = [
+    "lume-base",
+    "lume-pva",
+    "pcaspy",
+    "pykern",
 ]
 
 [project.scripts]

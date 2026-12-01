@@ -1094,3 +1094,7 @@ def _varied(steps: list) -> int:
         for n in k
         if (v := [m["currents"][n] for m in steps if n in m["currents"]]) and max(v) - min(v) > 1e-6
     )
+
+
+if __name__ == "__main__":
+    main()

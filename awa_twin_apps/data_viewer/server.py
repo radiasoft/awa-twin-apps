@@ -635,3 +635,7 @@ def _sizes(improved: dict | None, metadata: dict) -> dict | None:
     if not (improved and improved.get("fit")) or not _has_geometry(metadata):
         return None
     return synthetic_camera.sizes(improved, synthetic_camera.camera(metadata))
+
+
+if __name__ == "__main__":
+    main()
