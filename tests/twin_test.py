@@ -1,5 +1,8 @@
 """awa_twin_apps.twin: comparing a beam with a camera image, and running the AWA twin"""
 
+# test_twin_run()'s macroparticles
+_TWIN_PARTICLES = 300
+
 
 def test_image_stats():
     import numpy
@@ -188,7 +191,7 @@ def test_twin_run():
     if not os.environ.get("AWA_TWIN_TEST"):
         pytest.skip("the twin's tracking: set $AWA_TWIN_TEST")
     try:
-        t = twin.Twin(n_particles=300, threads=4)
+        t = twin.Twin(n_particles=_TWIN_PARTICLES, threads=4)
     except ValueError:
         pytest.skip("no AWA twin directory")
     # the drawn elements: in order of position, with the gun's solenoids and the camera's screen
@@ -219,7 +222,9 @@ def test_twin_run():
     a = t.run(base)
     pkunit.pkeq(a.x_mm.shape, a.y_mm.shape)
     pkunit.pkok(a.x_mm.size > 100, "too few particles at the screen: {}", a.x_mm.size)
-    pkunit.pkok(abs(a.charge_pc - 1000.0) < 1.0, "charge {}", a.charge_pc)
+    # within one macroparticle's charge: a particle may be lost at an aperture (RF-Track 2.7.4 loses one where 2.7.3
+    # does not)
+    pkunit.pkok(abs(a.charge_pc - 1000.0) <= 1000.0 / _TWIN_PARTICLES + 1e-6, "charge {}", a.charge_pc)
     # the same values come from the cache, and the knobs not given are nominal
     pkunit.pkeq(True, t.run(dict(base)) is a)
     pkunit.pkeq(True, t.run({"SolM_current": 440.0}) is a)
@@ -228,7 +233,7 @@ def test_twin_run():
     # the knobs reach their elements, in one track: a solenoid and the charge change the size, a corrector moves the
     # beam, the charge is the one asked for
     b = t.run({**base, "SolM_current": 270.0, "DT1_strength_x": 0.05, "charge_pC": 520.0})
-    pkunit.pkok(abs(b.charge_pc - 520.0) < 1.0, "charge {}", b.charge_pc)
+    pkunit.pkok(abs(b.charge_pc - 520.0) <= 520.0 / _TWIN_PARTICLES + 1e-6, "charge {}", b.charge_pc)
     pkunit.pkok(
         abs(b.x_mm.std() - a.x_mm.std()) > 0.02 * a.x_mm.std(),
         "rms x did not change: {} {}",

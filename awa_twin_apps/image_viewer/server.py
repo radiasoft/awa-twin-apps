@@ -143,3 +143,7 @@ def _error(e: Exception) -> str:
     t = traceback.extract_tb(e.__traceback__)
     w = f" ({pathlib.Path(t[-1].filename).name}:{t[-1].lineno})" if t else ""
     return f"{type(e).__name__}: {e}{w}"
+
+
+if __name__ == "__main__":
+    main()

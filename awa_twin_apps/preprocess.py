@@ -552,3 +552,7 @@ def _write_frames(path: pathlib.Path, steps: list) -> None:
         f["values"] = json.dumps({k: r[k] for k in ("away_note", "moved", "frames")}, default=_json)
 
     _write(path, steps, _fill)
+
+
+if __name__ == "__main__":
+    main()
