@@ -21,7 +21,8 @@ The machine:
   (`Machine.knobs()`):
   - each trim kicks with its output current times its kick per ampere from the calibration (`fit.load()`: the twin
     viewer's default, `trim_calibration_12_tied.json`), and the starting run's launch is the calibration's kicks at
-    DT1 and DT2 for it (`launch_kicks`, by its launch group, `hints.launch_group()`);
+    DT1 and DT2 for it (`launch_kicks`, by its launch group, `hints.launch_group()`), and every trim has the
+    calibration's steady steering added (`steering`);
   - the solenoids and quads are as `pv_map.settings()` maps a run file's;
   - a klystron whose amplitude is under its `off_below` has its linacs off;
   - the EEX dipole bends the hints' momentum (`hints.eex_p_mev()`; DPZ2001's current is not calibrated);
@@ -225,10 +226,10 @@ class Machine(LUMEModel):
             if d in pv_map.RUN_TRIMS:
                 k[pv_map.RUN_TRIMS[d]] = self._trim_scale(pv_map.RUN_TRIMS[d]) * i
             elif d in pv_map.RUN_SOLENOIDS:
-                k[f"{pv_map.RUN_SOLENOIDS[d]}_current"] = i
+                k[f"{pv_map.RUN_SOLENOIDS[d]}_current"] = pv_map.solenoid_current(pv_map.RUN_SOLENOIDS[d], i)
             elif d in pv_map.RUN_QUADS:
                 k[pv_map.RUN_QUADS[d]] = pv_map.QUAD_K1_PER_UNIT * i
-        for n, v in self._launch.items():
+        for n, v in [*self._launch.items(), *((self._fit or {}).get("steering") or {}).items()]:
             k[n] = k.get(n, 0.0) + v
         k[awa_twin.EEX_KNOB] = hints.eex_p_mev()
         for d, pv in self._klystrons.items():
@@ -463,7 +464,7 @@ def main():
     )
     p.add_argument("--step", type=int, default=0, help="the starting step's index (default %(default)s)")
     p.add_argument("--threads", type=int, default=4, help="RF-Track's threads (default %(default)s)")
-    p.add_argument("--twin-dir", type=pathlib.Path, help="the AWA twin's twin/ directory")
+    p.add_argument("--twin-dir", type=pathlib.Path, help=f"the AWA twin's twin/ directory (default {awa_twin.TWIN_DIR})")
     p.add_argument(
         "--yaml-dir",
         type=pathlib.Path,

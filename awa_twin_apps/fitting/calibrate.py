@@ -2,16 +2,21 @@
 and writes the calibration file the twin reads.
 
 Fitted: the kick per ampere of each trim plane the data varies (`MIN_RANGE_A` or more; the others keep their type's,
-`hints.trim_type()`: a trim held still cannot be told from a screen's offset), each screen's offset, the beam's launch
+`hints.trim_type()`: a trim held still cannot be told from a screen's offset), each trim's steady steering (a constant
+kick, `trims.TrimModel.steering`), each screen's offset, the beam's launch
 at the handover for each run (a run file's dataset, or the hints' group of runs at one state: what is upstream of the
 handover may change between runs). With `tied`, one kick per ampere for each trim type (short, long) in place of one per
-trim plane, each plane's sign the hints' (`hints.trim_sign()`).
+trim plane, each plane's sign the hints' (`hints.trim_sign()`); a plane the data does not vary takes its type's fitted
+kick too (DT7's the long trims', not `pv_map.TRIM_T_MM_PER_A`).
 
 Each gain starts at its type's kick per ampere with its plane's sign (`pv_map.TRIM_T_MM_PER_A` where the type's is not
 known), so no fit has to carry a gain through zero, and each parameter is held toward its start by a prior, so one the
 data hardly constrains stays near it: a gain's magnitude `GAIN_PRIOR` from its type's (none for a type whose kick is not
-known), an offset `OFFSET_PRIOR_MM`, the launch `LAUNCH_PRIOR` (mm, mrad), each costing as much as a miss of 1 mm at
-one step.
+known), a steering kick `STEERING_PRIOR_T_MM`, an offset `OFFSET_PRIOR_MM`, the launch `LAUNCH_PRIOR` (mm, mrad),
+each costing as much as a miss of 1 mm at one step. The steering and the offsets cannot be told apart by the data (a
+constant kick and a screen's offset both move every step on the screen alike): the narrow prior on the offsets puts
+the beam's orbit, not the screens, where the data says it is, so the twin's beam is where the camera sees it (its
+apertures cut where the machine's do), with the smallest steering that does it.
 
 Methods: `lsq` (scipy's least squares, its Jacobian by autograd), `adam` (lume-applications' `calibrate_model`: Adam
 through PyTorch Lightning; not tied), `nm` (scipy's Nelder-Mead on the same loss).
@@ -36,12 +41,16 @@ import torch
 from awa_twin_apps import hints, pv_map
 from awa_twin_apps.fitting import steps as fit_steps, trims
 
-# The priors' widths: a gain's, relative to its type's; an offset's [mm]; the launch's (x, y [mm], x', y' [mrad]).
+# The priors' widths: a gain's, relative to its type's; the launch's (x, y [mm], x', y' [mrad]); an offset's [mm], how
+# well the cameras' centres are the screens' (the frames' own screen edges, holder rings and DYG5's grid agree with the
+# files' within 0.5-1.4 mm, 2026-12-01); a steering kick's [T mm], the earth's field over a few metres (50 uT over 2-8 m
+# is 0.1-0.4 T mm).
 GAIN_PRIOR = 0.5
 LAUNCH_PRIOR = (2.0, 2.0, 2.0, 2.0)
 # The least range [A] of a trim plane's currents over the steps for its kick per ampere to be fitted.
 MIN_RANGE_A = 0.1
-OFFSET_PRIOR_MM = 5.0
+OFFSET_PRIOR_MM = 1.0
+STEERING_PRIOR_T_MM = 0.3
 
 
 def fit(steps: list, method: str = "lsq", max_steps: int | None = None, tied: bool = False) -> tuple:
@@ -116,14 +125,16 @@ class _Problem:
         self.kind = {n: (*hints.trim_type(n.split("_")[0]), hints.trim_sign(n)) for n in knobs}
         start = {n: s * (k or pv_map.TRIM_T_MM_PER_A) for n, (_, k, s) in self.kind.items()}
         self.types = sorted({self.kind[n][0] for n in self.free}) if tied else []
-        self.m = trims.model(per_a={**start, **({n: 1.0 for n in self.free} if tied else {})}, runs=runs)
+        # the planes a tied fit's type gains drive: every plane of a fitted type, varied or not
+        self.typed = [n for n in knobs if self.kind[n][0] in self.types]
+        self.m = trims.model(per_a={**start, **{n: 1.0 for n in self.typed}}, runs=runs)
         for n, t in self.m.transforms.items():
             t.scale.requires_grad_(n in self.free and not tied)
         self.factors = torch.nn.Parameter(
             torch.tensor([self._type_start(t) for t in self.types], dtype=torch.float64)
         )
         g = [self.factors] if tied else [self.m.transforms[n].scale for n in self.free]
-        self.params = g + [self.m.model.offsets, self.m.model.launch]
+        self.params = g + [self.m.model.offsets, self.m.model.launch, self.m.model.steering]
 
     def calibration(self) -> dict:
         """`trims.parameters()` with the fitted gains (a tied fit's: each plane's type's, with its sign), `fitted`,
@@ -133,7 +144,7 @@ class _Problem:
         if not self.tied:
             return {**c, "fitted": self.free, "per_a_sigma": dict(zip(self.free, s))}
         f = {t: float(self.factors[i].detach()) for i, t in enumerate(self.types)}
-        k = {n: self.kind[n][2] * f[self.kind[n][0]] for n in self.free}
+        k = {n: self.kind[n][2] * f[self.kind[n][0]] for n in self.typed}
         return {
             **c,
             "per_a": {**c["per_a"], **k},
@@ -146,7 +157,7 @@ class _Problem:
         """Each step's miss [mm] (x, y), then the priors' (`_priors()`)."""
         if self.tied:
             x = {n: self.x[n] * self.kind[n][2] * self.factors[self.types.index(self.kind[n][0])]
-                 if n in self.free else v for n, v in self.x.items()}
+                 if n in self.typed else v for n, v in self.x.items()}
         else:
             x = self.x
         self.m.set(x)
@@ -164,7 +175,8 @@ class _Problem:
 
     def _priors(self) -> torch.Tensor:
         """The priors' residuals: each fitted gain's (or type's) magnitude's against its type's (`GAIN_PRIOR`; none for
-        a type whose kick is not known), each offset's (`OFFSET_PRIOR_MM`), each launch's (`LAUNCH_PRIOR`)."""
+        a type whose kick is not known), each offset's (`OFFSET_PRIOR_MM`), each launch's (`LAUNCH_PRIOR`), each steering
+        kick's (`STEERING_PRIOR_T_MM`)."""
         if self.tied:
             g = [(self.factors[i].abs() / k - 1) / GAIN_PRIOR for i, t in enumerate(self.types)
                  if (k := self._type_kick(t))]
@@ -173,7 +185,8 @@ class _Problem:
                  if self.kind[n][1]]
         o = self.m.model.offsets.reshape(-1) / OFFSET_PRIOR_MM
         l = (self.m.model.launch / torch.tensor(LAUNCH_PRIOR, dtype=torch.float64)).reshape(-1)
-        return torch.cat([*([torch.stack(g)] if g else []), o, l])
+        s = self.m.model.steering.reshape(-1) / STEERING_PRIOR_T_MM
+        return torch.cat([*([torch.stack(g)] if g else []), o, l, s])
 
     def _type_kick(self, t: str):
         """Trim type `t`'s kick per ampere from the hints, or None."""

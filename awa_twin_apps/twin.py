@@ -1,8 +1,8 @@
 """Run the AWA twin at a scan step's logged settings, and compare its YAG1 beam with the image.
 
-The twin is `lume-rftrack`'s `examples/awa-zone-twin` (zone 1 only: the gun to YAG4). It is not an
-installed package, so `twin_dir()` finds its `twin/` directory and `Twin` imports `zone_model`
-from there. A step's logged PVs are made the twin's knobs by `pv_map.settings()` (which device is which element and
+The twin is the repository's copy of `lume-rftrack`'s `examples/awa-zone-twin` (`TWIN_DIR`, with the local changes
+`lattices/README.md` lists). It is not an installed package, so `twin_dir()` finds its `twin/` directory and `Twin`
+imports `zone_model` from there. A step's logged PVs are made the twin's knobs by `pv_map.settings()` (which device is which element and
 how its reading converts); a step is run by setting those on the twin, which tracks zone 1, and taking the bunch at
 the screen (`SCREEN`).
 
@@ -32,7 +32,7 @@ import threading
 
 import numpy
 
-from awa_twin_apps import layout
+from awa_twin_apps import hints, layout
 
 # The radius [mm] of every element's circular aperture the twin is built with: wider than any of the machine's (not known;
 # asked of AWA), so the twin never loses a beam the machine keeps. The generated source's own 15 mm loses a
@@ -63,6 +63,12 @@ EEX_D1_FINT = 0.5
 EEX_YAG5_TO_D1_M = 5.068774 - (4.052774 - 0.15)
 EEX_YAG5_TO_DT12_M = 5.068774 - 4.732174
 EEX_D1_TO_SCREEN_M = 1.15 - 0.15
+# The twin's gun phase [deg, `Gun_phid`: from its autophased crest] where the beam's charge starts, as AWA's gun phase
+# scan finds its zero crossing: no charge at -49, 18 pC at -48, half at -45, all at -43 (2 nC, the 2026-11-19 gun
+# solenoids, RF-Track 2.7.3). The gun runs `hints.gun_from_zero_crossing_deg()` past it (the knob's nominal value),
+# 27.3 deg, 21.2 before the crest (the beam sizes' fit): the beam's energy at 0.55 m 8.32 MeV. OPAL's edge is within
+# about 2 deg (all the charge at -44, 77% at -46), so the codes share the lag (`lattices/state_2026-11-19.yaml`).
+GUN_ZERO_CROSSING_DEG = -48.5
 # The knobs a viewer may set, in beam order: name -> (label, unit, note). They are the twin's
 # variables and `CHARGE_KNOB`. Only the elements upstream of a screen can change its beam (`Twin.positions()`). A cavity's `P_actual` is relative (1 is the power of its field map) and its
 # `phid` is from the autophased phase.
@@ -70,7 +76,7 @@ KNOBS = {
     CHARGE_KNOB: ("Charge", "pC", "of the cathode bunch; the logged ICT's"),
     "SolBF_current": ("SolBF current", "A", ""),
     "Gun_P_actual": ("Gun power", "W", "relative: 1 is the field map's power"),
-    "Gun_phid": ("Gun phase", "deg", "from the autophased phase"),
+    "Gun_phid": ("Gun phase", "deg", "from the autophased crest; nominal 27.3 past the zero crossing (fitted)"),
     "SolM_current": ("SolM current", "A", ""),
     "L1_P_actual": ("L1 power", "W", "relative: 1 is the field map's power"),
     "L1_phid": ("L1 phase", "deg", "from the autophased phase"),
@@ -149,6 +155,8 @@ MAX_CACHE = 500
 PAST_SCREEN_M = 0.05
 # The twin's screen the camera looks at.
 SCREEN = "YAG1"
+# The twin's `twin/` directory: the repository's copy (lattices/README.md), the default of every program.
+TWIN_DIR = pathlib.Path(__file__).resolve().parents[1] / "lattices" / "rftrack" / "twin"
 # `image_stats()` measures the beam inside this many rms sizes of its centroid.
 WINDOW = 4.0
 # The fraction of the peak above which pixels give `image_stats()` its first guess of the beam.
@@ -166,8 +174,6 @@ _KINDS = {
     "Screen": "screen",
     "Static_Magnetic_FieldMap_1d": "solenoid",
 }
-# The twin's directory under a lume-rftrack source tree.
-_TWIN_SUBDIR = pathlib.Path("examples") / "awa-zone-twin" / "twin"
 # The drawn width [m] of a cavity, solenoid or screen (a field map's length includes its fringe
 # field); every other kind is drawn at the element's length.
 _WIDTHS = {"cavity": 0.3, "screen": 0.05, "solenoid": 0.15}
@@ -263,7 +269,7 @@ class Twin:
                     f"cathode {cathode} has {len(self._cathode)} macroparticles, fewer than {n_particles}"
                 )
             self._zone1.simulator.initial_bunch = self._bunch(self._charge_pc)
-        # the nominal value of each knob, which every run starts from
+        # the nominal value of each knob, which every run starts from (the gun at AWA's operating phase)
         self._defaults = {
             k: (
                 self._charge_pc
@@ -271,7 +277,11 @@ class Twin:
                 else (
                     EEX_P_MEV
                     if k == EEX_KNOB
-                    else float(self._chain.supported_variables[k].default_value)
+                    else (
+                        GUN_ZERO_CROSSING_DEG + hints.gun_from_zero_crossing_deg()
+                        if k == "Gun_phid"
+                        else float(self._chain.supported_variables[k].default_value)
+                    )
                 )
             )
             for k in KNOBS
@@ -594,18 +604,12 @@ def render(
 
 
 def twin_dir(path=None) -> pathlib.Path:
-    """The twin's `twin/` directory: `path`, else that of the lume-rftrack source tree
-    `lume_rftrack` is installed from.
+    """The twin's `twin/` directory: `path`, else the repository's copy (`TWIN_DIR`).
 
     Raises:
-        ValueError: none is found, or it has no `zone_model.py`
+        ValueError: it has no `zone_model.py`
     """
-    p = path
-    if not p:
-        import lume_rftrack
-
-        p = pathlib.Path(lume_rftrack.__file__).resolve().parent.parent / _TWIN_SUBDIR
-    p = pathlib.Path(p)
+    p = pathlib.Path(path or TWIN_DIR)
     if not (p / "zone_model.py").is_file():
         raise ValueError(
             f"no zone_model.py in the twin directory {p}: give the twin's "

@@ -33,11 +33,11 @@ trims:
 #
 # Physics: a small iron-yoked dipole's gap field is B = mu0 N I / g (N turns, current I, gap g), so its kick per ampere
 # is the field integral per ampere, mu0 N L_eff / g, L_eff its length plus about a gap of fringe. The trims' fit of
-# 2026-11-30 (fitting/calibrate.py --tied, 247 steps) gives 0.279 +- 0.002 T mm/A for the short trims and 0.64 +- 0.02
-# for the long: a ratio of 2.30 +- 0.06, the lengths' 2.25 (0.0859 / 0.0381), so one design at two lengths with a small
-# fringe. 0.279 T mm/A over 38.1 mm is 7.3 G/A (0.73 mT/A): N / g = B / (mu0 I) = 580 turns per metre of gap, about
-# 25-30 turns on a 4-5 cm gap (a 1.5-2 inch pipe). Estimate: kick per ampere = 7.3 G/A x the trim's length. To check
-# against the magnets' turns and gap, or a measured field integral (asked of AWA).
+# 2026-12-01 (fitting/calibrate.py --tied, 247 steps, YAG1 at 3.0099 m, the gun at its fitted phase) gives 0.269 +- 0.002
+# T mm/A for the short trims and 0.64 +- 0.02 for the long: a ratio of 2.36 +- 0.06, the lengths' 2.25 (0.0859 /
+# 0.0381), so one design at two lengths with a small fringe. 0.269 T mm/A over 38.1 mm is 7.1 mT/A (71 G/A): N / g = B /
+# (mu0 I) = 5600 turns per metre of gap, about 220-280 turns on a 4-5 cm gap (a 1.5-2 inch pipe). Estimate: kick per
+# ampere = 7.1 mT/A x the trim's length. To check against the magnets' turns and gap, or a measured field integral (asked of AWA).
 trim_types:
   short:
     trims: [DT1, DT2, DT3, DT4, DT5, DT6]
@@ -100,25 +100,52 @@ launch_groups:
 # their readbacks swing to K1 13-29 /m^2 through the scan while the beam on EYG1 holds still, so they are not fields.
 k2_scan:
   datasets: AWA_K2_Scan
-  crest_deg: 247.1
-  eyg1_offset_mm: [16.3, -12.6]
+  crest_deg: 251.4
+  eyg1_offset_mm: [1.2, -3.4]
   quads_off: true
   evidence: >-
-    Fitted 2026-11-29: each step's centroid through the field-map linacs (L1, L2 at the
-    readback less the crest), the tied trims' calibration, the EEX dipole tied to the crest beam (45.1 MeV/c); K2 at its
-    nominal field: crest 247.1 +- 0.6 deg, 0.79 mm rms in the bend plane (3.3 in y, unexplained).
-    With K2's field free: 1.30 +- 0.17 times nominal, crest 247.6 +- 0.5, 0.57 mm: K2 is kept nominal until AWA's LLRF
-    calibration (a lower energy upstream would read the same). The scan's turning point gave 247.7 before. EYG1's
-    offset is the twin's (the quick twin at these hints, 20 trusted steps across the scan): the data less the twin,
-    x 16.3 +- 0.8 mm (the twin follows the scan's bend-plane curve to 0.8 mm rms), y -12.6 +- 3.0.
+    Refitted 2026-12-01 with the gun at its fitted phase (21.2 deg before its crest), the EEX dipole at 44.6 MeV/c and
+    the trims' calibration refitted for it: the quick twin (the viewer's) at every 4th trusted step (20) with K2's crest
+    from 217 to 277 deg, EYG1's offset the mean miss at each; the x misses about it 2.25 mm rms at 247.1, 1.37 at 249.1,
+    0.80 at 251.1, 1.15 at 253.1, 2.87 at 257.1 (a parabola's least at 251.4), y 2.94 at any (unexplained). With
+    the gun 1.5 past its crest (2026-11-29): crest 247.1 +- 0.6 deg from each step's centroid through the field-map
+    linacs, the EEX dipole tied to the crest beam, 0.79 mm rms in the bend plane; with K2's field free 1.30 +- 0.17
+    times nominal, 0.57 mm: K2 is kept nominal until AWA's LLRF calibration. The gun's phase moves the bunch's arrival
+    at L1 and L2, so the twin's crest against K2's readback moved 4.3 deg. The offset refitted 2026-12-01 with the
+    trims' calibration's steady steering (fits/README.md): the mean miss over every 2nd trusted step (40) at 251.4,
+    1.2, -3.4 mm (15.4, -12.1 with the screens' offsets in place of the steering: the steering moves the beam onto
+    EYG1 as it does onto YAG4 and YAG5), x 0.94 mm rms about it, y 3.21.
+
+# The gun's operating phase: how many degrees past its zero crossing (where the beam's charge starts) the gun runs, off
+# the energy crest. A code runs its gun at its own zero crossing plus this (the twin's: `twin.GUN_ZERO_CROSSING_DEG`).
+gun_phase:
+  from_zero_crossing_deg: 27.3
+  evidence: >-
+    The beam sizes' fit of 2026-12-01 (fitting/sizes.py, the cores and tilts of YAG1, YAG3 and YAG5, the 2026-11-19
+    21:51-22:22 runs): the gun 21.2 deg before its crest, 27.3 past the twin's zero crossing, fits 0.67 sigma rms with
+    the gun's field and the linac solenoids nominal and makes YAG3's waist, which no fit near the crest did (1.6
+    sigma); with them free too, 20.5-21.2 deg before (0.61 sigma at 4000 particles). AWA's notes for RadiaSoft (updated
+    2026-11-30) say 50: "we usually find the zero crossing and add 50. So we don't accelerate it on peak, but
+    off-crest to get a better emittance"; 50 past the twin's zero crossing is 1.5 past its crest, and 50 before the
+    fitted phase gives no charge. How AWA finds its zero crossing is asked of AWA. All other phases are relative to the
+    gun's (K1).
+
+# The gun's solenoids' (SolBF, SolM) field per ampere against the twin's field maps': a logged current is run as this
+# times it (`pv_map.settings()`).
+gun_solenoids:
+  scale: 1.018
+  evidence: >-
+    The beam sizes' fit of 2026-12-01 (as gun_phase), the gun at its fitted phase, the solenoids' ratio kept: 1.018,
+    with the laser spot (lattices/README.md). A fit near the crest gave 1.06-1.14.
 
 # EEX dipole 1's field (DPZ2001's current is logged but not calibrated): the momentum [MeV/c] it bends by its design
 # angle, which the twin runs an EYG1 dataset with unless it is edited.
 eex_dipole:
-  p_mev: 44.9
+  p_mev: 44.6
   evidence: >-
     Set, by assumption, to bend the beam at K2's crest onto EYG1, as the operators would: the twin's beam at YAG5 on
-    2026-11-19 (K4's linacs off) is 44.4 MeV kinetic, 44.9 MeV/c. The K2 scan's positions on EYG1 cannot fit it: any
+    2026-11-19 (K4's linacs off, the gun at its fitted phase, 2 nC, 2000 particles) is 44.06 MeV kinetic, 44.57 MeV/c
+    (44.97 with the gun 1.5 past its crest, which set 44.9 before). The K2 scan's positions on EYG1 cannot fit it: any
     momentum from 50 to 75 MeV/c fits with an offset at EYG1 from +129 to -40 mm (fits/README.md). Zone 2's design
     momentum, 60 MeV/c, puts the twin's beam 50-120 mm off EYG1.
 

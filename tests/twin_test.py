@@ -100,7 +100,7 @@ def test_settings():
     import numpy
     from pykern import pkunit
 
-    from awa_twin_apps import pv_map
+    from awa_twin_apps import hints, pv_map
 
     d = types.SimpleNamespace(
         readbacks={
@@ -112,9 +112,11 @@ def test_settings():
     s = pv_map.settings(d)
     # the charge is the ICT's mean, in pC
     pkunit.pkok(abs(s.pop("charge_pC") - 510.0) < 1e-6, "{}", s)
-    pkunit.pkeq({"SolBF_current": 552.5, "SolM_current": 270.0}, s)
+    # the gun's solenoids' currents calibrated (`hints.yaml` `gun_solenoids`)
+    g = hints.gun_solenoid_scale()
+    pkunit.pkeq({"SolBF_current": 552.5 * g, "SolM_current": 270.0 * g}, s)
     del d.readbacks["AWAVXI11ICT:Ch1"]
-    pkunit.pkeq({"SolBF_current": 552.5, "SolM_current": 270.0}, pv_map.settings(d))
+    pkunit.pkeq({"SolBF_current": 552.5 * g, "SolM_current": 270.0 * g}, pv_map.settings(d))
 
 
 def test_settings_run():
@@ -149,7 +151,7 @@ def test_settings_run():
     k = pv_map.TRIM_T_MM_PER_A
     pkunit.pkeq(
         {
-            "SolBF_current": 552.0,
+            "SolBF_current": pv_map.solenoid_current("SolBF", 552.0),
             "SolL2_current": 1.5,
             "DT1_strength_x": -k,
             "DT3_strength_y": 0.5 * k,
@@ -209,7 +211,7 @@ def test_twin_run():
     d = t.defaults()
     pkunit.pkeq(list(twin.KNOBS), list(d))
     pkunit.pkeq(
-        (550.0, 440.0, 1.0, 0.0, 1000.0),
+        (550.0, 440.0, 1.0, twin.GUN_ZERO_CROSSING_DEG + 27.3, 1000.0),
         (
             d["SolBF_current"],
             d["SolM_current"],

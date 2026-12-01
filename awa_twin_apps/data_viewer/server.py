@@ -498,7 +498,7 @@ def main():
         "--twin-dir",
         type=pathlib.Path,
         help="the AWA twin's twin/ directory, whose zone source files give the beamline "
-        "(default: that of the installed lume-rftrack's source tree; none: no schematic)",
+        + f"(default {awa_twin.TWIN_DIR}; none: no schematic)",
     )
     a = p.parse_args()
     global VIEWER

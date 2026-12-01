@@ -28,7 +28,7 @@ th { color: var(--muted); font-weight: 600; }
 <body>
 <main>
 <h1>AWA twin: the plan's programs</h1>
-<p class="sub">2026-11-30. Each point of the twin's plan, what was built, and a picture of it. Data: the
+<p class="sub">2026-12-01. Each point of the twin's plan, what was built, and a picture of it. Data: the
 2026-11-19 centering and data-collection runs (<code>example-data2</code>). How to run each program is in the repository's
 <code>README.md</code>.</p>
 
@@ -38,7 +38,7 @@ th { color: var(--muted); font-weight: 600; }
 <tr><td>1. Image viewer</td><td><code>awa-image-viewer</code></td><td>done</td></tr>
 <tr><td>2. Data viewer</td><td><code>awa-data-viewer</code></td><td>done</td></tr>
 <tr><td>3. Lattice codes</td><td><code>awa-lattice-report</code></td><td>done (<a href="../lattice/report.html">its report</a>)</td></tr>
-<tr><td>4. Fitting</td><td><code>awa-calibrate-trims</code>, <code>awa-calibrate-sizes</code></td><td>trims done; beam sizes paused</td></tr>
+<tr><td>4. Fitting</td><td><code>awa-calibrate-trims</code>, <code>awa-calibrate-sizes</code></td><td>done</td></tr>
 <tr><td>5. Twin viewer</td><td><code>awa-twin-viewer</code></td><td>done</td></tr>
 <tr><td>6. Virtual accelerator</td><td><code>awa-virtual-accelerator</code></td><td>done</td></tr>
 </table>
@@ -83,8 +83,10 @@ against the step or any value, with the beam's position.</p>
 <h2>3. Lattice codes</h2>
 <p>The same lattice in RF-Track (our copy of AWA's, the source of truth for the elements' positions), OPAL and
 Impact-T at the same positions and field maps, and OPAL handing its beam to Cheetah after the gun's solenoids (0.55 m)
-or after the last field map (10.95 m), all from one cathode bunch. At the 2026-11-19 state (2 nC): Impact-T within 1%
-of RF-Track, OPAL 9-10% larger, both hybrids within 0.1% of OPAL. Impact-T's beam can now also be carried on to YAG5
+or after the last field map (10.95 m), all from one cathode bunch. At the 2026-11-19 state (2 nC, the gun at its
+fitted phase, 21.2&deg; before its crest): Impact-T within 1% of RF-Track at every screen; OPAL 16% larger at YAG1,
+7% at YAG2, then 1.5-6% smaller at YAG3 and YAG4 (its beam reaches its waist earlier); the hybrid from 0.55 m within
+0.5-4.5% of OPAL (from the last field map, the same as OPAL at YAG4). Impact-T's beam can now also be carried on to YAG5
 in Cheetah (its screens' particles are drifted to one z first). The full report:
 <a href="../lattice/report.html">reports/lattice/report.html</a>.</p>
 <figure><img src="lattice_report.png" alt="The lattice report: the codes' beams along z and at the screens">
@@ -93,16 +95,21 @@ in Cheetah (its screens' particles are drifted to one z first). The full report:
 <h2>4. Fitting</h2>
 <p><code>awa-calibrate-trims</code> writes the twin's calibration file: a centroid model from 0.55 m (the linacs'
 field map, the linac solenoids, zone 2's quads; its responses within 4% of RF-Track's) fitted to the 247 trusted steps'
-beam positions: one kick per ampere per trim type (short 0.279 &plusmn; 0.002, long 0.642 &plusmn; 0.016 T mm/A,
-their ratio 2.30 against the lengths' 2.25), each screen's offset, each run's launch. Three methods: least squares with
-an autograd Jacobian (the default, 28 s), lume-applications' <code>calibrate_model</code> (Adam), and Nelder-Mead.</p>
+beam positions to 1.04 mm rms: one kick per ampere per trim type (short 0.269 &plusmn; 0.002, long 0.636 &plusmn;
+0.015 T mm/A, their ratio 2.36 against the lengths' 2.25; a trim the data does not move takes its type's), a steady steering kick at each trim (0.39 T mm at
+most: the beam's orbit, which put the twin's beam 10 mm from the camera's on YAG4 and YAG5 when fitted as screen offsets),
+each screen's offset (1 mm at most, as well as the cameras' centres are known), each run's launch. Three methods: least
+squares with an autograd Jacobian (the default, 26 s), lume-applications' <code>calibrate_model</code> (Adam), and Nelder-Mead.</p>
 <figure><img src="fit_trims.png" alt="Measured against model beam positions, all screens">
 <figcaption>Measured against the calibrated model, x and y, every trusted step, by screen.</figcaption></figure>
 <p><code>awa-calibrate-sizes</code> fits the gun, the laser spot and the linacs to the beam's sizes on YAG1, YAG3 and
-YAG5 (the twin to 0.55 m, then Cheetah; the same camera and measurement as the data). It is paused: the data's beam
-narrows at YAG3 and widens again, which no model with the linacs at their design field reproduces, and the fits that do
-need settings the trims argue against. AWA has been asked for the gun's solenoids' and the linacs' calibrations,
-which would settle it.</p>
+YAG5 (the twin to 0.55 m, then Cheetah; the same camera and measurement as the data; YAG2's and YAG4's sizes are not
+trusted). Near the gun's crest no fit made the beam's waist at YAG3; with the gun's phase free it fits 0.67 &sigma; rms
+with the gun 21.2&deg; before its crest, the gun's solenoids &times; 1.018 and a round laser spot 3.75 mm in radius,
+the gun's field and the linac solenoids nominal. That is in the twin (2026-12-01); the trims, the EEX dipole
+(44.6 MeV/c) and the K2 scan's crest (251.4&deg;) were refitted for the lower energy. AWA's rule, 50&deg; past the
+zero crossing, would put the twin's gun 1.5&deg; past its crest: how AWA finds the zero crossing, and the solenoids' and
+linacs' calibrations, are asked of AWA.</p>
 
 <h2>5. Twin viewer</h2>
 <p>The twin (RF-Track) at each recorded step's settings beside the measurement, inline (no EPICS): the calibration's
@@ -116,8 +123,9 @@ bend to EYG1.</p>
 <p>A Channel Access IOC with AWA's PV names (awa_tools' Zone1 and Zone2 YAML and the frame grabber's) whose beam is the
 calibrated twin's. The devices behave as AWA's notes describe (the trims settle in about a second, the screens' actuators
 take 5 s in), and <code>TWIN:BEAM:CURRENT</code> tells a client when a frame shows the current setting, for production
-code to wait on. AWA's own beam centering (awa_tools) runs against it unmodified and centers the twin's beam on DYG3
-to 0.6-4.4 px in three runs. <a href="../va/centering.html">The centering page</a>.</p>
+code to wait on. AWA's own beam centering (awa_tools) runs against it unmodified and brings the twin's beam on DYG3
+from 22 px off to 0.2-7.1 px in three runs (its best readings 1.1-3.4 px: DYG3's shot-to-shot jitter misleads it on
+one; one run stopped under its tolerance). <a href="../va/centering.html">The centering page</a>.</p>
 <figure><img src="va_demo.png" alt="AWA's beam centering running against the twin">
 <figcaption>The centering page: three runs, and the median run's evaluations step by step.</figcaption></figure>
 

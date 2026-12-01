@@ -122,7 +122,7 @@ over the dataset.</li>
 <h2>Twin viewer</h2>
 <p>The twin (RF-Track, from the cathode) run at each recorded step's settings, beside the measurement. It uses the
 trims' calibration (<code>awa_twin_apps/fits/trim_calibration_12_tied.json</code>, or <code>--fit FILE</code>): each
-trim's kick per ampere, each run's launch, and each screen's offset, added to the twin's position.</p>
+trim's kick per ampere, each run's launch, each trim's steady steering (a constant kick, the beam's orbit), and each screen's offset (1 mm at most), added to the twin's position.</p>
 <pre>awa-twin-viewer DATA [--fit FILE] [--particles N] [--no-quick] [--threads N] [--twin-dir DIR] [--port N]</pre>
 <ul>
 <li><b>Starting</b>: it builds the quick twin first, a minute or two.</li>

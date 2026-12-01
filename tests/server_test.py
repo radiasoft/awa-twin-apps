@@ -22,15 +22,20 @@ def test_step():
 
     from pykern import pkunit
 
-    from awa_twin_apps import twin
+    from awa_twin_apps import pv_map, twin
 
     v, t = _viewer(pkunit.empty_work_dir())
     r = v.step("Cam_SolMScan", 1, {})
-    # the twin ran with the logged currents and charge (the ICT's, in pC)
+    # the twin ran with the logged currents (the gun's solenoids' calibrated) and charge (the ICT's, in pC)
     c = dict(t.calls[0])
     pkunit.pkok(abs(c.pop("charge_pC") - 500.0) < 1e-6, "{}", t.calls)
     pkunit.pkeq(
-        {"SolBF_current": 552.0, "SolM_current": 200.0, "SolL2_current": 1.5}, c
+        {
+            "SolBF_current": pv_map.solenoid_current("SolBF", 552.0),
+            "SolM_current": pv_map.solenoid_current("SolM", 200.0),
+            "SolL2_current": 1.5,
+        },
+        c,
     )
     pkunit.pkeq(1, len(t.calls))
     pkunit.pkeq(200.0, r["value"])
@@ -67,8 +72,9 @@ def test_step():
         list(twin.KNOBS) + ["trim_T_mm_per_A"],
         [x["key"] for x in r["settings"] if x["key"]][:-1],
     )
+    # logged as read, run calibrated (`pv_map.solenoid_current()`)
     pkunit.pkeq(200.0, s["SolM current"]["logged"])
-    pkunit.pkeq(200.0, s["SolM current"]["twin"])
+    pkunit.pkeq(pv_map.solenoid_current("SolM", 200.0), s["SolM current"]["twin"])
     pkunit.pkeq(True, s["SolM current"]["scanned"])
     pkunit.pkeq("scanned", s["SolM current"]["note"])
     pkunit.pkeq(False, s["SolBF current"]["scanned"])
@@ -76,7 +82,6 @@ def test_step():
     pkunit.pkeq(None, s["Gun phase"]["logged"])
     pkunit.pkeq(0.0, s["Gun phase"]["twin"])
     pkunit.pkeq(1.0, s["Gun power"]["twin"])
-    pkunit.pkeq(440.0, s["SolM current"]["twin"] + 240.0)
     # what the twin does not use is shown as logged
     pkunit.pkeq(None, s["LLRF:K1:Amp:SetPoint"]["twin"])
     pkunit.pkeq(None, s["LLRF:K1:Amp:SetPoint"]["key"])
@@ -163,7 +168,9 @@ def test_edits():
     r = v.step("Cam_SolMScan", 0, {"SolM_current": 123, "pixel_mm": 0.2})
     # an edit replaces the logged current, and is what the twin ran with
     pkunit.pkeq(123.0, t.calls[-1]["SolM_current"])
-    pkunit.pkeq(552.0, t.calls[-1]["SolBF_current"])
+    from awa_twin_apps import pv_map
+
+    pkunit.pkeq(pv_map.solenoid_current("SolBF", 552.0), t.calls[-1]["SolBF_current"])
     s = {x["name"]: x for x in r["settings"]}
     pkunit.pkeq(
         (True, 100.0, 123.0),
@@ -189,6 +196,8 @@ def test_knobs():
     """The Gun's and L1's power and phase, the kicks of DT1 and DT2 and SolL1 are edited like the
     solenoids, and are at their nominal values until they are."""
     from pykern import pkunit
+
+    from awa_twin_apps import pv_map
 
     v, t = _viewer(pkunit.empty_work_dir())
     base = v.step("Cam_SolMScan", 0, {})
@@ -216,7 +225,12 @@ def test_knobs():
     c = dict(t.calls[-1])
     pkunit.pkok(abs(c.pop("charge_pC") - 500.0) < 1e-6, "{}", t.calls[-1])
     pkunit.pkeq(
-        {**edits, "SolBF_current": 552.0, "SolM_current": 100.0, "SolL2_current": 1.5},
+        {
+            **edits,
+            "SolBF_current": pv_map.solenoid_current("SolBF", 552.0),
+            "SolM_current": pv_map.solenoid_current("SolM", 100.0),
+            "SolL2_current": 1.5,
+        },
         c,
     )
     s = {x["key"]: x for x in r["settings"] if x["key"]}
@@ -371,7 +385,7 @@ def test_run_dataset():
     c = t.calls[0]
     pkunit.pkeq("YAG2", c[1])
     pkunit.pkeq(pv_map.TRIM_T_MM_PER_A, c[0]["DT1_strength_x"])
-    pkunit.pkeq(399.0, c[0]["SolM_current"])
+    pkunit.pkeq(pv_map.solenoid_current("SolM", 399.0), c[0]["SolM_current"])
     # the measured beam from the YAG's center, the twin's from its axis
     pkunit.pkok(abs(s["position"]["measured"]["x"] - 5.0) < 0.1, "{}", s["position"])
     pkunit.pkok(abs(s["position"]["measured"]["y"] + 5.0) < 0.1, "{}", s["position"])
@@ -495,6 +509,16 @@ def test_carry_and_fit():
     pkunit.pkeq(0.7 * 1.0, t.calls[-1][0]["DT1_strength_x"])
     s = {x["key"]: x for x in r["settings"] if x["key"]}
     pkunit.pkeq(0.5, s["trim_T_mm_per_A"]["twin"])
+    # the calibration's steady steering is added to every trim's kick, logged or not
+    t = _RunTwin()
+    v = server.Viewer(
+        _write_carry(pkunit.empty_work_dir()),
+        t,
+        fit_values={**f, "steering": {"DT1_strength_x": 0.1, "DT7_strength_y": -0.2}},
+    )
+    v.step("a", 2, {})
+    pkunit.pkok(abs(t.calls[-1][0]["DT1_strength_x"] - (0.7 * 0.5 + 0.1)) < 1e-12, "{}", t.calls[-1][0])
+    pkunit.pkeq(-0.2, t.calls[-1][0]["DT7_strength_y"])
 
 
 class _RunTwin:

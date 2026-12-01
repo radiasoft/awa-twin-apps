@@ -83,6 +83,47 @@ def test_calibrate_tied():
     pkunit.pkok(c["per_a"]["DT8_strength_x"] < 0 < c["per_a"]["DT8_strength_y"], "DT8's signs")
 
 
+def test_calibrate_steering():
+    import numpy
+    import torch
+
+    from awa_twin_apps.fitting import calibrate, trims
+    from pykern import pkunit
+
+    # a steady kick at DT6 (unmodelled steering) and no screen offsets: the fit puts it in the steering, not in large
+    # offsets, and the gains come back
+    r = numpy.random.default_rng(3)
+    steps = []
+    for i in range(30):
+        s = ("YAG3", "YAG4", "YAG5")[i % 3]
+        steps.append(
+            {
+                "screen": s,
+                "trims_a": {
+                    "DT5_strength_x": r.uniform(-0.6, 0.6),
+                    "DT5_strength_y": r.uniform(-0.6, 0.6),
+                    "DT8_strength_x": r.uniform(-0.6, 0.6) if s == "YAG5" else 0.0,
+                    "DT8_strength_y": r.uniform(-0.6, 0.6) if s == "YAG5" else 0.0,
+                },
+                "knobs": {"L4_P_actual": 0.0, "L6_P_actual": 0.0},
+                "position_mm": (0.0, 0.0),
+            }
+        )
+    truth = {"DT5_strength_x": 0.29, "DT5_strength_y": 0.29, "DT8_strength_x": -0.6, "DT8_strength_y": 0.6}
+    m = trims.model(per_a=truth)
+    with torch.no_grad():
+        m.model.steering[trims.TRIMS.index("DT6")] = torch.tensor([0.25, -0.2])
+        m.set(trims.inputs(steps))
+        mu = m.get(["screen_mu"])["screen_mu"].numpy()
+    for s, p in zip(steps, mu):
+        s["position_mm"] = (float(p[0]), float(p[1]))
+    c, summary = calibrate.fit(steps, "lsq", tied=True)
+    pkunit.pkok(summary["rms_mm"]["all"] < 0.1, "rms {}", summary["rms_mm"])
+    pkunit.pkok(max(abs(v) for o in c["offsets_mm"].values() for v in o) < 0.5, "offsets {}", c["offsets_mm"])
+    pkunit.pkok(max(abs(v) for v in c["steering_T_mm"].values()) > 0.05, "steering {}", c["steering_T_mm"])
+    pkunit.pkok(abs(c["types"]["short"][0] / 0.29 - 1) < 0.05, f"short {c['types']['short']}")
+
+
 def test_sizes():
     """The size fit's measure of a beam (the synthetic camera, as the data) and its misses."""
     import numpy

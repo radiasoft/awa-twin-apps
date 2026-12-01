@@ -1,7 +1,7 @@
 """Fits the twin's cathode bunch (its laser spot's size in x and y, its radial profile, and its charge), the gun (its
-solenoids' strength, its field) and the linacs' focusing (their solenoids' strength, their energy gain) to the beam's
-sizes on the screens
-at the trusted steps of a data directory, loosely: the screens' sizes are less trustworthy than their positions.
+solenoids' strength, its field, its phase) and the linacs' focusing (their solenoids' strength, their energy gain) to the
+beam's sizes on the screens at the trusted steps of a data directory, loosely: the screens' sizes are less trustworthy
+than their positions.
 
 The data: each screen's (`SCREENS`) trusted steps of the runs that logged the gun's solenoids and the charge (SolBF
 over `SOLENOID_ON_A`, the charge over `CHARGE_MIN_PC`: the early runs of 2026-11-19 recorded the solenoid near 0 A and
@@ -16,12 +16,12 @@ the camera's noise). Each sigma's error is `SIGMA_FRACTION` of it, a screen's (Y
 steps' spread where larger.
 
 The model (`size()`): the twin (RF-Track, full space charge) at the run's knobs (the trims off: the size, not the
-position), its cathode bunch the twin's generator's (a uniform disk, 3.34 mm in radius) with each particle's radius r
+position), its cathode bunch the twin's generator's (a uniform disk, 3.75 mm in radius: round, the generator's radial disk) with each particle's radius r
 taken to R (r / R)^`profile` (1 the disk; over 1 peaked at the center: space charge flattens either into a disk by
 YAG1, so it changes the sizes by 4% at most) and x and y scaled (`spot_x`, `spot_y`),
 at the run's charge times `charge`, the gun's solenoids' (SolBF, SolM: their ratio, the bucking, kept) currents times
-`gun_sol`, the gun's field times `gun_gain` (its power times its square), the linac solenoids' (SolL1, SolL2, SolL4)
-currents times `linac_sol`, the linacs' fields times `linac_gain` (their power times its square; the hybrid's field
+`gun_sol`, the gun's field times `gun_gain` (its power times its square), its phase `gun_phase` (`_knobs()`), the
+linac solenoids' (SolL1, SolL2, SolL4) currents times `linac_sol`, the linacs' fields times `linac_gain` (their power times its square; the hybrid's field
 map's peak), its beam at the screen put through the camera (`synthetic_camera.frames()`, at the data's counts, at least `COUNTS_MIN`) and
 measured as the data is (`synthetic_camera.measure()`, `sizes()`): the same measure of the same kind of image.
 With `code` "hybrid" the twin tracks only to `HANDOVER_M` (`Twin.handover()`) and Cheetah carries its beam on
@@ -32,12 +32,12 @@ Fitted by Nelder-Mead (`fit()`): the misses over their errors, and each paramete
 (`PRIORS`, a fraction), the screens' observations run at once in processes of their own; the parameters not `free` stay
 at 1 (or at a previous fit's, `start`).
 
-Not calibrated yet (2026-11-30, paused): the data's beam has a waist at YAG3 (Gaussian sigma 3.05 mm at YAG1, 1.4-2.0
-at YAG3, 2.8-3.4 at YAG5; the cores alike, nearly upright), and no fit with the linacs at their design field makes
-one: the gun's solenoids come out 5.6-14% strong in every fit (YAG1 right, YAG5 too small); a waist comes only with
-the linacs' field at 0.76 (which the trims' fit argues against: 1.25 mm rms against 1.11) or with a 1.8:1 spot turned
-by the solenoids (which the data's upright beams rule out). AWA's calibrations of the solenoids and the linacs are
-asked of AWA.
+Installed (2026-12-01): the data's beam has a waist at YAG3 (Gaussian sigma 3.05 mm at YAG1, 1.4-2.0 at YAG3,
+2.8-3.4 at YAG5; the cores alike, nearly upright), which no fit near the gun's crest made (1.6 sigma rms). With the
+gun's phase free it comes 20.5-21.2 deg before the crest, the waist made, 0.61-0.72 sigma (the cores); held there with
+the gun's field and the linac solenoids nominal, the spot 1.112 by 1.123 (of 1.67 mm) and the gun's solenoids 1.018
+fit 0.67: the twin's (`hints.yaml` `gun_phase`, `gun_solenoids`; the source's spot, lattices/README.md, round at
+1.875, x 1% over the fit's), so the parameters are 1 at them. The Gaussian measure fits worse at the same phase (1.09 sigma: YAG1's halo).
 
 Usage: awa-calibrate-sizes DATA OUT.json [--code twin|hybrid] [--free NAME...] [--twin-dir DIR] [--particles N]
     [--jobs N] [--evals N] [--start FIT.json] [--tilt] [--measure fit|core]
@@ -59,7 +59,7 @@ import time
 
 import numpy
 
-from awa_twin_apps import beam_image, preprocess, scans, synthetic_camera
+from awa_twin_apps import beam_image, hints, preprocess, scans, synthetic_camera
 from awa_twin_apps import twin as awa_twin
 from awa_twin_apps.codes import hybrid, state as code_state
 from awa_twin_apps.fitting import steps as fit_steps
@@ -84,7 +84,9 @@ PARTICLES = 2000
 # about a saturated beam, the screen's light, left out)
 MEASURES = ("fit", "core")
 # the parameters and how far each is held toward 1 (a fraction: the miss it costs as much as one sigma's)
-PARAMETERS = ("spot_x", "spot_y", "profile", "charge", "gun_sol", "gun_gain", "linac_sol", "linac_gain")
+# `gun_phase` scales how far past its zero crossing the gun runs (`hints.gun_from_zero_crossing_deg()`, 27.3 deg, 21.2
+# before the twin's crest: 1.83 is AWA's rule, 50 past)
+PARAMETERS = ("spot_x", "spot_y", "profile", "charge", "gun_sol", "gun_gain", "gun_phase", "linac_sol", "linac_gain")
 PRIORS = {
     "spot_x": 0.5,
     "spot_y": 0.5,
@@ -92,6 +94,7 @@ PRIORS = {
     "charge": 0.2,
     "gun_sol": 0.3,
     "gun_gain": 0.2,
+    "gun_phase": 0.4,
     "linac_sol": 0.5,
     "linac_gain": 0.2,
 }
@@ -312,13 +315,15 @@ def _fitted(path: pathlib.Path) -> dict:
 
 def _knobs(knobs: dict, p: dict) -> dict:
     """A run's twin `knobs` at the parameters `p`: the gun's solenoids' currents times `gun_sol`, its power (nominal 1
-    where not logged) times `gun_gain` squared, the linac solenoids' currents times `linac_sol`, the linacs' power
-    (nominal 1 where not logged; one off stays off) times `linac_gain` squared."""
+    where not logged) times `gun_gain` squared, its phase `gun_phase` times AWA's offset past the twin's zero crossing,
+    the linac solenoids' currents times `linac_sol`, the linacs' power (nominal 1 where not logged; one off stays off)
+    times `linac_gain` squared."""
     k = dict(knobs)
     for n in GUN_SOLENOIDS:
         if f"{n}_current" in k:
             k[f"{n}_current"] *= p["gun_sol"]
     k["Gun_P_actual"] = k.get("Gun_P_actual", 1.0) * p["gun_gain"] ** 2
+    k["Gun_phid"] = awa_twin.GUN_ZERO_CROSSING_DEG + hints.gun_from_zero_crossing_deg() * p["gun_phase"]
     for n in LINAC_SOLENOIDS:
         if f"{n}_current" in k:
             k[f"{n}_current"] *= p["linac_sol"]

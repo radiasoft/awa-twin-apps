@@ -74,7 +74,7 @@ def test_machine():
             "charge_pc": 1000.0,
             "exposure": {"level": 50.0, "noise": 2.0, "counts": 20000.0},
         },
-        fit_values={"scale": 0.27, "scales": {"DT1_strength_x": 0.3}, "offsets": {}},
+        fit_values={"scale": 0.27, "scales": {"DT1_strength_x": 0.3}, "offsets": {}, "steering": {"DT7_strength_y": -0.2}},
     )
     v = m.supported_variables
     pkunit.pkok(v["AWA:Drive:XCZ1001:RB"].read_only, "a readback is read only")
@@ -86,6 +86,8 @@ def test_machine():
     # the starting state: the trim's kick its current times its own scale, K4 (amplitude 14) off
     k = m.knobs()
     pkunit.pkeq(0.15, round(k["DT1_strength_x"], 9))
+    # the calibration's steady steering is added to its trim's kick
+    pkunit.pkeq(-0.2, k["DT7_strength_y"])
     pkunit.pkeq(0.0, k["L4_P_actual"])
     pkunit.pkeq(1000.0, k[twin.CHARGE_KNOB])
     # no screen selected: no frame

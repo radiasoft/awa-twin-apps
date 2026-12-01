@@ -44,7 +44,7 @@ def line(values, positions, limit: float | None = None) -> dict:
 
 
 def load(path) -> dict:
-    """A fit file for the viewer: `{scale, scales, offsets, path}`, and `launch_kicks` from a calibration
+    """A fit file for the viewer: `{scale, scales, offsets, path}`, and `launch_kicks` and `steering` from a calibration
     (`fitting/calibrate.py`'s, `kind` trims: `_calibration()`); else a `trim_fit` file, as follows.
 
     `scale` [T*mm/A] is the mean of the fitted trim scales that are positive and determined (an error under
@@ -87,7 +87,8 @@ def load(path) -> dict:
 def _calibration(r: dict, path: pathlib.Path) -> dict:
     """A calibration file (`fitting/calibrate.py`) for the viewer: `scale` its short trims' kick per ampere (or the
     nominal), `scales` every trim plane's (signed), `offsets` {screen: {x, y}}, `launch_kicks` {run: {knob: T mm}} (each
-    run's launch as DT1 and DT2 kicks, added to the step's), `path`."""
+    run's launch as DT1 and DT2 kicks, added to the step's), `steering` {knob: T mm} (each trim's steady kick, added to
+    every step's; none in an older file), `path`."""
     from awa_twin_apps import pv_map
 
     t = r.get("types", {}).get("short")
@@ -97,4 +98,5 @@ def _calibration(r: dict, path: pathlib.Path) -> dict:
         "offsets": {k: {"x": v[0], "y": v[1]} for k, v in r["offsets_mm"].items()},
         "launch_kicks": r.get("launch_kicks", {}),
         "path": str(path),
+        "steering": r.get("steering_T_mm", {}),
     }
