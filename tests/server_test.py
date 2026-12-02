@@ -67,9 +67,9 @@ def test_step():
     )
     pkunit.pkeq("AWAVXI11ICT:Ch1", s["Charge"]["pv"])
     pkunit.pkeq(False, "AWAVXI11ICT:Ch1" in s)
-    # the knobs, then the trim kick scale and the pixel size
+    # the knobs (the EEX dipole's is EYG1's alone), then the trim kick scale and the pixel size
     pkunit.pkeq(
-        list(twin.KNOBS) + ["trim_T_mm_per_A"],
+        [k for k in twin.KNOBS if k != "EEX_D1_P_MeV"] + ["trim_T_mm_per_A"],
         [x["key"] for x in r["settings"] if x["key"]][:-1],
     )
     # logged as read, run calibrated (`pv_map.solenoid_current()`)
@@ -508,7 +508,13 @@ def test_carry_and_fit():
     v.step("a", 2, {"trim_T_mm_per_A": 1.0})
     pkunit.pkeq(0.7 * 1.0, t.calls[-1][0]["DT1_strength_x"])
     s = {x["key"]: x for x in r["settings"] if x["key"]}
-    pkunit.pkeq(0.5, s["trim_T_mm_per_A"]["twin"])
+    # the common row is an edit only; each trim's row is its setpoint [A], the kick the twin ran with, and its gain
+    pkunit.pkeq(None, s["trim_T_mm_per_A"]["twin"])
+    d = s["DT1_strength_x"]
+    pkunit.pkok(abs(d["logged"] - 0.7) < 1e-9, "{}", d)
+    pkunit.pkeq("A", d["logged_unit"])
+    pkunit.pkok(abs(d["twin"] - 0.7 * 0.5) < 1e-9, "{}", d)
+    pkunit.pkre(r"0\.500 T\*mm/A \(the fit's\) x the setpoint", d["note"])
     # the calibration's steady steering is added to every trim's kick, logged or not
     t = _RunTwin()
     v = server.Viewer(
@@ -516,9 +522,45 @@ def test_carry_and_fit():
         t,
         fit_values={**f, "steering": {"DT1_strength_x": 0.1, "DT7_strength_y": -0.2}},
     )
-    v.step("a", 2, {})
+    r = v.step("a", 2, {})
     pkunit.pkok(abs(t.calls[-1][0]["DT1_strength_x"] - (0.7 * 0.5 + 0.1)) < 1e-12, "{}", t.calls[-1][0])
+    d = {x["key"]: x for x in r["settings"] if x["key"]}["DT1_strength_x"]
+    pkunit.pkok(abs(d["twin"] - (0.7 * 0.5 + 0.1)) < 1e-12, "{}", d)
+    pkunit.pkre(r"\+ steering \+0\.100 T\*mm", d["note"])
     pkunit.pkeq(-0.2, t.calls[-1][0]["DT7_strength_y"])
+
+
+def test_settings_upstream():
+    """The settings list only the knobs and logged PVs whose elements are upstream of the dataset's screen."""
+    from pykern import pkunit
+
+    from awa_twin_apps.twin_viewer import server
+
+    class _Placed(_RunTwin):
+        def positions(self):
+            return {"Gun": 0.0, "SolM": 0.0, "DT1": 0.7, "YAG2": 6.29, "L4": 6.99, "DT5": 7.04, "DT12": 16.06,
+                    "YAG5": 16.44}
+
+    v = server.Viewer(_write_run(pkunit.empty_work_dir()), _Placed())
+    s = v.step("run", 2, {})
+    k = {x["key"] or x["name"] for x in s["settings"]}
+    for n in ("DT1_strength_x", "SolM_current", "charge_pC", "magnets/XCZ1001/bctrl", "cavities/G4/amplitude",
+              "trim_T_mm_per_A", "pixel_mm"):
+        pkunit.pkok(n in k, "{} not listed: {}", n, k)
+    for n in ("DT5_strength_x", "L4_P_actual", "DT12_strength_y", "EEX_D1_P_MeV"):
+        pkunit.pkok(n not in k, "{} listed", n)
+    # EYG1's beam is the twin's at YAG5, through the EEX dipole
+    p = _Placed().positions()
+    pkunit.pkeq(
+        (True, True, False, True, False),
+        (
+            server._upstream("DT12_strength_x", "EYG1", p),
+            server._upstream("EEX_D1_P_MeV", "EYG1", p),
+            server._upstream("EEX_D1_P_MeV", "YAG5", p),
+            server._upstream("cavities/K4/phase", "EYG1", p),
+            server._upstream("magnets/DPZ2001/bact", "YAG2", p),
+        ),
+    )
 
 
 class _RunTwin:

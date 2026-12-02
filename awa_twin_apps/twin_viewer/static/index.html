@@ -49,6 +49,8 @@
       <div class="plot" id="plot-px"></div>
       <div class="plot" id="plot-py"></div>
     </div>
+    <h3>Compared</h3>
+    <table id="numbers"><thead><tr><th>Quantity</th><th>Measured</th><th>Twin</th></tr></thead><tbody></tbody></table>
   </section>
 
   <section id="curve-section" aria-label="Beam position against the scanned setting" hidden>
@@ -56,18 +58,9 @@
     <div class="plot" id="plot-curve"></div>
   </section>
 
-  <section aria-label="Values">
-    <h2>Values</h2>
-    <div class="tables">
-      <div>
-        <h3>Compared</h3>
-        <table id="numbers"><thead><tr><th>Quantity</th><th>Measured</th><th>Twin</th></tr></thead><tbody></tbody></table>
-      </div>
-      <div>
-        <h3>Settings <span class="muted">(edit a value the twin ran with and press Enter to rerun it; edits stay as you move through steps and datasets)</span></h3>
-        <table id="settings"><thead><tr><th>Setting</th><th>Logged</th><th>Twin ran with</th><th></th></tr></thead><tbody></tbody></table>
-      </div>
-    </div>
+  <section class="settings" aria-label="Settings">
+    <h2>Settings <span class="muted">(edit a value the twin ran with and press Enter to rerun it; edits stay as you move through steps and datasets)</span></h2>
+    <table id="settings"><thead><tr><th>Setting</th><th>Logged</th><th>Twin ran with</th><th></th></tr></thead><tbody></tbody></table>
   </section>
 </main>
 <script src="app.js"></script>

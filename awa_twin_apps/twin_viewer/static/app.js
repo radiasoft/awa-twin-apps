@@ -287,16 +287,23 @@ function drawTables(r) {
   // keep the focus on the input being worked on across the rebuild
   const focused = document.activeElement && document.activeElement.dataset
     ? document.activeElement.dataset.key : null;
-  $("settings").tBodies[0].innerHTML = r.settings.map((e) => {
+  // the logged PVs the twin does not use come last, under a heading of their own
+  const unused = r.settings.findIndex((e) => !e.editable);
+  $("settings").tBodies[0].innerHTML = r.settings.map((e, i) => {
     const input = e.editable
       ? `<span class="knobs"><input type="number" step="any" data-key="${escapeHtml(e.key)}"`
-        + ` value="${inputValue(e.twin)}"${e.key in state.edits ? ' class="edited"' : ""}`
+        + ` value="${inputValue(e.twin)}"${e.placeholder ? ` placeholder="${escapeHtml(e.placeholder)}"` : ""}`
+        + `${e.key in state.edits ? ' class="edited"' : ""}`
         + ` aria-label="${escapeHtml(e.name)}"><span class="unit">${escapeHtml(e.unit)}</span></span>`
       : '<span class="muted">not used by the twin</span>';
     const note = e.note || "";
-    return `<tr class="${e.scanned ? "scanned" : ""}"><td>${escapeHtml(e.name)}`
+    const heading = i === unused ? '<tr class="group"><th colspan="4">Unused</th></tr>' : "";
+    return `${heading}<tr class="${e.scanned ? "scanned" : ""}"><td>${escapeHtml(e.name)}`
       + `${e.pv !== e.name ? `<div class="muted">${escapeHtml(e.pv)}</div>` : ""}</td>`
-      + `<td class="num">${e.logged === null ? "—" : `${fmt(e.logged)} ${escapeHtml(e.unit)}`}</td><td>${input}</td>`
+      + `<td class="num">${e.logged === null ? "—" : `${fmt(e.logged)} ${escapeHtml(e.logged_unit || e.unit)}`}`
+      // a value this step did not log is the latest earlier step's, which the twin carries on with
+      + `${e.logged_from ? `<div class="muted" title="not logged at this step: as last logged at an earlier step">${escapeHtml(e.logged_from)}</div>` : ""}`
+      + `</td><td>${input}</td>`
       + `<td class="muted">${note}</td></tr>`;
   }).join("");
   if (focused) {

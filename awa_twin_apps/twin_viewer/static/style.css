@@ -84,8 +84,9 @@ section { background: var(--surface-1); border: 1px solid var(--border); border-
 .plots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 800px) { .plots { grid-template-columns: minmax(0, 1fr); } }
 .plot { height: 360px; }
-.tables { display: grid; grid-template-columns: 1fr; gap: 18px; }
 #numbers { max-width: 640px; }
+/* the compared values, under the plots */
+.plots + h3 { margin-top: 18px; }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
 th { color: var(--text-secondary); font-weight: 600; border-bottom: 1px solid var(--border); }
@@ -101,6 +102,8 @@ tr.scanned td:first-child { color: var(--accent); font-weight: 600; }
 #settings th:nth-child(2) { width: 18%; }
 #settings th:nth-child(3) { width: 30%; }
 @media (max-width: 900px) { #settings { table-layout: auto; } #settings th { width: auto; } }
+/* the heading over the logged PVs the twin does not use */
+#settings tr.group th { text-align: left; padding-top: 14px; }
 
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; margin: 0 0 4px; padding: 0; font-size: 12px; }
 .legend li { display: flex; align-items: center; gap: 5px; }
@@ -129,11 +132,11 @@ tr.scanned td:first-child { color: var(--accent); font-weight: 600; }
 #synoptic .el.camera { stroke: var(--text-primary); stroke-width: 2; stroke-dasharray: 3 2; }
 #synoptic .el.scanned { stroke: var(--text-primary); stroke-width: 3; }
 #synoptic .edited { fill: var(--accent); font-weight: 600; }
-.tables td .unit { color: var(--text-muted); margin-left: 4px; }
+#settings td .unit { color: var(--text-muted); margin-left: 4px; }
 .knobs { display: flex; align-items: center; gap: 6px; }
 .knobs input { width: 110px; }
-/* a wide window: the page takes its width and the four plots go in one row; wider still, the values (compared and the
-   settings) are a panel on the right that stays in view, as in the data viewer */
+/* a wide window: the page takes its width and the four plots go in one row; wider still, the settings are a panel on
+   the right that stays in view, as in the data viewer */
 @media (min-width: 1800px) {
   header, main { max-width: none; padding: 0 24px; }
   .plots { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -141,7 +144,7 @@ tr.scanned td:first-child { color: var(--accent); font-weight: 600; }
 @media (min-width: 2200px) {
   main { display: grid; grid-template-columns: minmax(0, 1fr) 720px; column-gap: 16px; }
   main > section { grid-column: 1; }
-  main > section[aria-label="Values"] { grid-column: 2; grid-row: 1 / span 12; align-self: start; position: sticky; top: 8px; max-height: calc(100vh - 24px); overflow-y: auto; }
+  main > section.settings { grid-column: 2; grid-row: 1 / span 12; align-self: start; position: sticky; top: 8px; max-height: calc(100vh - 24px); overflow-y: auto; }
 }
 /* a step not trusted for calibration stands out */
 #numbers tr.untrusted td { background: var(--untrusted); font-weight: 600; }

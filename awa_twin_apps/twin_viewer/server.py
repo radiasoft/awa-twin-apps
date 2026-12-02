@@ -683,6 +683,20 @@ def _eex_geometry(twin) -> dict | None:
     return awa_twin.eex_geometry(p) if "YAG4" in p else None
 
 
+def _gains(edits: dict, fit_values: dict | None) -> dict:
+    """Each trim knob's kick per ampere [T*mm/A] and where it is from: {knob: (value, "edited" | "the fit's" |
+    "nominal")}. An edit of `TRIM_KNOB` is every trim's; else the trim's own from the fit, else the fit's common one
+    (`_trim_scale()`), else `pv_map.TRIM_T_MM_PER_A`."""
+    own = (fit_values or {}).get("scales", {})
+    t = _trim_scale(fit_values)
+    w = "the fit's" if fit_values else "nominal"
+    return {
+        k: (edits[TRIM_KNOB], "edited") if TRIM_KNOB in edits else (own[k], "the fit's") if k in own else (t, w)
+        for k in awa_twin.KNOBS
+        if "_strength_" in k
+    }
+
+
 def _image(m: dict) -> dict:
     """`m` (a step of `preprocess.Store.dataset()`, `preprocess.measure()`'s values) with its images: `image`, about
     the beam, measured, and `screen_image`, the whole screen, shown (`preprocess.load()`: read from its file).
@@ -692,8 +706,13 @@ def _image(m: dict) -> dict:
 
 def _logged(knob: str, value: float | None) -> float | None:
     """The logged value of `knob`, whose twin value is `value` (`pv_map.settings()`'s): a gun solenoid's current with
-    its calibration (`pv_map.solenoid_current()`) taken back out."""
-    if value is None or knob.removesuffix("_current") not in pv_map.GUN_SOLENOIDS:
+    its calibration (`pv_map.solenoid_current()`) taken back out, a trim's setpoint [A] (its kick at
+    `pv_map.TRIM_T_MM_PER_A`)."""
+    if value is None:
+        return value
+    if "_strength_" in knob:
+        return value / pv_map.TRIM_T_MM_PER_A
+    if knob.removesuffix("_current") not in pv_map.GUN_SOLENOIDS:
         return value
     return value / hints.gun_solenoid_scale()
 
@@ -798,12 +817,10 @@ def _result(
     `edits`, and the settings table."""
     m = _image(d["steps"][index])
     pixel = edits.get(PIXEL_KNOB, m["pixel_mm"])
-    trim = _trim_scale(fit_values)
-    own = (fit_values or {}).get("scales", {})
+    gains = _gains(edits, fit_values)
 
     def _scale(k):
-        # an edited scale is every trim's; else the trim's own from the fit, else the common one
-        return edits.get(TRIM_KNOB, own.get(k, trim)) / pv_map.TRIM_T_MM_PER_A
+        return gains[k][0] / pv_map.TRIM_T_MM_PER_A
 
     offset = (
         (fit_values or {}).get("offsets", {}).get(d["screen"])
@@ -815,7 +832,8 @@ def _result(
         for k, v in {**(carried or {}), **m["currents"]}.items()
     }
     knobs.update(hinted or {})
-    for k, v in [*(launch or {}).items(), *(fit_values or {}).get("steering", {}).items()]:
+    steering = (fit_values or {}).get("steering", {})
+    for k, v in [*(launch or {}).items(), *steering.items()]:
         knobs[k] = knobs.get(k, 0.0) + v
     beam = twin.run({**knobs, **{k: v for k, v in edits.items() if k in EDIT_KNOBS}}, d["screen"])
     # a beam lost before the screen: the measured image and a blank twin's, with the error
@@ -918,9 +936,9 @@ def _result(
             edits,
             pixel,
             twin.defaults(),
-            trim,
+            knobs,
             twin.positions() if hasattr(twin, "positions") else {},
-            own,
+            {"gains": gains, "steering": steering, "launch": launch or {}},
             carried or {},
             hinted or {},
         ),
@@ -966,38 +984,37 @@ def _settings(
     edits: dict,
     pixel: float,
     defaults: dict,
-    trim: float,
+    ran: dict,
     positions: dict,
-    own_scales: dict,
+    trims: dict,
     carried: dict,
     hinted: dict,
 ) -> list:
-    """The settings table: `{name, key, pv, unit, logged, twin, edited, editable, scanned, note}`
-        for each of the twin's knobs (`twin.KNOBS`), the other logged PVs the twin does not use, and
-        the camera's pixel size. `key` is the name of the edit, None if there is none; `twin` is what
-        the twin ran with: the edit, else the `hinted` one (`Viewer._eex()`, noted), else the logged value, else the value
-        `carried` from an earlier step (`Viewer._carry()`, noted), else the nominal one. A knob whose element is
-        downstream of the dataset's screen (by `positions`, {element: z [m]}) says it has no effect here; `own_scales` are the
-        trims' own scales from the fit, which the trim scale's row lists.
+    """The settings table: `{name, key, pv, unit, logged, logged_from, logged_unit, twin, edited, editable, scanned,
+    note}` for
+    each of the twin's knobs (`twin.KNOBS`, in the beamline's order), the trim kick per ampere, the camera's pixel size,
+    and last the other logged PVs the twin does not use. `key` is the name of the edit, None if there is none; `twin`
+    is what the twin ran with: the edit, else `ran` (the step's knobs as `_result()` gave them to the twin: the
+    `hinted` one, `Viewer._eex()`, noted, else the logged value, else the value `carried` from an earlier step,
+    `Viewer._carry()`), else the nominal one. `logged` is the step's, else the `carried` one with `logged_from`
+    "previous". Only the knobs and logged PVs that act on the beam at the
+    dataset's screen are listed (`_upstream()`, by `positions`, {element: z [m]}). A trim's row is logged as its
+    setpoint [A] and notes its kick per ampere and what is added to its kick (`trims`: `gains` {knob: (T*mm/A, where
+    from)}, `steering` and `launch` {knob: T*mm}); the trim kick per ampere's row is an edit of every trim's, blank
+    until edited.
     """
-    z = positions.get(d["screen"])
 
     def _note(k, note):
         if k in hinted:
             note = "; ".join(x for x in (note, "the hints' (hints.yaml), in place of the logged") if x)
-        elif k in carried and k not in m["currents"]:
-            note = "; ".join(
-                x for x in (note, "not logged: as at the latest earlier step") if x
-            )
+        if k in trims["gains"]:
+            g = trims["gains"][k]
+            a = [f"{n} {v[k]:+.3f} T*mm" for n, v in (("+ steering", trims["steering"]), ("+ the run's launch", trims["launch"]))
+                 if k in v]
+            note = "; ".join(x for x in (note, f"{g[0]:.3f} T*mm/A ({g[1]}) x the setpoint", *a) if x)
         if d["scanned"] and k.startswith(f"{d['scanned']}_"):
-            return "scanned"
-        e = positions.get(k.split("_")[0])
-        w = (
-            f"downstream of {d['screen']}: no effect here"
-            if z is not None and e is not None and e > z
-            else ""
-        )
-        return "; ".join(x for x in (note, w) if x)
+            return "; ".join(x for x in ("scanned", note if k in trims["gains"] else "") if x)
+        return note
 
     pvs = {f"{e}_current": pv for pv, e in pv_map.SOLENOIDS.items()}
     pvs.update({f"{e}_current": dev for dev, e in pv_map.RUN_SOLENOIDS.items()})
@@ -1011,16 +1028,19 @@ def _settings(
             "key": k,
             "pv": pvs.get(k, k),
             "unit": unit,
-            "logged": _logged(k, m["currents"].get(k)),
-            "twin": edits.get(k, hinted.get(k, m["currents"].get(k, carried.get(k, defaults[k])))),
+            "logged": _logged(k, m["currents"].get(k, carried.get(k))),
+            "logged_from": "previous" if k in carried and k not in m["currents"] else None,
+            "logged_unit": "A" if k in trims["gains"] else unit,
+            "twin": edits.get(k, ran.get(k, defaults[k])),
             "edited": k in edits,
             "editable": True,
             "scanned": bool(d["scanned"]) and k.startswith(f"{d['scanned']}_"),
             "note": _note(k, note),
         }
         for k, (label, unit, note) in awa_twin.KNOBS.items()
+        if _upstream(k, d["screen"], positions)
     ]
-    rows += [
+    unused = [
         {
             "name": k,
             "key": None,
@@ -1034,7 +1054,9 @@ def _settings(
             "note": "",
         }
         for k, v in sorted(m["logged"].items())
-        if k not in pv_map.SOLENOIDS and k not in (pv_map.CHARGE_PV, pv_map.RUN_CHARGE)
+        if k not in pv_map.SOLENOIDS
+        and k not in (pv_map.CHARGE_PV, pv_map.RUN_CHARGE)
+        and _upstream(k, d["screen"], positions)
     ]
     rows.append(
         {
@@ -1042,20 +1064,14 @@ def _settings(
             "key": TRIM_KNOB,
             "pv": TRIM_KNOB,
             "unit": "T*mm/A",
-            "logged": trim,
-            "twin": edits.get(TRIM_KNOB, trim),
+            "logged": None,
+            "twin": edits.get(TRIM_KNOB),
+            # unedited, the twin runs each trim at its own (its row's)
+            "placeholder": "per trim",
             "edited": TRIM_KNOB in edits,
             "editable": True,
             "scanned": False,
-            "note": "scales a run file's trim kicks: an edit, every trim's; else a trim's own from the fit ("
-            + (
-                ", ".join(
-                    f"{k.replace('_strength_', ' ')} {v:.3f}"
-                    for k, v in sorted(own_scales.items())
-                )
-                or "none"
-            )
-            + "), else this",
+            "note": "an edit is every trim's kick per ampere, in place of each trim's own (on its row)",
         }
     )
     rows.append(
@@ -1072,7 +1088,7 @@ def _settings(
             "note": "scales the measured image only",
         }
     )
-    return rows
+    return rows + unused
 
 
 def _shifted(position: dict) -> dict:
@@ -1093,6 +1109,24 @@ def _supported(d: dict, scan: str) -> None:
 def _trim_scale(fit_values: dict | None) -> float:
     """The trim kick per ampere [T*mm/A] the steps run with: the fit's, else the twin's default."""
     return pv_map.TRIM_T_MM_PER_A if fit_values is None else fit_values["scale"]
+
+
+def _upstream(key: str, screen: str, positions: dict) -> bool:
+    """Whether the element of `key` (a twin knob, `DT1_strength_x`, or a logged PV, `magnets/XCZ1001/bact`,
+    `cavities/K3/phase`: a klystron's first linac, `pv_map.KLYSTRONS`) is upstream of `screen` by `positions` ({element:
+    z [m]}); EYG1's beam is the twin's at `twin.EEX_FROM`, and the EEX dipole's knob and PV are EYG1's alone. True if
+    the screen's or the element's position is not known."""
+    p = key.split("/")
+    if key == "EEX_D1_P_MeV" or p[:2] == ["magnets", "DPZ2001"]:
+        return screen == "EYG1"
+    if p[0] == "cavities" and p[1] in pv_map.KLYSTRONS:
+        e = pv_map.KLYSTRONS[p[1]]["linacs"][pv_map.LINACS_FROM][0]
+    elif p[0] == "magnets":
+        e = (pv_map.RUN_SOLENOIDS.get(p[1]) or pv_map.RUN_TRIMS.get(p[1], "")).split("_")[0]
+    else:
+        e = key.split("_")[0]
+    z = positions.get(awa_twin.EEX_FROM if screen == "EYG1" else screen)
+    return z is None or e not in positions or positions[e] <= z
 
 
 def _varied(steps: list) -> int:

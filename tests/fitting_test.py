@@ -110,9 +110,8 @@ def test_calibrate_steering():
             }
         )
     truth = {"DT5_strength_x": 0.29, "DT5_strength_y": 0.29, "DT8_strength_x": -0.6, "DT8_strength_y": 0.6}
-    m = trims.model(per_a=truth)
+    m = trims.model(per_a=truth, steering={"DT6_strength_x": 0.25, "DT6_strength_y": -0.2})
     with torch.no_grad():
-        m.model.steering[trims.TRIMS.index("DT6")] = torch.tensor([0.25, -0.2])
         m.set(trims.inputs(steps))
         mu = m.get(["screen_mu"])["screen_mu"].numpy()
     for s, p in zip(steps, mu):

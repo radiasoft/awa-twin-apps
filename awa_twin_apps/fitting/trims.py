@@ -6,10 +6,10 @@ batch: from the handover at `codes.hybrid`'s energy there, with the beam's launc
 run: x, y [mm], x', y' [mrad], fitted; what is upstream of the handover, the laser's spot on the cathode, the gun and its
 solenoids, may change from run to run); through the linacs' field map (`codes.hybrid`'s steps, each linac on or off per step, at its crest), the
 linac solenoids' fields (hard-edged slices, the step's currents), zone 2's quads (the step's K1); a trim's kick, its
-current [A] times its kick per ampere [T mm/A] (`TorchAffineTransform` scales on the inputs: the calibration), at its
-centre, plus its steady steering (`steering`, fitted [T mm], in the twin's knob's units: what the beamline steers that
-the model does not have, the earth's field, misaligned magnets or cavities, unlogged currents, as a constant kick at
-each trim). No space charge: it does not move a centroid. Out: the centroid at the step's screen plus the screen's
+current [A] times its kick per ampere [T mm/A] plus its steady steering [T mm] (a `TorchAffineTransform` on
+each trim's input, its scale and offset: the calibration; the offset, in the twin's knob's units, is what the beamline
+steers that the model does not have, the earth's field, misaligned magnets or cavities, unlogged currents, as a
+constant kick at each trim), at its centre. No space charge: it does not move a centroid. Out: the centroid at the step's screen plus the screen's
 offset (`offsets`, fitted) [mm].
 
 :copyright: Copyright (c) 2026 RadiaSoft LLC.  All Rights Reserved.
@@ -61,8 +61,6 @@ class TrimModel(LUMEModel, torch.nn.Module):
         self.runs = tuple(runs)
         self.offsets = torch.nn.Parameter(torch.zeros(len(SCREENS), 2, dtype=torch.float64))
         self.launch = torch.nn.Parameter(torch.zeros(len(self.runs), 4, dtype=torch.float64))
-        # each trim's steady kick [T mm] (x, y), added to its current's
-        self.steering = torch.nn.Parameter(torch.zeros(len(TRIMS), 2, dtype=torch.float64))
         self._values = {}
         self._out = None
         self._lattice = _lattice(self.state)
@@ -97,11 +95,7 @@ class TrimModel(LUMEModel, torch.nn.Module):
         t = torch.zeros(n, dtype=torch.float64)
         # each trim's kick in beta gamma: B L [T m] c / (m c^2 / e)
         u = 1e-3 * hybrid.C / (beam.M_E_MEV * 1e6)
-        s = self.steering
-        kicks = {
-            k: (KICK_X_SIGN * (v[f"{k}_strength_x"] + s[i, 0]) * u, (v[f"{k}_strength_y"] + s[i, 1]) * u)
-            for i, k in enumerate(TRIMS)
-        }
+        kicks = {k: (KICK_X_SIGN * v[f"{k}_strength_x"] * u, v[f"{k}_strength_y"] * u) for k in TRIMS}
         at = {}
         for kind, a, e, par in self._lattice:
             if kind == "kick":
@@ -165,15 +159,20 @@ def launch_kicks(wrapped) -> dict:
             for i, r in enumerate(m.runs)}
 
 
-def model(state: dict | None = None, per_a: dict | None = None, runs: tuple = ("all",)):
-    """The `TrimModel` of `runs` (a launch each) wrapped with a `TorchAffineTransform` on each trim's current (its kick
-    per ampere [T mm/A]: `per_a`'s, else `pv_map.TRIM_T_MM_PER_A`)."""
+def model(state: dict | None = None, per_a: dict | None = None, runs: tuple = ("all",), steering: dict | None = None):
+    """The `TrimModel` of `runs` (a launch each) wrapped with a `TorchAffineTransform` on each trim's current: its scale
+    the kick per ampere [T mm/A] (`per_a`'s, else `pv_map.TRIM_T_MM_PER_A`), its offset the steady steering [T mm]
+    (`steering`'s, else 0)."""
     from lume_applications.model_calibration import TorchAffineTransform, TorchModelWithTransforms
 
     p = per_a or {}
+    s = steering or {}
     return TorchModelWithTransforms(
         TrimModel(state, runs),
-        {n: TorchAffineTransform(scale=p.get(n, pv_map.TRIM_T_MM_PER_A)) for n in INPUTS if "_strength_" in n},
+        {
+            n: TorchAffineTransform(scale=p.get(n, pv_map.TRIM_T_MM_PER_A), offset=s.get(n, 0.0))
+            for n in INPUTS if "_strength_" in n
+        },
     )
 
 
@@ -188,9 +187,7 @@ def parameters(wrapped) -> dict:
             r: dict(zip(("x_mm", "y_mm", "xp_mrad", "yp_mrad"), (float(v) for v in m.launch[i].detach())))
             for i, r in enumerate(m.runs)
         },
-        "steering_T_mm": {
-            f"{t}_strength_{p}": float(m.steering[i, j].detach()) for i, t in enumerate(TRIMS) for j, p in enumerate(("x", "y"))
-        },
+        "steering_T_mm": {n: float(t.offset.detach()) for n, t in wrapped.transforms.items()},
     }
 
 
