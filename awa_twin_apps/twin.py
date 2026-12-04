@@ -39,6 +39,9 @@ from awa_twin_apps import hints, layout
 # beam steered 20 mm, which the machine passes, and 25 mm (the YAGs' radius) lost zone 1's off-course beam before YAG5
 # and EYG1.
 APERTURE_MM = 60.0
+# How far inside the tilted gun's entrance plane [mm] a particle of the cathode bunch starts (`_on_cathode()`): on the
+# plane it may be taken to be outside the gun.
+CATHODE_INSIDE_MM = 1e-6
 # The cathode bunch's charge [pC], a knob that is not a variable of the twin: `Twin` builds the
 # cathode bunch again at the charge asked for.
 CHARGE_KNOB = "charge_pC"
@@ -69,14 +72,51 @@ EEX_D1_TO_SCREEN_M = 1.15 - 0.15
 # 27.3 deg, 21.2 before the crest (the beam sizes' fit): the beam's energy at 0.55 m 8.32 MeV. OPAL's edge is within
 # about 2 deg (all the charge at -44, 77% at -46), so the codes share the lag (`lattices/state_2026-11-19.yaml`).
 GUN_ZERO_CROSSING_DEG = -48.5
+# The gun's tilt about the cathode (its entrance): pitch and yaw [mrad], rotations about x and y. Zone 1 is built again
+# when it changes (`zone_model.build_chain()`'s `gun_tilt`: a Volume places an element once).
+GUN_TILT_KNOBS = ("gun_pitch_mrad", "gun_yaw_mrad")
+# The laser's offset on the cathode, x and y [mm]: the cathode bunch, the generator's or a cathode file's, is moved by it.
+LASER_OFFSET_KNOBS = ("laser_x_mm", "laser_y_mm")
+# The laser spot's shape on the cathode (`_shaped()`, before the offset): the cathode bunch, the generator's or a cathode
+# file's, stretched about its center in x and y, and thinned on one side: `laser_thin` of a round spot's particles taken
+# from the side toward `laser_thin_deg` (from +x toward +y), more toward its edge. Nominal: `hints.laser_spot()`.
+LASER_SHAPE_KNOBS = ("laser_scale_x", "laser_scale_y", "laser_thin", "laser_thin_deg")
+# A thinned particle is moved onto a kept one at this seed (the same bunch for the same settings), jittered by the spot's
+# radius over the root of the macroparticles (about their spacing: closer, two born on one point space charge may push
+# one back behind the cathode, lost)
+LASER_THIN_SEED = 3
+# The cathode bunch's generator settings a viewer may set besides the charge, knobs that are not variables of the twin
+# (`Twin` builds the bunch again with them, as for `CHARGE_KNOB`): knob -> (the source's `BUNCH` settings it sets, the
+# knob's unit in theirs). The laser spot is RF-Track's round radial disk (`dist_x` 'r'), so one rms sets both planes;
+# the pulse is a plateau (`dist_z`), `lt` its length and `rt` its rise; the photons' energy less the work function is
+# the electrons' excess energy at emission (the intrinsic emittance). A cathode file (`cathode`) has its own spot and
+# pulse: only the charge applies to it.
+SOURCE_KNOBS = {
+    "laser_sigma_mm": (("sig_x", "sig_y"), 1.0),
+    "laser_length_ps": (("lt",), 1e-3),
+    "laser_rise_ps": (("rt",), 1e-3),
+    "work_function_eV": (("phi_eff",), 1.0),
+}
 # The knobs a viewer may set, in beam order: name -> (label, unit, note). They are the twin's
-# variables and `CHARGE_KNOB`. Only the elements upstream of a screen can change its beam (`Twin.positions()`). A cavity's `P_actual` is relative (1 is the power of its field map) and its
+# variables, `CHARGE_KNOB`, `SOURCE_KNOBS`, `LASER_SHAPE_KNOBS`, `LASER_OFFSET_KNOBS` and `GUN_TILT_KNOBS`. Only the elements upstream of a screen can change its beam (`Twin.positions()`). A cavity's `P_actual` is relative (1 is the power of its field map) and its
 # `phid` is from the autophased phase.
 KNOBS = {
     CHARGE_KNOB: ("Charge", "pC", "of the cathode bunch; the logged ICT's"),
+    "laser_sigma_mm": ("Laser spot rms", "mm", "the cathode's round disk, its radius twice this (fitted)"),
+    "laser_scale_x": ("Laser spot x scale", "", "the spot stretched in x about its center (1: round; shape D 0.971)"),
+    "laser_scale_y": ("Laser spot y scale", "", "the spot stretched in y about its center (1: round; shape D 1.081)"),
+    "laser_thin": ("Laser spot thinned", "", "the fraction taken from one side, more at its edge (0: round; shape D 0.199)"),
+    "laser_thin_deg": ("Laser spot thinned toward", "deg", "the thinned side's direction, from +x toward +y (shape D 149.5)"),
+    "laser_x_mm": ("Laser offset x", "mm", "the spot's center on the cathode (the trims' calibration's, per run)"),
+    "laser_y_mm": ("Laser offset y", "mm", "the spot's center on the cathode (the trims' calibration's, per run)"),
+    "laser_length_ps": ("Laser pulse length", "ps", "the plateau's"),
+    "laser_rise_ps": ("Laser pulse rise", "ps", "the plateau's rise and fall"),
+    "work_function_eV": ("Cathode work function", "eV", "the photons' energy less it is the excess energy at emission"),
     "SolBF_current": ("SolBF current", "A", ""),
     "Gun_P_actual": ("Gun power", "W", "relative: 1 is the field map's power"),
     "Gun_phid": ("Gun phase", "deg", "from the autophased crest; nominal 27.3 past the zero crossing (fitted)"),
+    "gun_pitch_mrad": ("Gun pitch", "mrad", "its tilt about x, about the cathode (the trims' calibration's)"),
+    "gun_yaw_mrad": ("Gun yaw", "mrad", "its tilt about y, about the cathode (the trims' calibration's)"),
     "SolM_current": ("SolM current", "A", ""),
     "L1_P_actual": ("L1 power", "W", "relative: 1 is the field map's power"),
     "L1_phid": ("L1 phase", "deg", "from the autophased phase"),
@@ -220,9 +260,9 @@ class Twin:
         space_charge=None,
         cathode=None,
     ):
-        import RF_Track as rft
-
         self.n_particles = n_particles
+        self._aperture_mm = aperture_mm
+        self._space_charge_arg = space_charge
         self._lock = threading.Lock()
         self._cache = collections.OrderedDict()
         self._path = twin_dir(path)
@@ -231,34 +271,21 @@ class Twin:
         import zone_model
 
         self._zone_model = zone_model
+        self.threads = threads
         with _RFTRACK:
-            self._chain = zone_model.build_chain(n_particles, threads)
-            self._zone1, self._zone2 = self._chain.lume_model_instances
-            # the source's space charge, or `space_charge` over it: the engine this twin tracks with (`_track()`)
-            self.space_charge = dict(
-                zone_model._load_generated_module("zone1_source").SETTINGS.space_charge
-            )
-            if space_charge:
-                import lume_rftrack.utils
-
-                self.space_charge.update(space_charge)
-                lume_rftrack.utils.apply_space_charge(
-                    self._zone1.simulator.beamline, self.space_charge
-                )
-            self._sc_engine = rft.cvar.SC_engine
-            # `build_chain()` set it, capped at RF-Track's maximum
-            self.threads = int(rft.cvar.number_of_threads)
-        if aperture_mm is not None:
-            for z in (self._zone1, self._zone2):
-                bl = z.simulator.beamline
-                for i in range(bl.size()):
-                    bl[i].set_aperture(
-                        aperture_mm / 1000.0, aperture_mm / 1000.0, "circular"
-                    )
+            self._build((0.0, 0.0))
         # the cathode bunch's source, to build it again at another charge
         self._source = zone_model._load_generated_module("zone1_source")
         self._source.BUNCH.np = n_particles
-        self._charge_pc = self._source.BUNCH.q_total_nc * 1000.0
+        # the source settings the initial bunch was built with (`_source_values()`; None: built again next run): the
+        # generator's, not shaped (`_shaped()`)
+        self._source_set = self._source_values(
+            {
+                CHARGE_KNOB: self._source.BUNCH.q_total_nc * 1000.0,
+                **self._source_defaults(),
+                **dict(zip(LASER_SHAPE_KNOBS, (1.0, 1.0, 0.0, 0.0))),
+            }
+        )
         self._cathode = None
         if cathode is not None:
             from awa_twin_apps import laser
@@ -268,12 +295,17 @@ class Twin:
                 raise ValueError(
                     f"cathode {cathode} has {len(self._cathode)} macroparticles, fewer than {n_particles}"
                 )
-            self._zone1.simulator.initial_bunch = self._bunch(self._charge_pc)
+            self._zone1.simulator.initial_bunch = self._bunch(self._source_set)
         # the nominal value of each knob, which every run starts from (the gun at AWA's operating phase)
+        s = {
+            CHARGE_KNOB: self._source.BUNCH.q_total_nc * 1000.0,
+            **self._source_defaults(),
+            **{k: 0.0 for k in GUN_TILT_KNOBS},
+        }
         self._defaults = {
             k: (
-                self._charge_pc
-                if k == CHARGE_KNOB
+                s[k]
+                if k in s
                 else (
                     EEX_P_MEV
                     if k == EEX_KNOB
@@ -296,6 +328,9 @@ class Twin:
         # zone 1's screens, and where its tracking ends when the beam is wanted beyond them (`_track()`)
         self._zone1_screens = zone_model.screen_names(self._zone1.simulator.beamline)
         self._zone1_end = float(self._source.SETTINGS.tracking_range_m[1])
+        # called (no arguments) as a run starts tracking, after any rebuild of zone 1 or its bunch (`_track()`): a
+        # worker marks its log there (`twin_process`), so RF-Track's progress from the build is not the run's
+        self.on_track = None
 
     def defaults(self) -> dict:
         """The nominal value of each of `KNOBS`, as built: {variable: value}."""
@@ -326,11 +361,12 @@ class Twin:
         if unknown:
             raise KeyError(f"not a knob: {sorted(unknown)}")
         full = {**self._defaults, **{k: float(v) for k, v in values.items()}}
-        one = {k: v for k, v in full.items() if k != CHARGE_KNOB and k in self._zone1.supported_variables}
+        one = {k: v for k, v in full.items() if k in self._zone1.supported_variables}
         with self._lock, _RFTRACK:
             rft.cvar.SC_engine = self._sc_engine
             rft.cvar.number_of_threads = self.threads
-            self._set_charge(full[CHARGE_KNOB])
+            self._set_gun(full)
+            self._set_source(full)
             self._zone1.simulator.beamline.set_s1(z_m)
             self._zone1.set(one)
             self._zone1_set = None
@@ -397,10 +433,19 @@ class Twin:
             raise ValueError(f"a cathode of {len(particles)} macroparticles, fewer than {self.n_particles}")
         with self._lock:
             self._cathode = particles
-            # not a charge: the next run builds the bunch again (`_set_charge()`), and tracks zone 1 again
-            self._charge_pc = float("nan")
+            # the next run builds the bunch again (`_set_source()`), and tracks zone 1 again
+            self._source_set = None
             self._zone1_set = None
             self._cache.clear()
+
+    def track_plan(self, screen: str) -> dict:
+        """How far a run to `screen` tracks (`_track()`): {zone1_end_m: where zone 1's tracking stops, from the cathode
+        (`PAST_SCREEN_M` past a zone 1 screen, else the zone's end), zone2: whether zone 2 is tracked after it}."""
+        n = screen in self._zone1_screens
+        return {
+            "zone1_end_m": self.positions()[screen] + PAST_SCREEN_M if n else self._zone1_end,
+            "zone2": not n,
+        }
 
     def _beams(self, zone2: bool = True, full: dict | None = None) -> list:
         """The beams at the screens of zone 1 and, if `zone2`, of zone 2 (else it was not tracked,
@@ -443,29 +488,109 @@ class Twin:
         )
         return res
 
-    def _bunch(self, charge_pc: float):
-        """The cathode bunch of `charge_pc`: the cathode file's (`cathode`) first `n_particles`, else the source's
-        generator's at its seed."""
+    def _build(self, gun_tilt: tuple) -> None:
+        """Build the chain (`zone_model.build_chain()`) with the gun tilted by `gun_tilt` (pitch, yaw [mrad]), its space
+        charge and apertures this twin's. The caller holds `_RFTRACK`."""
         import RF_Track as rft
 
+        self._chain = self._zone_model.build_chain(self.n_particles, self.threads, gun_tilt)
+        self._zone1, self._zone2 = self._chain.lume_model_instances
+        self._gun_tilt = tuple(gun_tilt)
+        # the source's space charge, or `space_charge` over it: the engine this twin tracks with (`_track()`)
+        self.space_charge = dict(
+            self._zone_model._load_generated_module("zone1_source").SETTINGS.space_charge
+        )
+        if self._space_charge_arg:
+            import lume_rftrack.utils
+
+            self.space_charge.update(self._space_charge_arg)
+            lume_rftrack.utils.apply_space_charge(
+                self._zone1.simulator.beamline, self.space_charge
+            )
+        self._sc_engine = rft.cvar.SC_engine
+        # `build_chain()` set it, capped at RF-Track's maximum
+        self.threads = int(rft.cvar.number_of_threads)
+        if self._aperture_mm is None:
+            return
+        for z in (self._zone1, self._zone2):
+            bl = z.simulator.beamline
+            for i in range(bl.size()):
+                bl[i].set_aperture(
+                    self._aperture_mm / 1000.0, self._aperture_mm / 1000.0, "circular"
+                )
+
+    def _bunch(self, source: tuple):
+        """The cathode bunch of `source` (`_source_values()`): the cathode file's (`cathode`) first `n_particles` at its
+        charge, else the source's generator's with its settings, at its seed; shaped (`LASER_SHAPE_KNOBS`,
+        `_shaped()`), moved by the laser's offset (`LASER_OFFSET_KNOBS`), and onto the tilted gun's cathode
+        (`_on_cathode()`).
+
+        Raises:
+            ValueError: a work function not below the photons' energy (no emission)
+        """
+        import RF_Track as rft
+
+        v = dict(source)
         if self._cathode is not None:
             from awa_twin_apps import laser
 
-            return laser.rftrack_bunch(
-                self._cathode, charge_pc / 1000.0, self.n_particles
-            )
-        self._source.BUNCH.q_total_nc = charge_pc / 1000.0
-        rft.rng_set_seed(self._source.BUNCH.random_seed)
-        return self._source.build_bunch()
+            b = laser.rftrack_bunch(self._cathode, v[CHARGE_KNOB] / 1000.0, self.n_particles)
+        else:
+            g = self._source.BUNCH
+            if v["work_function_eV"] >= g.e_photon:
+                raise ValueError(
+                    f"a work function of {v['work_function_eV']} eV emits nothing: the photons' is {g.e_photon}"
+                )
+            g.q_total_nc = v[CHARGE_KNOB] / 1000.0
+            for k, (names, unit) in SOURCE_KNOBS.items():
+                for n in names:
+                    g[n] = v[k] * unit
+            rft.rng_set_seed(g.random_seed)
+            b = self._source.build_bunch()
+        return _on_cathode(
+            _offset(_shaped(b, *(v[k] for k in LASER_SHAPE_KNOBS)), *(v[k] for k in LASER_OFFSET_KNOBS)),
+            *self._gun_tilt,
+        )
 
-    def _set_charge(self, charge_pc: float) -> None:
-        """Make zone 1's initial bunch the cathode bunch of `charge_pc`, the same particles with
-        another charge (the same seed), unless it has it already. The twin tracks it next.
-        """
-        if abs(charge_pc - self._charge_pc) <= 1e-9 * max(charge_pc, 1.0):
+    def _set_gun(self, full: dict) -> None:
+        """Build the chain again with `full`'s gun tilt (`GUN_TILT_KNOBS`), unless it has it already: the cathode bunch
+        is built again and zone 1 tracked again next. The caller holds `_RFTRACK`."""
+        t = tuple(float(full[k]) for k in GUN_TILT_KNOBS)
+        if t == self._gun_tilt:
             return
-        self._zone1.simulator.initial_bunch = self._bunch(charge_pc)
-        self._charge_pc = charge_pc
+        self._build(t)
+        self._source_set = None
+        self._zone1_set = None
+
+    def _set_source(self, full: dict) -> None:
+        """Make zone 1's initial bunch the cathode bunch of `full`'s charge and source settings, the same seed, unless
+        it has it already. The twin tracks it next."""
+        s = self._source_values(full)
+        if s == self._source_set:
+            return
+        self._zone1.simulator.initial_bunch = self._bunch(s)
+        self._source_set = s
+
+    def _source_defaults(self) -> dict:
+        """The nominal value of each of `SOURCE_KNOBS`, the source's `BUNCH`'s in the knob's unit, of
+        `LASER_SHAPE_KNOBS`, the hints' (`hints.laser_spot()`), and of `LASER_OFFSET_KNOBS`, 0."""
+        h = hints.laser_spot()
+        return {
+            **{k: float(self._source.BUNCH[n[0]]) / u for k, (n, u) in SOURCE_KNOBS.items()},
+            # POSIT: each of LASER_SHAPE_KNOBS is "laser_" and the hints' name
+            **{k: h[k[len("laser_") :]] for k in LASER_SHAPE_KNOBS},
+            **{k: 0.0 for k in LASER_OFFSET_KNOBS},
+        }
+
+    def _source_values(self, full: dict) -> tuple:
+        """The cathode bunch's settings in `full` (the charge, `SOURCE_KNOBS`, `LASER_SHAPE_KNOBS` and
+        `LASER_OFFSET_KNOBS`), rounded, sorted: a key for the bunch built."""
+        return tuple(
+            sorted(
+                (k, round(float(full[k]), 9))
+                for k in (CHARGE_KNOB, *SOURCE_KNOBS, *LASER_SHAPE_KNOBS, *LASER_OFFSET_KNOBS)
+            )
+        )
 
     def _track(self, full: dict, screen: str) -> tuple:
         """(the beams at the screens, the index of the farthest one tracked) with every knob at `full`, tracked as far
@@ -476,22 +601,22 @@ class Twin:
         A beam lost entirely before the end of a zone cannot be handed on, and the chain raises
         `ValueError` where it converts the empty bunch: the screens hold what reached them, and
         zone 2's have no macroparticles if zone 1's beam was lost."""
-        one = {
-            k: v
-            for k, v in full.items()
-            if k != CHARGE_KNOB and k in self._zone1.supported_variables
-        }
+        one = {k: v for k, v in full.items() if k in self._zone1.supported_variables}
         two = {k: v for k, v in full.items() if k in self._zone2.supported_variables}
-        near = screen in self._zone1_screens
-        end = self.positions()[screen] + PAST_SCREEN_M if near else self._zone1_end
-        z = (full[CHARGE_KNOB], tuple(sorted(one.items())), end)
+        p = self.track_plan(screen)
+        near = not p["zone2"]
+        end = p["zone1_end_m"]
+        z = (self._source_values(full), tuple(sorted(one.items())), end)
         import RF_Track as rft
 
         with _RFTRACK:
             rft.cvar.SC_engine = self._sc_engine
             rft.cvar.number_of_threads = self.threads
-            self._set_charge(full[CHARGE_KNOB])
+            self._set_gun(full)
+            self._set_source(full)
             self._zone1.simulator.beamline.set_s1(end)
+            if self.on_track:
+                self.on_track()
             try:
                 if near:
                     if z != self._zone1_set:
@@ -549,12 +674,15 @@ def image_stats(image: numpy.ndarray, pixel_mm: float, window=WINDOW) -> dict:
     median of the pixels outside it, so the noise floor and any offset stay out of the sizes
     without cutting the beam's tails. The window starts from the pixels above 5% of the peak and is
     refined three times. The centroid is from the image center (x to the columns, y to the rows);
-    `counts` are the baseline-subtracted counts in the window.
+    `counts` are the baseline-subtracted counts in the window. An image with no beam (nothing above its median, or no
+    counts left in the window) has no centroid or size: they are None, and `counts` 0.
     """
     im = numpy.asarray(image, dtype=numpy.float64)
     first = numpy.clip(im - numpy.median(im), 0.0, None)
     c = _moments(numpy.where(first >= _FIRST_GUESS * first.max(), first, 0.0), 0, 0)
     for _ in range(_ITERATIONS):
+        if c is None:
+            break
         x0, x1 = _bounds(c["x"], c["sx"], window, im.shape[1])
         y0, y1 = _bounds(c["y"], c["sy"], window, im.shape[0])
         outside = numpy.ones(im.shape, dtype=bool)
@@ -562,6 +690,8 @@ def image_stats(image: numpy.ndarray, pixel_mm: float, window=WINDOW) -> dict:
         baseline = numpy.median(im[outside]) if outside.any() else 0.0
         w = im[y0:y1, x0:x1] - baseline
         c = _moments(w, x0, y0)
+    if c is None:
+        return {"counts": 0.0, "centroid_x_mm": None, "centroid_y_mm": None, "rms_x_mm": None, "rms_y_mm": None}
     return {
         "counts": c["total"],
         "centroid_x_mm": (c["x"] - (im.shape[1] - 1) / 2.0) * pixel_mm,
@@ -661,10 +791,12 @@ def _eex(bunch, kick_x: float, kick_y: float, p_mev: float) -> Beam:
     )
 
 
-def _moments(w: numpy.ndarray, x0: int, y0: int) -> dict:
+def _moments(w: numpy.ndarray, x0: int, y0: int) -> dict | None:
     """The centroid `x`, `y` and rms sizes `sx`, `sy` [pixels, in the full image] and `total` of
-    the weights `w`, whose top left pixel is at (`x0`, `y0`)."""
+    the weights `w`, whose top left pixel is at (`x0`, `y0`); None if they do not sum above 0 (no beam)."""
     total = float(w.sum())
+    if not total > 0:
+        return None
     res = {"total": total}
     for axis, p, o in (("x", w.sum(axis=0), x0), ("y", w.sum(axis=1), y0)):
         i = numpy.arange(p.size) + o
@@ -672,6 +804,63 @@ def _moments(w: numpy.ndarray, x0: int, y0: int) -> dict:
         res[axis] = c
         res["s" + axis] = float(numpy.sqrt(max((p * (i - c) ** 2).sum() / total, 0.0)))
     return res
+
+
+def _offset(bunch, x_mm: float, y_mm: float):
+    """`bunch` (an RF-Track Bunch6dT at the cathode) moved by `x_mm`, `y_mm`."""
+    if not (x_mm or y_mm):
+        return bunch
+    p = numpy.asarray(bunch.get_phase_space()).reshape(-1, 6).copy()
+    p[:, 0] += x_mm
+    p[:, 2] += y_mm
+    # the six columns only: set_phase_space keeps each particle's mass, charge and emission time (all ten columns
+    # abort RF-Track 2.7.3)
+    bunch.set_phase_space(numpy.ascontiguousarray(p))
+    return bunch
+
+
+def _on_cathode(bunch, pitch_mrad: float, yaw_mrad: float):
+    """`bunch` (an RF-Track Bunch6dT at the cathode, Z 0) put on the cathode of the gun tilted by `pitch_mrad`,
+    `yaw_mrad` (`zone_model.zone1_model()`'s `gun_tilt`, about the gun's entrance): each particle's Z the tilted
+    entrance plane's at its X, Y (Y pitch - X yaw, a fraction of a micron) or the zone's start, 0, whichever is later
+    (RF-Track's Volume loses a particle before its start: the half of the cathode there starts in the gun, within a
+    micron of its plane, a few hundred eV in its field), `CATHODE_INSIDE_MM` further in, and its momentum turned with
+    the plane. Left flat, the half of the cathode behind the tilted entrance has no field and its particles are lost
+    as they are emitted (a fifth to a quarter of them at 0.2-0.3 mrad)."""
+    if not (pitch_mrad or yaw_mrad):
+        return bunch
+    p = numpy.asarray(bunch.get_phase_space()).reshape(-1, 6).copy()
+    a, b = -yaw_mrad * 1e-3, pitch_mrad * 1e-3
+    # POSIT: the signs, RF-Track's: a pitch loses the particles of Y > 0, a yaw those of X < 0, with Z left 0
+    p[:, 4] = numpy.maximum(a * p[:, 0] + b * p[:, 2], 0.0) + CATHODE_INSIDE_MM
+    p[:, 1] -= a * p[:, 5]
+    p[:, 3] -= b * p[:, 5]
+    bunch.set_phase_space(numpy.ascontiguousarray(p))
+    return bunch
+
+
+def _shaped(bunch, scale_x: float, scale_y: float, thin: float, thin_deg: float):
+    """`bunch` (an RF-Track Bunch6dT at the cathode, its spot about 0) stretched by `scale_x`, `scale_y` and thinned:
+    each particle, at s along the direction `thin_deg` (from +x toward +y) over the spot's radius R, is moved off with
+    probability min(1, k max(s, 0) / R), k making `thin` of a uniform round spot's go (its far half's mean s is
+    4 / (3 pi) R; at most 2 / (3 pi), 0.21, all at k 1), onto a kept particle, R over the root of the particles about
+    it: the charge kept, the spot's density shaped."""
+    if scale_x == 1 and scale_y == 1 and not thin:
+        return bunch
+    p = numpy.asarray(bunch.get_phase_space()).reshape(-1, 6).copy()
+    p[:, 0] *= scale_x
+    p[:, 2] *= scale_y
+    if thin:
+        r = numpy.random.default_rng(LASER_THIN_SEED)
+        a = numpy.radians(thin_deg)
+        s = numpy.maximum(p[:, 0] * numpy.cos(a) + p[:, 2] * numpy.sin(a), 0.0) / numpy.hypot(p[:, 0], p[:, 2]).max()
+        g = r.random(len(p)) < numpy.minimum(1.0, 2 * thin / (4 / (3 * numpy.pi)) * s)
+        j = r.choice(numpy.flatnonzero(~g), g.sum())
+        w = numpy.hypot(p[:, 0], p[:, 2]).max() / numpy.sqrt(len(p))
+        p[g, 0] = p[j, 0] + r.normal(0, w, g.sum())
+        p[g, 2] = p[j, 2] + r.normal(0, w, g.sum())
+    bunch.set_phase_space(numpy.ascontiguousarray(p))
+    return bunch
 
 
 def _tracked(zone) -> bool:

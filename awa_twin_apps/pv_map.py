@@ -70,6 +70,8 @@ QUAD_K1_PER_UNIT = 5.0
 RUN_CAVITIES = {"G4": "Gun", "K2": "L1", "K3": "L2", "K4": "L3"}
 # The quads of a run file to the twin's: `QDZ2001`-`QDZ2010` are DQ1-DQ10 (zone 2).
 RUN_QUADS = {f"QDZ20{n:02d}": f"DQ{n}_K1" for n in range(1, 11)}
+# The klystrons whose logged LLRF amplitude can turn their linacs off (`settings()`): not the gun's, G4.
+RUN_KLYSTRONS = ("K2", "K3", "K4")
 # The screens of a run file to the twin's: the YAGs DYG1-DYG4 are YAG1-YAG4 (zone 1), and DYG5 and
 # DYG6 are YAG5 and YAG7 (zone 2; DYG6 is probable, by position). The twin has no dipole, so DYG5 is
 # the dipole-off, straight-through beam. EYG1 has no twin screen.
@@ -154,6 +156,21 @@ SOLENOIDS = {
 TRIM_T_MM_PER_A = 0.27
 
 
+def run_devices() -> dict:
+    """The run file's device and entry each knob's logged value comes from (`settings()`): {knob: "<device> <entry>"},
+    e.g. {"DT1_strength_x": "XCZ1001 bctrl"}, the device's name in awa_tools' device YAML and the key of its PV
+    there. The knobs nothing logs (the laser, the gun's tilt, the phases, ...) are not in it."""
+    # POSIT: the entries `settings()` reads each knob from
+    res = {f"{e}_current": f"{d} bact" for d, e in RUN_SOLENOIDS.items()}
+    res.update({k: f"{d} bctrl" for d, k in RUN_TRIMS.items()})
+    res.update({k: f"{d} bact" for d, k in RUN_QUADS.items()})
+    res.update(
+        {f"{n}_P_actual": f"{k} amplitude" for k in RUN_KLYSTRONS for n in KLYSTRONS[k]["linacs"][LINACS_FROM]}
+    )
+    res[awa_twin.CHARGE_KNOB] = " ".join(RUN_CHARGE.split("/")[1:])
+    return res
+
+
 def settings(step_data) -> dict:
     """The twin's knobs for a step (`step_data` is a `scans.StepData`), as {variable: value}.
 
@@ -184,7 +201,7 @@ def settings(step_data) -> dict:
             res[RUN_TRIMS[p[1]]] = TRIM_T_MM_PER_A * float(v.mean())
         elif p[1] in RUN_QUADS and p[2] == "bact":
             res[RUN_QUADS[p[1]]] = QUAD_K1_PER_UNIT * float(v.mean())
-    for k in ("K2", "K3", "K4"):
+    for k in RUN_KLYSTRONS:
         a = step_data.readbacks.get(f"cavities/{k}/amplitude")
         if a is not None and float(a.mean()) < KLYSTRONS[k]["off_below"]:
             for n in KLYSTRONS[k]["linacs"][LINACS_FROM]:

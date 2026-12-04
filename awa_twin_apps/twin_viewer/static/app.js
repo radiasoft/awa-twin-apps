@@ -4,9 +4,10 @@
 // synoptic with the twin's solenoid currents, the twin's beam beside the camera's image, and the
 // values below.
 
-// edits: edit key -> value, sent with every step (see server.py's docstring); quick: run the quick twin (`quick=1`), on
-// at the start: the full twin is minutes a step, run only for the step on view when quick is turned off
-const state = { datasets: [], dataset: null, beamline: [], settings: [], edits: {}, quick: true, request: 0 };
+// edits: edit key -> value, sent with every step (see server.py's docstring); mode: the twin that runs it (server.py's
+// `MODES`), quick at the start: the standard and slow twins are minutes a step, run only for the step on view
+const MODES = ["quick", "standard", "slow"];
+const state = { datasets: [], dataset: null, beamline: [], settings: [], edits: {}, mode: "quick", request: 0 };
 
 const $ = (id) => document.getElementById(id);
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -17,33 +18,35 @@ const SYNOPTIC = { pad: 14, width: 1060, beamY: 92, minBox: 10, gap: 2, labelPit
 // The twin's screen the camera looks at: the dataset's.
 const cameraScreen = () => (state.dataset && state.dataset.screen) || "YAG1";
 
-// What every twin request carries besides the dataset and step: the edits, and `quick=1` for the quick twin.
+// What every twin request carries besides the dataset and step: the edits, and the twin's mode.
 function runQuery() {
   return (Object.keys(state.edits).length ? `&edits=${encodeURIComponent(JSON.stringify(state.edits))}` : "")
-    + (state.quick ? "&quick=1" : "");
+    + `&mode=${state.mode}`;
 }
 
 // The page's selections are kept in the address (as the data and image viewers do), so a view can be bookmarked or
-// shared and a reload comes back to it: the dataset, the step (numbered from 1), the edits, and `quick=0` if the quick
-// twin is off (it is on otherwise).
+// shared and a reload comes back to it: the dataset, the step (numbered from 1), the edits, and the twin's mode if it is
+// not quick.
 function writeUrl() {
   if (!state.dataset) return;
   const q = new URLSearchParams();
   q.set("scan", state.dataset.scan);
   q.set("step", Number($("step").value) + 1);
   if (Object.keys(state.edits).length) q.set("edits", JSON.stringify(state.edits));
-  if (!state.quick) q.set("quick", "0");
+  if (state.mode !== "quick") q.set("mode", state.mode);
   try { history.replaceState(null, "", `?${q}`); } catch (e) { /* a page that is not allowed to */ }
 }
 
-// The selections in the address, checked (anything else is left at its default): {scan, step, edits, quick}.
+// The selections in the address, checked (anything else is left at its default): {scan, step, edits, mode} (an older
+// address's `quick=0` is standard).
 function readUrl() {
   const q = new URLSearchParams(location.search), res = { scan: q.get("scan"), step: parseInt(q.get("step"), 10) - 1 };
   try {
     const e = JSON.parse(q.get("edits") || "{}");
     res.edits = Object.fromEntries(Object.entries(e).filter(([, v]) => typeof v === "number" && Number.isFinite(v)));
   } catch (err) { res.edits = {}; }
-  res.quick = q.get("quick") !== "0";
+  const m = q.get("mode");
+  res.mode = MODES.includes(m) ? m : q.get("quick") === "0" ? "standard" : "quick";
   return res;
 }
 
@@ -213,8 +216,8 @@ function profile(div, title, axisName, p) {
 }
 
 function drawPlots(r) {
-  // the twin that made this result: the quick one's macroparticles, or the full one's
-  const k = r.quick ? state.twins.quick : state.twins.full;
+  // the twin that made this result: its mode's macroparticles
+  const k = state.twins[r.mode];
   const n = k && k.particles ? `${k.particles} macroparticles` : "the twin";
   const screen = r.frame === "screen";
   const where = screen ? "the whole screen" : "centered on its beam";
@@ -289,17 +292,23 @@ function drawTables(r) {
     ? document.activeElement.dataset.key : null;
   // the logged PVs the twin does not use come last, under a heading of their own
   const unused = r.settings.findIndex((e) => !e.editable);
+  const field = (key, value, label, unit, placeholder, part) =>
+    `<span class="knobs"><input type="number" step="any" data-key="${escapeHtml(key)}"`
+    + ` value="${inputValue(value)}"${placeholder ? ` placeholder="${escapeHtml(placeholder)}"` : ""}`
+    + `${key in state.edits ? ' class="edited"' : ""}`
+    + ` aria-label="${escapeHtml(label)}"><span class="unit">${escapeHtml(unit)}</span>`
+    + `${part ? `<span class="part muted">${escapeHtml(part)}</span>` : ""}</span>`;
   $("settings").tBodies[0].innerHTML = r.settings.map((e, i) => {
-    const input = e.editable
-      ? `<span class="knobs"><input type="number" step="any" data-key="${escapeHtml(e.key)}"`
-        + ` value="${inputValue(e.twin)}"${e.placeholder ? ` placeholder="${escapeHtml(e.placeholder)}"` : ""}`
-        + `${e.key in state.edits ? ' class="edited"' : ""}`
-        + ` aria-label="${escapeHtml(e.name)}"><span class="unit">${escapeHtml(e.unit)}</span></span>`
-      : '<span class="muted">not used by the twin</span>';
+    // a trim's kick is its parts, each edited on its own, and their sum
+    const input = !e.editable ? '<span class="muted">not used by the twin</span>'
+      : e.kick ? ["setpoint", "steering"]
+        .map((p) => field(e.kick[p].key, e.kick[p].value, `${e.name} ${p}`, e.unit, "", p)).join("")
+        + `<div class="sum">= ${Number(e.twin).toFixed(4)} ${escapeHtml(e.unit)}</div>`
+      : field(e.key, e.twin, e.name, e.unit, e.placeholder, "");
     const note = e.note || "";
     const heading = i === unused ? '<tr class="group"><th colspan="4">Unused</th></tr>' : "";
     return `${heading}<tr class="${e.scanned ? "scanned" : ""}"><td>${escapeHtml(e.name)}`
-      + `${e.pv !== e.name ? `<div class="muted">${escapeHtml(e.pv)}</div>` : ""}</td>`
+      + `${e.device ? `<div class="muted">${escapeHtml(e.device)}</div>` : ""}</td>`
       + `<td class="num">${e.logged === null ? "—" : `${fmt(e.logged)} ${escapeHtml(e.logged_unit || e.unit)}`}`
       // a value this step did not log is the latest earlier step's, which the twin carries on with
       + `${e.logged_from ? `<div class="muted" title="not logged at this step: as last logged at an earlier step">${escapeHtml(e.logged_from)}</div>` : ""}`
@@ -326,18 +335,40 @@ function stepLabel(i, value) {
   $("step-label").textContent = `${i + 1} of ${d.steps}: ${d.axis} = ${Number(Number(v).toPrecision(5))}`;
 }
 
+// How often the page asks how far the twin's run has got [ms] (`/api/progress`).
+const PROGRESS_MS = 1000;
+
+// The progress bar while request `id` (of `mode`) runs: the server's percent of its run, never going back (a step's
+// zone 2 bar starts over); hidden until the twin says.
+async function pollProgress(id, mode) {
+  if (id !== state.request) return;
+  try {
+    const p = await api("/api/progress");
+    if (id !== state.request || !p.running || p.mode !== mode || p.percent === null) return;
+    const b = $("progress");
+    b.value = Math.max(Number(b.value) || 0, p.percent);
+    b.hidden = false;
+    $("status").textContent = `running the ${mode} twin… ${Math.round(b.value)}%`;
+  } catch (e) { /* the next poll tries again */ }
+}
+
 async function loadStep() {
   const d = state.dataset;
   const i = Number($("step").value);
   stepLabel(i);
   const id = ++state.request;
-  $("status").textContent = state.quick ? "running the quick twin…" : "running the twin…";
+  $("status").textContent = `running the ${state.mode} twin…`;
   $("controls").classList.add("busy");
+  $("status").classList.add("busy");
+  $("progress").hidden = true;
+  $("progress").value = 0;
+  const mode = state.mode;
+  const poll = setInterval(() => pollProgress(id, mode), PROGRESS_MS);
   writeUrl();
   try {
     const r = await api(`/api/step?scan=${encodeURIComponent(d.scan)}&step=${i}${runQuery()}`);
     if (id !== state.request) return; // a later step was asked for meanwhile
-    showRunKind(r.quick);
+    showRunKind(r.mode);
     state.settings = r.settings;
     drawSynoptic(d.scanned);
     drawPlots(r);
@@ -348,15 +379,20 @@ async function loadStep() {
   } catch (e) {
     if (id === state.request) $("status").textContent = `error: ${e.message}`;
   } finally {
-    if (id === state.request) $("controls").classList.remove("busy");
+    clearInterval(poll);
+    if (id === state.request) {
+      $("controls").classList.remove("busy");
+      $("status").classList.remove("busy");
+      $("progress").hidden = true;
+    }
   }
 }
 
-// Which twin made the result on view: the quick one's macroparticles and space charge, or the full one's.
-function showRunKind(quick) {
-  const k = quick ? state.twins.quick : state.twins.full;
+// Which twin made the result on view: its mode, macroparticles and space charge.
+function showRunKind(mode) {
+  const k = state.twins[mode];
   const g = k && k.space_charge && k.space_charge.grid;
-  $("run-kind").textContent = !k ? "" : `${quick ? "quick twin" : "full twin"}: ${k.particles} macroparticles`
+  $("run-kind").textContent = !k ? "" : `${mode} twin: ${k.particles} macroparticles`
     + (g ? `, space charge ${g.join("x")} every ${k.space_charge.dt_mm} mm` : "");
 }
 
@@ -382,22 +418,22 @@ async function init() {
   state.beamline = v.beamline;
   state.eex = v.eex;
   state.particles = v.particles;
-  state.twins = { full: { particles: v.particles, space_charge: v.space_charge }, quick: v.quick };
+  state.twins = v.twins;
   const u = readUrl();
-  // the quick twin: offered if the server has one; turning it off runs the step on view again with the full one
-  $("quick-label").hidden = !v.quick;
-  if (v.quick) {
-    const g = v.quick.space_charge && v.quick.space_charge.grid;
-    $("quick-label").title = `a quicker, rougher twin: ${v.quick.particles} macroparticles`
-      + (g ? `, space charge on a ${g.join("x")} grid every ${v.quick.space_charge.dt_mm} mm` : "")
-      + "; turn it off to run the step on view with the full twin (minutes: the rest of the dataset is the quick twin's only)";
-  }
-  state.quick = !!v.quick && u.quick;
-  $("quick").checked = state.quick;
-  $("quick").addEventListener("change", () => { state.quick = $("quick").checked; loadStep(); });
+  // the modes the server has a twin for: another runs the step on view again with it (the standard and slow twins take
+  // minutes: the rest of the dataset is the quick twin's only)
+  const have = MODES.filter((m) => v.twins[m]);
+  $("mode").innerHTML = have.map((m) => {
+    const k = v.twins[m], g = k.space_charge && k.space_charge.grid;
+    const t = `${k.particles} macroparticles` + (g ? `, space charge on a ${g.join("x")} grid every ${k.space_charge.dt_mm} mm` : "");
+    return `<option value="${m}" title="${escapeHtml(t)}">${m} (${k.particles})</option>`;
+  }).join("");
+  state.mode = have.includes(u.mode) ? u.mode : have.includes("quick") ? "quick" : "standard";
+  $("mode").value = state.mode;
+  $("mode").addEventListener("change", () => { state.mode = $("mode").value; loadStep(); });
   state.edits = u.edits;
   $("source").textContent = `Twin: the AWA twin (lattices/rftrack/twin, zones 1 and 2) at each step's logged settings and the calibration's`
-    + ` trims, launch and steering, the rest nominal (the gun at its fitted phase)`
+    + ` trims, source (the run's laser offset, the gun's tilt) and steering, the rest nominal (the gun at its fitted phase)`
     + `${v.particles ? `, ${v.particles} macroparticles` : ""}. Data: ${v.data}`;
   // a dataset whose camera has no twin screen is listed but not selectable (EYG1's is the EEX branch, `twin._eex()`)
   $("dataset").innerHTML = v.datasets

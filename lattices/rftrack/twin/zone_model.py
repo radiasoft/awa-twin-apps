@@ -71,10 +71,10 @@ _SOURCES_DIR = pathlib.Path(__file__).resolve().parent / "sources"
 _LIB_DIR = _SOURCES_DIR / "zone1_lib"
 
 
-def build_chain(n_particles=None, threads=None):
-    """`zone1_model(n_particles)` staged into `zone2_model()`: zone1's
-    tracked bunch becomes zone2's initial bunch on every `set()` and
-    `reset()`.
+def build_chain(n_particles=None, threads=None, gun_tilt=(0.0, 0.0)):
+    """`zone1_model(n_particles, gun_tilt)` staged into `zone2_model()`:
+    zone1's tracked bunch becomes zone2's initial bunch on every `set()`
+    and `reset()`.
 
     `threads` is RF-Track's thread count for every track (default
     `DEFAULT_THREADS`, capped at `rft.max_number_of_threads`).
@@ -82,7 +82,7 @@ def build_chain(n_particles=None, threads=None):
     rft.cvar.number_of_threads = min(
         DEFAULT_THREADS if threads is None else threads, rft.max_number_of_threads
     )
-    return _Chain([zone1_model(n_particles), zone2_model()])
+    return _Chain([zone1_model(n_particles, gun_tilt), zone2_model()])
 
 
 def screen_names(beamline):
@@ -95,15 +95,24 @@ def screen_names(beamline):
     ]
 
 
-def zone1_model(n_particles=None):
+def zone1_model(n_particles=None, gun_tilt=(0.0, 0.0)):
     """AWA zone 1, the chain's first stage: it generates its own cathode
     bunch, autophased and with space charge, as its script does.
 
     `n_particles`, if given, overrides the sim's own `BUNCH.np` (10,000)
     -- lower it for a faster interactive response at the cost of
-    statistics.
+    statistics. `gun_tilt` (pitch, yaw [mrad]) tilts the gun about its
+    entrance, the cathode: a Volume places an element once, so a tilt is
+    a build's, not a variable's.
     """
     m = _load_generated_module("zone1_source")
+    for s in m.ELEMENTS:
+        if s.name == "Gun":
+            # POSIT: the script's build_beamline() passes (rz, rx, ry) to
+            # Volume.add() as RF-Track's (roll, pitch, yaw), about the
+            # element's entrance
+            s.rx = gun_tilt[0] * 1e-3
+            s.ry = gun_tilt[1] * 1e-3
     rft.rng_set_seed(m.BUNCH.random_seed)
     if n_particles is not None:
         m.BUNCH.np = n_particles

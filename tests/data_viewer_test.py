@@ -39,6 +39,9 @@ def test_datasets_step_table():
         ("run", "DYG2", [-1.0, 0.0, 1.0]),
         (d["run"]["kind"], d["run"]["screen"], d["run"]["values"]),
     )
+    # the title every viewer's selector shows (`titles.dataset()`, the twin viewer's too)
+    pkunit.pkok(d["run"]["title"].startswith("run: "), "{}", d["run"]["title"])
+    pkunit.pkok(d["off"]["title"].endswith("(RF off: no beam)"), "{}", d["off"]["title"])
     for mode in server.MODES:
         if mode == "background":
             continue

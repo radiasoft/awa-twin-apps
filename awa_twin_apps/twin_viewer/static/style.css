@@ -79,6 +79,10 @@ section { background: var(--surface-1); border: 1px solid var(--border); border-
 .slider input { flex: 1; accent-color: var(--accent); }
 #status { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 10; padding: 4px 12px; border-radius: 4px; background: var(--surface-1); border: 1px solid var(--border); color: var(--text-secondary); box-shadow: 0 1px 4px rgba(0,0,0,.15); }
 #status:empty { display: none; }
+/* the twin's run progress: small, after the run's kind, its space kept while idle (no relayout) */
+#progress { flex: 0 0 120px; width: 120px; height: 8px; margin-left: -8px; accent-color: var(--accent); }
+#progress[hidden] { display: block; visibility: hidden; }
+#status.busy { background: var(--busy); border-color: var(--accent); color: var(--text-primary); }
 #step-label { font-variant-numeric: tabular-nums; min-width: 9ch; color: var(--text-primary); }
 .synoptic-scroll { overflow-x: auto; }
 .plots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -98,9 +102,9 @@ button:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .knobs input.edited { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 tr.scanned td:first-child { color: var(--accent); font-weight: 600; }
 #settings { table-layout: fixed; }
-#settings th:nth-child(1) { width: 28%; }
-#settings th:nth-child(2) { width: 18%; }
-#settings th:nth-child(3) { width: 30%; }
+#settings th:nth-child(1) { width: 24%; }
+#settings th:nth-child(2) { width: 15%; }
+#settings th:nth-child(3) { width: 34%; }
 @media (max-width: 900px) { #settings { table-layout: auto; } #settings th { width: auto; } }
 /* the heading over the logged PVs the twin does not use */
 #settings tr.group th { text-align: left; padding-top: 14px; }
@@ -134,6 +138,10 @@ tr.scanned td:first-child { color: var(--accent); font-weight: 600; }
 #synoptic .edited { fill: var(--accent); font-weight: 600; }
 #settings td .unit { color: var(--text-muted); margin-left: 4px; }
 .knobs { display: flex; align-items: center; gap: 6px; }
+/* a trim's kick: its parts stacked, each named, and their sum */
+.knobs + .knobs { margin-top: 3px; }
+.knobs .part { font-size: 12px; }
+#settings .sum { margin-top: 3px; font-variant-numeric: tabular-nums; }
 .knobs input { width: 110px; }
 /* a wide window: the page takes its width and the four plots go in one row; wider still, the settings are a panel on
    the right that stays in view, as in the data viewer */
@@ -142,7 +150,7 @@ tr.scanned td:first-child { color: var(--accent); font-weight: 600; }
   .plots { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (min-width: 2200px) {
-  main { display: grid; grid-template-columns: minmax(0, 1fr) 720px; column-gap: 16px; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 760px; column-gap: 16px; }
   main > section { grid-column: 1; }
   main > section.settings { grid-column: 2; grid-row: 1 / span 12; align-self: start; position: sticky; top: 8px; max-height: calc(100vh - 24px); overflow-y: auto; }
 }

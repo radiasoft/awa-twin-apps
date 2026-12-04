@@ -20,8 +20,8 @@ The machine:
 - **The beam:** the twin's (`Beams`, around a `twin_process.Pool` of `awa_twin.Twin`), at the machine's state
   (`Machine.knobs()`):
   - each trim kicks with its output current times its kick per ampere from the calibration (`fit.load()`: the twin
-    viewer's default, `trim_calibration_12_tied.json`), and the starting run's launch is the calibration's kicks at
-    DT1 and DT2 for it (`launch_kicks`, by its launch group, `hints.launch_group()`), and every trim has the
+    viewer's default, `trim_calibration_17_source.json`), the laser's offset and the gun's tilt are the calibration's
+    for the starting run (`source`, by its launch group, `hints.launch_group()`), and every trim has the
     calibration's steady steering added (`steering`);
   - the solenoids and quads are as `pv_map.settings()` maps a run file's;
   - a klystron whose amplitude is under its `off_below` has its linacs off;
@@ -190,9 +190,9 @@ class Machine(LUMEModel):
         self._stop = threading.Event()
         self._variables = {}
         self._yaml_dir = pathlib.Path(yaml_dir)
-        # the starting run's launch, as the calibration's kicks at DT1 and DT2 (its launch group's, else its run's)
+        # the starting run's source: the calibration's laser offset and gun tilt (its launch group's, else its run's)
         g = start.get("time") and hints.launch_group(datetime.datetime.fromtimestamp(start["time"]))
-        self._launch = ((fit_values or {}).get("launch_kicks") or {}).get(g or start.get("run"), {})
+        self._source = ((fit_values or {}).get("source") or {}).get(g or start.get("run"), {})
         self.reset()
 
     def capture(self) -> bool:
@@ -220,7 +220,7 @@ class Machine(LUMEModel):
 
     def knobs(self) -> dict:
         """The twin's knobs for the magnets' outputs now and the klystrons' amplitudes: {variable: value}."""
-        k = {awa_twin.CHARGE_KNOB: self._start["charge_pc"]}
+        k = {awa_twin.CHARGE_KNOB: self._start["charge_pc"], **self._source}
         for d, m in self._magnets.items():
             i = m.output()
             if d in pv_map.RUN_TRIMS:
@@ -229,7 +229,7 @@ class Machine(LUMEModel):
                 k[f"{pv_map.RUN_SOLENOIDS[d]}_current"] = pv_map.solenoid_current(pv_map.RUN_SOLENOIDS[d], i)
             elif d in pv_map.RUN_QUADS:
                 k[pv_map.RUN_QUADS[d]] = pv_map.QUAD_K1_PER_UNIT * i
-        for n, v in [*self._launch.items(), *((self._fit or {}).get("steering") or {}).items()]:
+        for n, v in ((self._fit or {}).get("steering") or {}).items():
             k[n] = k.get(n, 0.0) + v
         k[awa_twin.EEX_KNOB] = hints.eex_p_mev()
         for d, pv in self._klystrons.items():
@@ -627,7 +627,7 @@ def _carried(datasets: dict, time: float) -> dict:
 
 
 def _default_fit() -> pathlib.Path:
-    return pathlib.Path(__file__).resolve().parent.parent / "fits" / "trim_calibration_12_tied.json"
+    return pathlib.Path(__file__).resolve().parent.parent / "fits" / "trim_calibration_17_source.json"
 
 
 def _exposure(steps: list) -> dict:

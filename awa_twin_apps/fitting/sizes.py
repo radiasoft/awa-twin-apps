@@ -18,19 +18,22 @@ steps' spread where larger.
 The model (`size()`): the twin (RF-Track, full space charge) at the run's knobs (the trims off: the size, not the
 position), its cathode bunch the twin's generator's (a uniform disk, 3.75 mm in radius: round, the generator's radial disk) with each particle's radius r
 taken to R (r / R)^`profile` (1 the disk; over 1 peaked at the center: space charge flattens either into a disk by
-YAG1, so it changes the sizes by 4% at most) and x and y scaled (`spot_x`, `spot_y`),
+YAG1, so it changes the sizes by 4% at most) and x and y scaled (`spot_x`, `spot_y`; the twin's own shaping of the spot,
+`hints.yaml` `laser_spot`, left off: these are the spot), its emission times stretched about their mean by `pulse` (the
+laser's pulse length over the twin's, 6 ps: the charge per ps, so the space charge, in the gun),
 at the run's charge times `charge`, the gun's solenoids' (SolBF, SolM: their ratio, the bucking, kept) currents times
 `gun_sol`, the gun's field times `gun_gain` (its power times its square), its phase `gun_phase` (`_knobs()`), the
 linac solenoids' (SolL1, SolL2, SolL4) currents times `linac_sol`, the linacs' fields times `linac_gain` (their power times its square; the hybrid's field
-map's peak), its beam at the screen put through the camera (`synthetic_camera.frames()`, at the data's counts, at least `COUNTS_MIN`) and
+map's peak), the gun tilted about the cathode by `gun_pitch` and `gun_yaw` [mrad] (`TILTS`: the twin's
+`GUN_TILT_KNOBS`; a tilt makes the round beam a tilted oval, the tilt's axis its orientation), its beam at the screen put through the camera (`synthetic_camera.frames()`, at the data's counts, at least `COUNTS_MIN`) and
 measured as the data is (`synthetic_camera.measure()`, `sizes()`): the same measure of the same kind of image.
 With `code` "hybrid" the twin tracks only to `HANDOVER_M` (`Twin.handover()`) and Cheetah carries its beam on
 (`codes.hybrid.carry()`, at the run's solenoids, linacs and quads, `_state()`, its steps `HYBRID_STEPS`): the gun,
 where the parameters act, in RF-Track (5 s), the rest in Cheetah (5 s; RF-Track alone takes 20-70 s to a screen).
 
-Fitted by Nelder-Mead (`fit()`): the misses over their errors, and each parameter held toward 1 by a prior
-(`PRIORS`, a fraction), the screens' observations run at once in processes of their own; the parameters not `free` stay
-at 1 (or at a previous fit's, `start`).
+Fitted by Nelder-Mead (`fit()`): the misses over their errors, and each parameter held toward its nominal by a prior
+(`PRIORS`: a fraction of 1, or for `TILTS` mrad about 0), the screens' observations run at once in processes of their
+own; the parameters not `free` stay at their nominal (`nominal()`: 1, the tilts 0) or at a previous fit's, `start`.
 
 Installed (2026-12-01): the data's beam has a waist at YAG3 (Gaussian sigma 3.05 mm at YAG1, 1.4-2.0 at YAG3,
 2.8-3.4 at YAG5; the cores alike, nearly upright), which no fit near the gun's crest made (1.6 sigma rms). With the
@@ -38,6 +41,9 @@ gun's phase free it comes 20.5-21.2 deg before the crest, the waist made, 0.61-0
 the gun's field and the linac solenoids nominal, the spot 1.112 by 1.123 (of 1.67 mm) and the gun's solenoids 1.018
 fit 0.67: the twin's (`hints.yaml` `gun_phase`, `gun_solenoids`; the source's spot, lattices/README.md, round at
 1.875, x 1% over the fit's), so the parameters are 1 at them. The Gaussian measure fits worse at the same phase (1.09 sigma: YAG1's halo).
+The gun's tilt (2026-12-02, `fits/size_fit_gun_tilt.json`, the hybrid, the cores and their tilts, the tilt alone free):
+pitch and yaw -0.011 mrad, 0.60 sigma; 0.2 mrad either way leans the beams far more than the camera's. So it is held
+at 0 unless freed (`DEFAULT_FREE`).
 
 Usage: awa-calibrate-sizes DATA OUT.json [--code twin|hybrid] [--free NAME...] [--twin-dir DIR] [--particles N]
     [--jobs N] [--evals N] [--start FIT.json] [--tilt] [--measure fit|core]
@@ -86,7 +92,20 @@ MEASURES = ("fit", "core")
 # the parameters and how far each is held toward 1 (a fraction: the miss it costs as much as one sigma's)
 # `gun_phase` scales how far past its zero crossing the gun runs (`hints.gun_from_zero_crossing_deg()`, 27.3 deg, 21.2
 # before the twin's crest: 1.83 is AWA's rule, 50 past)
-PARAMETERS = ("spot_x", "spot_y", "profile", "charge", "gun_sol", "gun_gain", "gun_phase", "linac_sol", "linac_gain")
+PARAMETERS = (
+    "spot_x",
+    "spot_y",
+    "profile",
+    "charge",
+    "gun_sol",
+    "gun_gain",
+    "gun_phase",
+    "linac_sol",
+    "linac_gain",
+    "pulse",
+    "gun_pitch",
+    "gun_yaw",
+)
 PRIORS = {
     "spot_x": 0.5,
     "spot_y": 0.5,
@@ -97,6 +116,9 @@ PRIORS = {
     "gun_phase": 0.4,
     "linac_sol": 0.5,
     "linac_gain": 0.2,
+    "pulse": 0.5,
+    "gun_pitch": 1.0,
+    "gun_yaw": 1.0,
 }
 # the gun's solenoids `gun_sol` scales together
 GUN_SOLENOIDS = ("SolBF", "SolM")
@@ -114,6 +136,13 @@ RHO_ERROR = 0.05
 SOLENOID_ON_A = 100.0
 # RF-Track's threads in each process
 THREADS = 3
+# The parameters that are the gun's tilt [mrad] about 0 (the twin's `GUN_TILT_KNOBS`, in order), not a factor about 1,
+# and their first simplex's step [mrad]
+TILTS = ("gun_pitch", "gun_yaw")
+TILT_STEP_MRAD = 0.2
+# the parameters fitted unless told (`--free`): not the gun's tilt, held at 0 (no fit has found one: 0.011 mrad,
+# `fits/size_fit_gun_tilt.json`)
+DEFAULT_FREE = tuple(k for k in PARAMETERS if k not in TILTS)
 
 # the process's twin and nominal cathode (`_start()`)
 _WORKER = {}
@@ -127,7 +156,7 @@ def fit(
     evals: int = 60,
     log=None,
     code: str = "twin",
-    free: tuple = PARAMETERS,
+    free: tuple = DEFAULT_FREE,
     start: dict | None = None,
     tilt: bool = False,
 ) -> dict:
@@ -144,14 +173,14 @@ def fit(
     ctx = multiprocessing.get_context("spawn")
     t0 = time.time()
     seen = []
-    b = {k: float((start or {}).get(k, 1.0)) for k in PARAMETERS}
+    b = {**nominal(), **{k: float(v) for k, v in (start or {}).items()}}
     with concurrent.futures.ProcessPoolExecutor(
         jobs or len(obs), mp_context=ctx, initializer=_start, initargs=(str(twin_dir), particles, code)
     ) as x:
 
         def _cost(v):
             p = {**b, **dict(zip(free, (float(a) for a in v)))}
-            if min(p.values()) <= 0.05:
+            if min(v for k, v in p.items() if k not in TILTS) <= 0.05:
                 return 1e6
             m = list(x.map(_size, [(p, o) for o in obs]))
             r = _residuals(p, obs, m, tilt)
@@ -168,7 +197,7 @@ def fit(
             method="Nelder-Mead",
             options={
                 "maxfev": evals,
-                "initial_simplex": _simplex([b[k] for k in free], [k in (start or {}) for k in free]),
+                "initial_simplex": _simplex([b[k] for k in free], [k in (start or {}) for k in free], free),
                 "xatol": 0.01,
                 "fatol": 0.01,
             },
@@ -197,7 +226,13 @@ def main():
     a.add_argument("--jobs", type=int, help="processes, one an observation by default")
     a.add_argument("--evals", type=int, default=60, help="the most evaluations (default %(default)s)")
     a.add_argument("--code", choices=CODES, default="twin", help="the model (default %(default)s)")
-    a.add_argument("--free", nargs="+", choices=PARAMETERS, default=list(PARAMETERS), help="the parameters fitted")
+    a.add_argument(
+        "--free",
+        nargs="+",
+        choices=PARAMETERS,
+        default=list(DEFAULT_FREE),
+        help="the parameters fitted (default all but the gun's tilt: %(default)s)",
+    )
     a.add_argument("--start", type=pathlib.Path, help="a previous fit (JSON) whose parameters to start from")
     a.add_argument("--tilt", action="store_true", help="fit the beams' tilts (correlations) too")
     a.add_argument("--measure", choices=MEASURES, default="fit", help="the size measure (default %(default)s)")
@@ -237,14 +272,22 @@ def main():
     print(f"wrote {o.out}")
 
 
+def nominal() -> dict:
+    """Each parameter's nominal value, where its prior holds it: 1, a tilt (`TILTS`) 0."""
+    return {k: 0.0 if k in TILTS else 1.0 for k in PARAMETERS}
+
+
 def observations(data: pathlib.Path, screens=SCREENS, measure: str = "fit") -> list:
     """The data's beam sizes the fit is to (see the module), by `measure` (`MEASURES`): each {screen, run, measure, steps,
     sigma_mm [x, y], spread_mm [x, y], error_mm [x, y], rho (the median correlation, `size()`'s) and its rho_error, charge_pc, counts (the Gaussian's counts, the median step's), shape (the frame's), knobs (the run's
-    twin knobs, the trims off), metadata (the camera's: a step's)}, by screen and run."""
+    twin knobs, the trims off), metadata (the camera's: a step's)}, by screen and run. The steps whose gun solenoids or
+    charge are the hints' (`hints.state_not_logged()`) are left out: the sizes are fitted where they were logged."""
     s = [
         x
         for x in fit_steps.load(data, screens)
-        if x["knobs"].get("SolBF_current", 0.0) > SOLENOID_ON_A and x["knobs"].get("charge_pC", 0.0) > CHARGE_MIN_PC
+        if x["knobs"].get("SolBF_current", 0.0) > SOLENOID_ON_A
+        and x["knobs"].get("charge_pC", 0.0) > CHARGE_MIN_PC
+        and not hints.state_not_logged(datetime.datetime.fromtimestamp(x["time"]))
     ]
     d = scans.datasets(data)
     store = preprocess.Store(data)
@@ -317,7 +360,7 @@ def _knobs(knobs: dict, p: dict) -> dict:
     """A run's twin `knobs` at the parameters `p`: the gun's solenoids' currents times `gun_sol`, its power (nominal 1
     where not logged) times `gun_gain` squared, its phase `gun_phase` times AWA's offset past the twin's zero crossing,
     the linac solenoids' currents times `linac_sol`, the linacs' power (nominal 1 where not logged; one off stays off)
-    times `linac_gain` squared."""
+    times `linac_gain` squared, the gun's tilt `gun_pitch`, `gun_yaw` [mrad] (`TILTS`)."""
     k = dict(knobs)
     for n in GUN_SOLENOIDS:
         if f"{n}_current" in k:
@@ -329,6 +372,7 @@ def _knobs(knobs: dict, p: dict) -> dict:
             k[f"{n}_current"] *= p["linac_sol"]
     for n in LINACS:
         k[f"{n}_P_actual"] = k.get(f"{n}_P_actual", 1.0) * p["linac_gain"] ** 2
+    k.update(zip(awa_twin.GUN_TILT_KNOBS, (p[n] for n in TILTS)))
     return k
 
 
@@ -350,14 +394,15 @@ def _misses(obs: list, model: list) -> list:
 
 def _residuals(p: dict, obs: list, model: list, tilt: bool = False) -> numpy.ndarray:
     """The misses over their errors (a beam the camera does not show: 10 errors each), the tilts' (correlations') too
-    if `tilt`, and the priors."""
+    if `tilt`, and the priors (each parameter's distance from its nominal, `nominal()`, over its prior)."""
     r = []
     for o, m in zip(obs, model):
         for i in range(2):
             r.append(10.0 if m is None else (m[i] - o["sigma_mm"][i]) / o["error_mm"][i])
         if tilt:
             r.append(10.0 if m is None else (m[2] - o["rho"]) / o["rho_error"])
-    return numpy.array(r + [(p[k] - 1.0) / PRIORS[k] for k in PARAMETERS])
+    n = nominal()
+    return numpy.array(r + [(p[k] - n[k]) / PRIORS[k] for k in PARAMETERS])
 
 
 def _rho(fit: dict) -> float:
@@ -365,12 +410,20 @@ def _rho(fit: dict) -> float:
     return float(fit["xy"] / (fit["sigma_x"] * fit["sigma_y"]))
 
 
-def _simplex(start: list, fitted: list) -> numpy.ndarray:
-    """Nelder-Mead's first simplex from `start`: it and each parameter up, 5% if `fitted` (from a previous fit), else
-    20%."""
+def _simplex(start: list, fitted: list, names: tuple) -> numpy.ndarray:
+    """Nelder-Mead's first simplex from `start` (the parameters `names`): it and each parameter up, 5% if `fitted`
+    (from a previous fit), else 20%; a tilt (`TILTS`) by `TILT_STEP_MRAD` (a quarter of it if fitted)."""
     n = len(start)
     s = numpy.array(start, dtype=float)
-    return numpy.vstack([s] + [s * (1.0 + (0.05 if fitted[i] else 0.2) * numpy.eye(n)[i]) for i in range(n)])
+    res = [s]
+    for i in range(n):
+        v = s.copy()
+        if names[i] in TILTS:
+            v[i] += TILT_STEP_MRAD * (0.25 if fitted[i] else 1.0)
+        else:
+            v[i] *= 1.0 + (0.05 if fitted[i] else 0.2)
+        res.append(v)
+    return numpy.vstack(res)
 
 
 def _size(task: tuple) -> list | None:
@@ -381,12 +434,22 @@ def _size(task: tuple) -> list | None:
 
     r = numpy.hypot(n.x, n.y)
     f = (r / r.max()) ** (p["profile"] - 1.0)
+    m = n.t.mean()
     t.set_cathode(
         laser._particle_group(
-            x=n.x * f * p["spot_x"], y=n.y * f * p["spot_y"], z=n.z, px=n.px, py=n.py, pz=n.pz, t=n.t, weight=n.weight
+            x=n.x * f * p["spot_x"],
+            y=n.y * f * p["spot_y"],
+            z=n.z,
+            px=n.px,
+            py=n.py,
+            pz=n.pz,
+            t=m + (n.t - m) * p["pulse"],
+            weight=n.weight,
         )
     )
     k = {a: v for a, v in _knobs(o["knobs"], p).items() if a in awa_twin.KNOBS}
+    # the spot is the fit's (`spot_x`, `spot_y`), not the twin's shaping of it
+    k.update(zip(awa_twin.LASER_SHAPE_KNOBS, (1.0, 1.0, 0.0, 0.0)))
     k[awa_twin.CHARGE_KNOB] = o["charge_pc"] * p["charge"]
     if _WORKER["code"] == "twin":
         return size(t.run(k, o["screen"]), o)

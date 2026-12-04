@@ -12,7 +12,7 @@ console script; they share one install.
 | Data viewer | `awa-data-viewer DATA` | the frames and every logged value, step by step, with a beamline drawing and charts |
 | Lattice codes | `awa-lattice-report OUT` | the same lattice in RF-Track (the twin), OPAL, Impact-T and OPAL-to-Cheetah hybrids, from one state and one cathode bunch, compared in an HTML report |
 | Preprocessing | `awa-preprocess DATA` | measures every dataset once and keeps it beside the data, for the viewers and the fits |
-| Calibration | `awa-calibrate-trims DATA OUT.json` | the trims' kicks per ampere, the beamline's steady steering, the screens' offsets and each run's launch, fitted to the beam's centroids |
+| Calibration | `awa-calibrate-trims DATA OUT.json` | the trims' kicks per ampere, the beamline's steady steering, the screens' offsets, each run's laser offset and the gun's tilt, fitted to the beam's centroids |
 | Size fit | `awa-calibrate-sizes DATA OUT.json` | the gun, laser spot and linacs fitted to the beam's sizes (its gun phase, gun solenoid scale and spot are the twin's) |
 | Twin viewer | `awa-twin-viewer DATA` | the twin at each recorded step's settings, beside the measurement |
 | Virtual accelerator | `awa-virtual-accelerator DATA` | a Channel Access IOC with AWA's PV names whose beam is the twin's, for AWA's tools to run against |
@@ -40,9 +40,10 @@ Install once (next section), then, with `DATA` the directory of AWA's run files:
 3. **Look at the data**: `awa-image-viewer DATA` (http://127.0.0.1:8061) and `awa-data-viewer DATA`
    (http://127.0.0.1:8060). Pick a dataset and step; Play steps through a run.
 4. **Compare the twin with the data**: `awa-twin-viewer DATA` (http://127.0.0.1:8070). It starts in a minute or two;
-   uncheck "quick" to run the full twin on the step on view.
-5. **Calibrate the trims**: `awa-calibrate-trims DATA my_calibration.json --tied` (about 30 s). The twin viewer and
-   the virtual accelerator use `awa_twin_apps/fits/trim_calibration_12_tied.json` unless given `--fit my_calibration.json`.
+   pick the standard or slow twin (Twin) for more macroparticles on the step on view.
+5. **Calibrate the trims**: `awa-calibrate-trims DATA my_calibration.json --tied` (about 4 minutes: the source's
+   responses are the twin's). The twin viewer and the virtual accelerator use
+   `awa_twin_apps/fits/trim_calibration_17_source.json` unless given `--fit my_calibration.json`.
 6. **Compare the lattice codes**: `awa-lattice-report OUT` (needs OPAL and Impact-T; about 10 minutes), then open
    `OUT/report.html`.
 7. **Run AWA's tools against the twin**: `awa-virtual-accelerator DATA`, then point
@@ -111,8 +112,9 @@ awa-twin-viewer DATA [--port N] [--twin-dir DIR] [--fit FILE] [--aperture-mm MM]
 - The **data viewer** (default port 8060) adds every logged value, those that changed highlighted, a chart of the ones
   picked, and the beamline drawn from the twin's sources.
 - The **twin viewer** (default port 8070) runs the twin at each step's settings: the trims at the calibration's kicks
-  per ampere (`--fit`, default `awa_twin_apps/fits/trim_calibration_12_tied.json`), each run's launch as kicks at DT1
-  and DT2, the screens' fitted offsets added; the hints' knobs where the logged ones are wrong (the K2 scan's L1 and L2
+  per ampere (`--fit`, default `awa_twin_apps/fits/trim_calibration_17_source.json`), each run's laser offset on the
+  cathode and the gun's tilt (the twin's `laser_x_mm`, `laser_y_mm`, `gun_pitch_mrad`, `gun_yaw_mrad`), the screens'
+  fitted offsets added; the hints' knobs where the logged ones are wrong (the K2 scan's L1 and L2
   phases and zone 2's quads, the EEX dipole). It starts with a quick twin (500 macroparticles, coarse space charge) and
   runs the step on view with the full one when "quick" is unchecked. The K2 scan's dataset goes through the EEX bend to
   EYG1, drawn in the beamline when it is selected.
@@ -132,14 +134,18 @@ gradients pass through them.
 ## Calibration
 
 ```bash
-awa-calibrate-trims DATA OUT.json [--method lsq|adam|nm] [--tied] [--steps N]
+awa-calibrate-trims DATA OUT.json [--method lsq|adam|nm] [--tied] [--steps N] [--particles N]
+    [--gun PITCH YAW | --fit-gun] [--hold-steering TRIM ...]
 ```
 
 Fits a centroid model of the beamline (`fitting/trims.py`: from 0.55 m, the linacs' field map, the linac solenoids,
 zone 2's quads; its responses agree with RF-Track's within 4%) to the trusted steps' centroids: each trim's kick per
 ampere (`--tied`: one per trim type, the hints' signs), a steady steering kick at each trim (within 0.3 T mm), each
 screen's offset (within 1 mm: the beam's orbit goes in the steering, so the twin's beam is where the camera sees it),
-each run's launch, with priors. Least
+and the beam's launch from the source (`fitting/source.py`): the laser's offset on the cathode for each run (and,
+with `--fit-gun`, one tilt of the gun for all of them; else it is held at `--gun`, default 0: no fit has found one),
+through the twin's response at the run's gun solenoids (a few minutes to make), with
+priors. Least
 squares with an autograd Jacobian (`lsq`), lume-applications' `calibrate_model` (`adam`), or Nelder-Mead (`nm`). The
 calibrations are in `awa_twin_apps/fits/` ([fits/README.md](awa_twin_apps/fits/README.md)).
 

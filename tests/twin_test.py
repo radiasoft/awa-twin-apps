@@ -27,6 +27,12 @@ def test_image_stats():
     pkunit.pkok(
         abs(s["counts"] / (1000 * 2 * numpy.pi * 12 * 20) - 1) < 0.02, "counts {}", s
     )
+    # no beam, a flat frame: no centroid or size
+    s = twin.image_stats(numpy.full((r, c), 30.0), 0.05)
+    pkunit.pkeq((0.0, None, None), (s["counts"], s["centroid_x_mm"], s["rms_y_mm"]))
+    # one bright pixel: a beam of no size
+    s = twin.image_stats(numpy.where((y == 100) & (x == 150), 31.0, 30.0), 0.05)
+    pkunit.pkeq((1.0, 0.0), (s["counts"], s["rms_y_mm"]))
 
 
 def test_particle_stats_and_render():
@@ -188,7 +194,7 @@ def test_twin_run():
     import pytest
     from pykern import pkunit
 
-    from awa_twin_apps import twin
+    from awa_twin_apps import hints, twin
 
     if not os.environ.get("AWA_TWIN_TEST"):
         pytest.skip("the twin's tracking: set $AWA_TWIN_TEST")
@@ -220,6 +226,11 @@ def test_twin_run():
             d["charge_pC"],
         ),
     )
+    # the cathode bunch's source settings, from the source's `BUNCH`
+    pkunit.pkeq(
+        (1.875, 6.0, 0.3, 3.5),
+        tuple(round(d[k], 9) for k in ("laser_sigma_mm", "laser_length_ps", "laser_rise_ps", "work_function_eV")),
+    )
     base = {"SolBF_current": 550.0, "SolM_current": 440.0, "SolL2_current": 1.0}
     a = t.run(base)
     pkunit.pkeq(a.x_mm.shape, a.y_mm.shape)
@@ -243,6 +254,28 @@ def test_twin_run():
         b.x_mm.std(),
     )
     pkunit.pkok(abs(b.x_mm.mean() - a.x_mm.mean()) > 0.1, "DT1 did not move the beam")
+    # the laser spot builds the cathode bunch again: a smaller spot, another size
+    c = t.run({**base, "laser_sigma_mm": 1.5})
+    pkunit.pkok(abs(c.x_mm.std() / a.x_mm.std() - 1) > 0.02, "the spot did not change the size: {}", c.x_mm.std())
+    with pkunit.pkexcept("emits nothing"):
+        t.run({**base, "work_function_eV": 5.0})
+    # the laser spot's shape: nominal the hints', and shape D's (thinned, stretched) keeps the particles (moved, not taken: within 1%,
+    # as a particle may be lost on the way) but not the size
+    pkunit.pkeq(
+        tuple(hints.laser_spot()[k[len("laser_") :]] for k in twin.LASER_SHAPE_KNOBS),
+        tuple(d[k] for k in twin.LASER_SHAPE_KNOBS),
+    )
+    c = t.run({**base, "laser_thin": 0.2, "laser_thin_deg": 150.0, "laser_scale_x": 0.97, "laser_scale_y": 1.08})
+    pkunit.pkok(abs(a.x_mm.size - c.x_mm.size) <= 0.01 * c.x_mm.size, "particles {} {}", a.x_mm.size, c.x_mm.size)
+    pkunit.pkok(abs(c.y_mm.std() / a.y_mm.std() - 1) > 0.02, "the spot's shape did not change the size: {}", c.y_mm.std())
+    # the laser's offset moves the cathode bunch, and the gun's tilt (zone 1 built again) moves the beam
+    c = t.run({**base, "laser_x_mm": 0.5})
+    pkunit.pkok(abs(c.x_mm.mean() - a.x_mm.mean()) > 0.05, "the laser offset did not move the beam")
+    c = t.run({**base, "gun_yaw_mrad": 1.0})
+    pkunit.pkok(abs(c.x_mm.mean() - a.x_mm.mean()) > 0.05, "the gun's tilt did not move the beam")
+    # the cathode bunch is born on the tilted gun's cathode: none of it is lost there (a fifth was, born behind it; within
+    # 1%, as a particle may be lost on the way)
+    pkunit.pkok(abs(a.x_mm.size - c.x_mm.size) <= 0.01 * a.x_mm.size, "particles {} {}", a.x_mm.size, c.x_mm.size)
     # a run does not keep an earlier run's edits: without the cache it is the same as the first
     t._cache.clear()
     again = t.run(base)

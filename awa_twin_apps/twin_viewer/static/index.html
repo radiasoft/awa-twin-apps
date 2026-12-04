@@ -37,8 +37,9 @@
       <input id="step" type="range" min="0" max="0" value="0" aria-label="Step">
     </label>
     <button id="reset" type="button" disabled>No edits</button>
-    <label id="quick-label" hidden><input id="quick" type="checkbox"> quick</label>
+    <label>Twin <select id="mode" aria-label="Twin run"></select></label>
     <span class="muted" id="run-kind"></span>
+    <progress id="progress" max="100" hidden aria-label="Twin run progress"></progress>
   </section>
 
   <section aria-label="Twin output against the measurement">

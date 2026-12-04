@@ -37,6 +37,7 @@ from awa_twin_apps import scans
 from awa_twin_apps import synthetic_camera
 from awa_twin_apps import preprocess
 from awa_twin_apps import pv_map
+from awa_twin_apps import titles
 from awa_twin_apps import twin as awa_twin
 
 # the side, in pixels, of the blocks whose median is the clean frame's background
@@ -120,8 +121,9 @@ class Viewer:
         self._store = store or preprocess.Store(self._data_dir)
 
     def datasets(self) -> dict:
-        """The datasets, `{datasets: [{scan, steps, kind, screen, comment, setting, values, background}]}` (`background`
-        whether the file has a background frame), and
+        """The datasets, `{datasets: [{scan, title, steps, kind, screen, comment, setting, values, background}]}`
+        (`title` as every viewer's selector shows it, `titles.dataset()`; `background` whether the file has a background
+        frame), and
         the beamline's elements, `beamline`: `{name, kind, zone, z_m, width_m, pvs, camera}`, with
         `pvs` the table's names of the element's devices and `camera` the screen they are of.
         """
@@ -131,6 +133,7 @@ class Viewer:
             res.append(
                 {
                     "scan": n,
+                    "title": titles.dataset(n, s, self._store.dataset(n, s)["steps"])["title"] if s else n,
                     "steps": len(s),
                     "kind": "run" if s and s[0].entry else "scan",
                     "screen": r and r.metadata.get("screen_name"),

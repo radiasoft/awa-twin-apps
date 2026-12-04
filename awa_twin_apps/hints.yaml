@@ -66,6 +66,15 @@ trim_signs:
       Every trims' fit since 2026-11-26 (fits/README.md), DYG5 turned 180 and DT8's planes swapped as above: -0.62 +-
       0.03 T mm/A, y +0.63 +- 0.02. A coil's polarity, or DYG5's camera mirrored: AWA.
 
+# Trims whose steady steering the trims' calibration holds at 0 (`fitting/calibrate.py`'s --hold-steering default):
+# the data cannot tell it from its neighbours' and the source's.
+steering_held:
+  trims: [DT2]
+  evidence: >-
+    DT2 was never powered in the data. The calibration with its steering held at 0 (2026-12-03, as 16 with the gun's
+    tilt at 0) fits as well as with it free, 0.8556 mm rms either way: its +0.076, -0.075 T mm goes to DT1 (x -0.039 to
+    -0.004, y +0.015 to -0.020) and DT3 (x +0.001 to +0.056, y -0.116 to -0.171), YAG1's and YAG2's offsets 0.06 mm.
+
 # The linacs each klystron feeds, used to switch a klystron's linacs off (its amplitude below off_below). AWA's notes;
 # awa_tools' YAML has K3 L3 L4 and K4 L5 L6. The K2 scan through EYG1 fits K4's two linacs off either way.
 klystrons:
@@ -82,6 +91,25 @@ llrf_not_logged:
   evidence: >-
     G4, K2, K3 read 0-7 together, with the beam on DYG1/DYG2; every run from 21:43 logs G4 2570-2590, K2 5680-5700,
     K3 6475, K4 13-17. The DT1 centering runs fitted 3-4 mm rms worse with their linacs taken as off.
+
+# The settings the centering runs before AWA_prep_data's second file did not log (2026-11-19 20:17-21:21): they log
+# only the trims they move, so their gun solenoids are carried from 13:34, when they were off, and their ICT reads 0
+# (as their LLRF, `llrf_not_logged`). A step saved from `from` to `to` takes these in place of the carried or logged
+# ones: the gun's solenoids as logged [A] (scaled as a logged one is, `gun_solenoids`), the charge [pC].
+state_not_logged:
+  from: 2026-11-19T20:00:00
+  to: 2026-11-19T21:24:00
+  knobs:
+    SolBF_current: 551.9
+    SolM_current: 399.3
+    charge_pC: 2000.0
+  evidence: >-
+    The full twin (2000 particles) at centering DYG1 20:41 step 2, its linacs on (`llrf_not_logged`) and 2 nC: the gun's
+    solenoids off give a beam of 10.7 mm rms on YAG1, at AWA_prep_data's setting (21:24, the first file to log them on,
+    552 and 399 A) 1.4 mm; the camera's is 3.7 by 4.3 mm, and at the fully logged 21:51 run (the same setting, 1.9 nC)
+    the twin's 1.46 mm against the camera's 2.7 by 2.9. So the solenoids were on, near the later setting (not known
+    better: the twin's size is half the camera's even where everything is logged). The charge as at 21:51-22:22 (ICT
+    1.9-2.2 nC). Asked of AWA (2026-12-02).
 
 # Runs at one state upstream of the hybrids' first handover (the laser's spot, the gun and its solenoids), which a fit
 # gives one launch; any other run gets its own. Times are local, as the files' entries.
@@ -136,7 +164,30 @@ gun_solenoids:
   scale: 1.018
   evidence: >-
     The beam sizes' fit of 2026-12-01 (as gun_phase), the gun at its fitted phase, the solenoids' ratio kept: 1.018,
-    with the laser spot (lattices/README.md). A fit near the crest gave 1.06-1.14.
+    with the round laser spot (lattices/README.md); refitted 2026-12-03 (the hybrid, the cores and tilts): 1.018 again,
+    0.59 sigma, or 1.005 with the pulse's length free (6.2 ps, 0.56 sigma: within the fit's noise, not installed). With
+    the spot's shape D (`laser_spot`) 1.003, 1.22 sigma. A fit near the crest gave 1.06-1.14.
+
+# The laser spot's shape on the cathode, the twin's nominal `twin.LASER_SHAPE_KNOBS` (`laser_` and these names): the
+# round spot (lattices/README.md) stretched by scale_x, scale_y, and thinned on one side, thin of a round spot's
+# particles taken from the side toward thin_deg (from +x toward +y), more toward its edge.
+laser_spot:
+  scale_x: 1.0
+  scale_y: 1.0
+  thin: 0.0
+  thin_deg: 149.5
+  evidence: >-
+    Round (2026-12-03): the round spot fits the beam's sizes best, 0.59-0.62 sigma against shape D's 1.22 (below), so
+    the twin is back on it; shape D is the knobs at scale_x 0.971, scale_y 1.081, thin 0.199, thin_deg 149.5 (the twin
+    viewer's edits). Shape D (2026-12-03): the beans the cameras show (YAG1's dense top and tail below, YAG5's dense bottom spreading up)
+    are made by a spot thinned on its upper left. A gun tilted 0.19 mrad made them in the twin while it lost the
+    particles behind the tilted cathode (fixed: `twin._on_cathode()`); the spot thinned by what it lost reproduces those
+    beams. The beam sizes' fit (fitting/sizes.py, the hybrid, the cores and tilts of YAG1, YAG3 and YAG5, the 21:51-22:22
+    runs) with the thinning free: spot 0.971 by 1.081, thinned 1.046 of 0.19, the gun's solenoids 0.985 (`gun_solenoids`)
+    and the charge 1.073 of the ICT's (not installed: the logged charge is kept), 1.22 sigma rms, against 0.62 for the
+    round spot (0.59 with the gun's tilt free); YAG3 and YAG5 come out 0.6-0.7 mm too tall. The gun's tilt does not help
+    it (a grid of +-0.3 mrad: the least at 0). The shapes hold on every screen whatever the trims' steering (DT1, DT3,
+    DT8): not an aperture after DT1. Installed to test in the twin, then taken out for the round spot.
 
 # EEX dipole 1's field (DPZ2001's current is logged but not calibrated): the momentum [MeV/c] it bends by its design
 # angle, which the twin runs an EYG1 dataset with unless it is edited.

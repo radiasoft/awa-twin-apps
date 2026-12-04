@@ -1,12 +1,154 @@
 # The twin's calibrations
 
 Each JSON file is a calibration of the AWA twin fitted to recorded data, with its provenance; the twin viewer and the
-virtual accelerator read `trim_calibration_12_tied.json` by default (`fit.load()`). It replaces eleven earlier fits made
-with a retired per-trim module.
+virtual accelerator read `trim_calibration_17_source.json` by default (`fit.load()`). Calibration 12 replaced eleven
+earlier fits made with a retired per-trim module; 13 replaces its launches with the source (the laser and the gun); 14 is
+13 without a bad step; 15 is 14 with the gun's solenoids on in the early centering runs; 16 is 15 with the gun's tilt
+from the beam's shape (`size_fit_gun_tilt.json`); 17 is 16 with the gun's tilt at 0 and DT2's steering held at 0.
 
 | File | Fit | Data |
 |---|---|---|
+| [`trim_calibration_17_source.json`](trim_calibration_17_source.json) | as 16, the gun's tilt at 0 (`calibrate.py`'s default now) and DT2's steering held at 0 (`hints.yaml` `steering_held`, the default `--hold-steering`); the twin on the round laser spot, the gun's solenoids 1.018 | as 12, 246 steps, rms 0.856 mm |
+| [`trim_calibration_16_source.json`](trim_calibration_16_source.json) | as 15, the gun's tilt held at the size fit's (`--gun -0.011 -0.011`: pitch and yaw -0.011 mrad, about none), only the laser's offsets fitted for the source | as 12, 246 steps, rms 0.856 mm |
+| [`size_fit_gun_tilt.json`](size_fit_gun_tilt.json) | `fitting/sizes.py --code hybrid --measure core --tilt --free gun_pitch gun_yaw --evals 40`: the gun's tilt alone, the rest at the twin's (the 2026-12-01 size fit's) | the cores' sigmas and correlations of the 21:51-22:22 series on YAG1, YAG3, YAG5 (99 steps), 0.60 sigma rms |
+| [`trim_calibration_15_source.json`](trim_calibration_15_source.json) | as 14, the centering runs of 20:17-21:21 with the gun's solenoids on and 2 nC (`hints.yaml` `state_not_logged`; they were carried as off): one source response for every run; the gun's tilt pitch -0.20, yaw -0.03 mrad, the laser's offsets up to 1.4 mm from the center | as 12, 246 steps, rms 0.856 mm |
+| [`trim_calibration_14_source.json`](trim_calibration_14_source.json) | as 13, without centering DYG1 21:21's second step (marked untrusted): short 0.2704 +- 0.0015, long 0.636 +- 0.012 T mm/A, the gun's tilt pitch -0.10, yaw -0.03 mrad, the laser's offsets 0.0-0.77 mm | as 12, 246 steps, rms 0.855 mm |
+| [`trim_calibration_13_source.json`](trim_calibration_13_source.json) | as 12, the launches made from the source in their place: the laser's offset on the cathode per run (0.0-0.75 mm, one run 2.1 mm) and one tilt of the gun about the cathode (pitch -0.05, yaw -0.29 mrad), through the twin's response at each run's gun solenoids (`fitting/source.py`); 26 parameters for the 48 launches | as 12, rms 1.04 mm |
 | [`trim_calibration_12_tied.json`](trim_calibration_12_tied.json) | `fitting/calibrate.py --tied`: one kick per ampere per trim type (short 0.269 +- 0.002, long 0.636 +- 0.015 T mm/A), the hints' signs (DT6 x, y and DT8 x reversed), a centroid model through the linacs' field map from 0.55 m, a steady steering kick at each trim (0.39 T mm at most), the screens' offsets (1 mm at most), a launch per run (the 21:51-22:22 series one), least squares | the repaired `example-data2` (stale settings fixed by `utils/fix_data.py`, ambiguous steps left out), 247 trusted steps on YAG1-YAG5 (positions in the beam's frame: each camera's quarter turn and small angle taken back, `synthetic_camera.CAMERAS`; positions and trust with the frame's level taken off, `preprocess.POSITIONED`), YAG1 at 3.0099 m (AWA's), the gun at its fitted phase (8.32 MeV at 0.55 m), rms 1.04 mm |
+
+## `trim_calibration_17_source.json`: DT2's steering held at 0 (2026-12-03)
+
+Made by `awa-calibrate-trims DATA OUT --tied` after `hints.yaml` gained `steering_held` ([DT2]) and the command's gun
+tilt default became 0 (no fit has found one). DT2 was never powered in the data, so its steering cannot be told from
+DT1's, DT3's and the source's: with it free (the same fit, `--hold-steering` with no trims) and held the rms is 0.8556
+mm either way, every screen within 0.001 mm. Its +0.076, -0.075 T mm goes to DT1 and DT3, and YAG1's and YAG2's
+offsets move 0.06 mm:
+
+| | DT1 x, y [T mm] | DT2 | DT3 | YAG1 offset [mm] | YAG2 offset |
+|---|---|---|---|---|---|
+| DT2 free | -0.039, +0.015 | +0.076, -0.075 | +0.001, -0.116 | +0.18, +0.08 | -0.12, +0.20 |
+| 17, DT2 held | -0.004, -0.020 | 0, 0 | +0.056, -0.171 | +0.24, +0.14 | -0.18, +0.15 |
+
+The rest is 16's within 0.02 T mm and 0.01 mm (DT4 and DT5 0.01-0.02 T mm), the kicks per ampere 0.2704 (short) and
+0.636 (long) T mm/A, the laser's offsets within 0.01 mm.
+
+## `trim_calibration_16_source.json`: the gun's tilt from the beam's shape (2026-12-02)
+
+The beam's centroids cannot tell the gun's tilt from the steering at DT1 and DT2: 15 put it at pitch -0.20 mrad where
+the priors made it cheapest, and holding it at any value within a few tenths of a mrad fits as well (16 against 15:
+the same rms to 0.0001 mm, the laser's offsets within 0.01 mm). Its shape can: the twin's round beam becomes an oval
+through a tilted gun, about 1.2-1.3 to 1 at 0.2 mrad, leaning +30 deg on every screen for a pitch (either sign) and
+-65 for a yaw. At 15's pitch the twin viewer's beam leaned the other way from the camera's (YAG2 22:04 step 2: +34 deg
+against -68, the cores over half the peak). `size_fit_gun_tilt.json` fits the gun's pitch and yaw (`sizes.py`'s new
+`gun_pitch`, `gun_yaw`, mrad about 0, prior 1 mrad) to the cores' sigmas and correlations of the late series, through
+the same synthetic camera and measure as the data:
+
+| the gun's tilt [mrad] | YAG1 core x / y [mm], rho | YAG3 | YAG5 | cost |
+|---|---|---|---|---|
+| the camera's | 1.79 / 1.83, +0.07 | 1.12 / 1.55, -0.05 | 1.99 / 2.17, -0.08 | |
+| none | 1.51 / 1.56, -0.03 | 1.38 / 1.36, -0.03 | 1.97 / 1.97, -0.01 | 11.4 |
+| yaw 0.2 | 1.11 / 1.25, -0.23 | 1.06 / 1.65, -0.28 | 1.42 / 2.50, -0.15 | 82 |
+| pitch 0.2 | 1.23 / 1.06, +0.18 | 1.64 / 1.22, +0.44 | 2.32 / 1.77, +0.45 | 242 |
+| fitted, pitch -0.011, yaw -0.011 | 1.53 / 1.55, +0.04 | 1.36 / 1.37, -0.04 | 1.90 / 1.93, -0.03 | 7.2 |
+
+So the gun is not tilted by as much as 0.05 mrad (the fit's cost is noisy at 2000 particles, 7-11 about its best;
+not converged in 40 evaluations, but every point past the 25th is within 0.021 mrad of none). The camera's beam is stretched
+but nearly upright (rho -0.08 to +0.07); a yaw would stretch YAG3 as the camera's (0.72) but lean every screen's beam
+-0.15 to -0.28 and shrink YAG1's. YAG3's vertical stretch (1.12 by 1.55, the twin round) is left: not a gun tilt; a
+laser spot taller than wide, or a skew or astigmatic focusing downstream, to look at.
+
+16 holds the tilt there (`calibrate.py --gun`), so only the laser's offsets are the source's parameters. Its laser
+offsets, steering and screens' offsets are 15's within 0.01 mm and 0.003 T mm; rms 0.856 mm.
+
+## `trim_calibration_15_source.json`: the early centering runs' gun solenoids on (2026-12-02)
+
+Made as 14 after `hints.yaml` gained `state_not_logged`. The five centering runs of 20:17-21:21 log only the trims they
+move: their gun solenoids were carried from 13:34, when they were off, and their ICT read 0 (their LLRF too,
+`llrf_not_logged`). They were on: at centering DYG1 20:41 step 2 the full twin's beam on YAG1 is 10.7 mm rms with them
+off, 1.4 mm at AWA_prep_data's setting (21:24, 552 and 399 A logged), the camera's 3.7 by 4.3 mm, and the fully logged
+21:51 run, at that setting, is 1.46 mm in the twin and 2.7 by 2.9 on the camera. So those steps take that setting and
+2 nC (the late runs' ICT, 1.9-2.2 nC), as the fit's steps (`fitting/steps.py`) and the twin viewer (`_hinted()`, with
+the LLRF hint the fit already took) both do now. The fit's only use of them is each run's source response, which is now
+the one setting's for every run.
+
+| | 15 (this file) | 14 |
+|---|---|---|
+| source responses | one (the solenoids on) | two (on, and off for 20:17-21:21) |
+| rms, all / YAG1 [mm] | 0.856 / 0.99 | 0.855 / 0.99 |
+| short / long trims [T mm/A] | 0.2704 / 0.6358 | the same |
+| the gun's tilt, pitch / yaw [mrad] | -0.20 / -0.03 | -0.10 / -0.03 |
+| the 20:17-21:21 runs' laser offsets, from the center [mm] | 0.4-1.4 (x -1.06 to 1.03, y -0.60 to 0.84) | 0.04-0.6 |
+
+The fit is the same: a run's laser offset has as much freedom either way; what changes is what it means, the
+solenoids now turning the early runs' offsets as they turn the later ones'. The screens' offsets and the steering are
+14's within 0.004 mm and 0.002 T mm; the other runs' laser offsets within 0.04 mm. The setting is the one logged
+nearest after, not a measurement (asked of AWA).
+
+## `trim_calibration_14_source.json`: 13 without a bad step (2026-12-02)
+
+Made as 13 after `utils/fix_data.py --untrusted` marked the second step of `centering_DYG1_20261119_212043`
+(entry `0001_20261119_212113`, YAG1) untrusted. Its beam moved against DT1's kick: DT1 x at -0.441 A (y 0.161) moved it
+7.0 mm to -x, where DT1's response at YAG1 moves it 6.9 mm to +x (-15.8 mm/A from the 26-step DYG1 scan at 20:41, fit
+within 0.2 mm, and run 211936 a minute before, 8.5 mm for 9.6 predicted). The frame shows the spot where it was
+measured; its setpoint and readback agree (-0.441, -0.374 A, every step's +0.067 A apart); no earlier setting put the
+beam there; and nothing logged explains a turn of the kick: the gun's solenoids are upstream of DT1, and SolL1, between
+DT1 and YAG1, reads 3.4-3.8 A whenever it is logged. The centering runs log only the trims they move: the solenoids,
+DT2 and the rest are carried from 13:34 (AWA to ask what changed at 21:21). That one step had made most of 13's gun
+tilt and its 2.1 mm laser offset, and 0.45 mm of YAG1's rms.
+
+| | 14 (this file) | 13 |
+|---|---|---|
+| steps | 246 | 247 |
+| rms, all [mm] | 0.855 | 1.040 |
+| YAG1 / YAG2 / YAG3 / YAG4 / YAG5 | 0.99 / 0.76 / 0.52 / 0.55 / 1.27 | 1.44 / 0.75 / 0.51 / 0.55 / 1.27 |
+| short / long trims [T mm/A] | 0.2704 +- 0.0015 / 0.6358 +- 0.0120 | 0.2695 +- 0.0018 / 0.6358 +- 0.0145 |
+| the gun's tilt, pitch / yaw [mrad] | -0.10 / -0.03 | -0.05 / -0.29 |
+| centering DYG1 21:20's laser offset [mm] | -0.05, -0.56 | -1.96, -0.83 |
+
+The other centering runs with the gun's solenoids off (before 21:40) take the gun's tilt with it: their laser
+offsets move 0.39-0.43 mm in x (and up to 0.06 in y); the rest within 0.03 mm. The screens' offsets and the steering
+are 13's within 0.005 mm and 0.004 T mm. The file's fields are 13's.
+
+## `trim_calibration_13_source.json`: the launch from the laser and the gun (2026-12-02)
+
+Made by `awa-calibrate-trims DATA OUT --tied` on the data of 12. The fit is 12's in every other part (the gains, the
+steering, the offsets and their priors). Its launches, the beam's x, y, x', y' at 0.55 m for each run (48 numbers,
+which the twin, starting at the cathode, took as kicks at DT1 and DT2, `launch_kicks`), are made instead from what is
+upstream of 0.55 m: the laser's offset on the cathode for each run (x, y) and one tilt of the gun about the cathode for
+all of them (pitch, yaw), 26 numbers, held within 2 mm and 2 mrad. A run's launch is its response matrix times them
+(`fitting/source.py`: the twin's central differences, 0.5 mm and 1 mrad, at the run's gun solenoids, linear within 2%;
+two settings in this data: the centering runs before 21:40 had SolBF and SolM off, -0.26 and 4.0 A, the rest 562 and
+406 A, where the solenoids turn a laser offset in x mostly into y). The twin takes them as its knobs `laser_x_mm`,
+`laser_y_mm`, `gun_pitch_mrad` and `gun_yaw_mrad` (`twin.LASER_OFFSET_KNOBS`, `GUN_TILT_KNOBS`; a tilt builds zone 1
+again), the file's `source` (`gun_mrad`, `laser_mm` per run, and each run's `response`); it has no `launch_kicks`.
+
+| | 13, the source (this file) | 12, a launch per run |
+|---|---|---|
+| fitted for the beam upstream of 0.55 m | 2 per run and 2 for all: 26 | 4 per run: 48 |
+| rms, all 247 steps [mm] | 1.0398 | 1.0400 |
+| YAG1 / YAG2 / YAG3 / YAG4 / YAG5 | 1.44 / 0.75 / 0.51 / 0.55 / 1.27 | 1.44 / 0.75 / 0.51 / 0.55 / 1.27 |
+| short / long trims [T mm/A] | 0.2695 +- 0.0018 / 0.6358 +- 0.0145 | the same |
+| the twin's beam at a step of each run and screen, 15 steps (1000 particles), rms miss [mm] | 1.99 | 1.90 (its launch kicks) |
+
+The gun's tilt is pitch -0.05, yaw -0.29 mrad; the laser's offsets [mm, x, y]:
+
+| run | laser | run | laser |
+|---|---|---|---|
+| centering DYG2 20:17 | 0.51, 0.53 | AWA_prep_data (Data) | 0.25, 0.11 |
+| centering DYG2 20:34 | 0.56, 0.45 | AWA_prep_data (Trim1_x scan) | -0.08, -0.57 |
+| centering DYG1 20:41 | 0.29, -0.54 | AWA_prep_data (YCZ1001 scan) | 0.73, -0.08 |
+| centering DYG1 21:19 | 0.43, 0.06 | AWA_prep_data_1 (YCZ1001 scan) | -0.25, 0.27 |
+| centering DYG1 21:20 | -1.96, -0.83 | AWA_prep_data_1 (XCZ1001 scan) | 0.02, -0.02 |
+| centering DYG1 21:43 | -0.75, 0.30 | the 21:51-22:22 series | 0.01, 0.26 |
+
+Not measurements: the data cannot tell the source from the steady steering at DT1 and DT2 (each moves the beam as a
+launch does), and the priors share the beam's launch out between them, so the source is the smallest that fits (a test
+of synthetic data, `tests/fitting_test.py`, recovers about half of a known gun tilt, the rest in the steering). The
+laser's place on the cathode in the VCC images would pin the offsets (`laser.py` centers the spot on its centroid now).
+The twin at each run's source and the response's prediction agree within about 0.1 mm and 0.2 mrad, but for the
+solenoid-off runs x and x' are 0.26 mm and 0.27 mrad lower in the twin, whatever the laser's offset: the gun tilt's
+response there to check. Centering DYG1 21:20 is missed by about 6 mm on YAG1 by the twin with either 12's launch or
+13's source (its launch was 3.4 mrad in 12): that run's data or settings to check.
 
 ## `trim_calibration_12_tied.json`: one kick per ampere per trim type (2026-11-29, refitted 2026-12-01 three times)
 

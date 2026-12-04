@@ -2,15 +2,15 @@
 solenoids) to YAG5, in torch so lume-applications' gradient tools can fit it, and the fits.
 
 The model (`TrimModel`, a lume-base LUMEModel and a torch Module) tracks one particle per step, all the steps as one
-batch: from the handover at `codes.hybrid`'s energy there, with the beam's launch of the step's run (`launch`, one row a
-run: x, y [mm], x', y' [mrad], fitted; what is upstream of the handover, the laser's spot on the cathode, the gun and its
-solenoids, may change from run to run); through the linacs' field map (`codes.hybrid`'s steps, each linac on or off per step, at its crest), the
-linac solenoids' fields (hard-edged slices, the step's currents), zone 2's quads (the step's K1); a trim's kick, its
-current [A] times its kick per ampere [T mm/A] plus its steady steering [T mm] (a `TorchAffineTransform` on
-each trim's input, its scale and offset: the calibration; the offset, in the twin's knob's units, is what the beamline
-steers that the model does not have, the earth's field, misaligned magnets or cavities, unlogged currents, as a
-constant kick at each trim), at its centre. No space charge: it does not move a centroid. Out: the centroid at the step's screen plus the screen's
-offset (`offsets`, fitted) [mm].
+batch: from the handover at `codes.hybrid`'s energy there, with the beam's launch of the step's run (x, y [mm], x', y'
+[mrad]: its source response, `source.responses()`, times the laser's offset on the cathode, `laser`, one row a run, and
+the gun's tilt, `gun`, one for all the runs, `SOURCE`; no launch without a response); through the linacs' field map
+(`codes.hybrid`'s steps, each linac on or off per step, at its crest), the linac solenoids' fields (hard-edged slices,
+the step's currents), zone 2's quads (the step's K1); a trim's kick, its current [A] times its kick per ampere [T mm/A]
+plus its steady steering [T mm] (a `TorchAffineTransform` on each trim's input, its scale and offset: the calibration;
+the offset, in the twin's knob's units, is what the beamline steers that the model does not have, the earth's field,
+misaligned magnets or cavities, unlogged currents, as a constant kick at each trim), at its centre. No space charge: it
+does not move a centroid. Out: the centroid at the step's screen plus the screen's offset (`offsets`, fitted) [mm].
 
 :copyright: Copyright (c) 2026 RadiaSoft LLC.  All Rights Reserved.
 :license: http://www.apache.org/licenses/LICENSE-2.0.html
@@ -38,6 +38,9 @@ KICK_X_SIGN = -1.0
 LINAC_DZ = 0.005
 # The screens a step may be on.
 SCREENS = ("YAG1", "YAG2", "YAG3", "YAG4", "YAG5")
+# The source's parameters a launch is made of (`TrimModel`'s with a response), the twin's knobs of the same names: the
+# laser's offset on the cathode, each run's, and the gun's tilt about the cathode, the runs' alike.
+SOURCE = ("laser_x_mm", "laser_y_mm", "gun_pitch_mrad", "gun_yaw_mrad")
 # The trims before YAG5 (the twin's correctors).
 TRIMS = ("DT1", "DT2", "DT3", "DT4", "DT5", "DT6", "DT7", "DT8")
 # The inputs: each trim's current [A] in x and y, each linac on (1) or off (0), the linac solenoids' currents [A],
@@ -55,15 +58,27 @@ INPUTS = (
 class TrimModel(LUMEModel, torch.nn.Module):
     """See the module's docstring: inputs `INPUTS` (tensors (B,), a step each), out `screen_mu` (B, 2) [mm]."""
 
-    def __init__(self, state=None, runs: tuple = ("all",)):
+    def __init__(self, state=None, runs: tuple = ("all",), response=None):
         torch.nn.Module.__init__(self)
         self.state = state or code_state.load()
         self.runs = tuple(runs)
         self.offsets = torch.nn.Parameter(torch.zeros(len(SCREENS), 2, dtype=torch.float64))
-        self.launch = torch.nn.Parameter(torch.zeros(len(self.runs), 4, dtype=torch.float64))
+        self.response = None if response is None else torch.as_tensor(response, dtype=torch.float64)
+        if self.response is not None and self.response.shape != (len(self.runs), 4, 4):
+            raise ValueError(f"response's shape {tuple(self.response.shape)}, not ({len(self.runs)}, 4, 4)")
+        self.laser = torch.nn.Parameter(torch.zeros(len(self.runs), 2, dtype=torch.float64))
+        self.gun = torch.nn.Parameter(torch.zeros(2, dtype=torch.float64))
         self._values = {}
         self._out = None
         self._lattice = _lattice(self.state)
+
+    def launches(self) -> torch.Tensor:
+        """Each run's launch (runs, 4): x, y [mm], x', y' [mrad] at the handover, from the source (0 without a
+        response)."""
+        if self.response is None:
+            return torch.zeros(len(self.runs), 4, dtype=torch.float64)
+        s = torch.cat([self.laser, self.gun.expand(len(self.runs), 2)], dim=1)
+        return torch.einsum("rij,rj->ri", self.response, s)
 
     def reset(self):
         self._out = None
@@ -88,7 +103,7 @@ class TrimModel(LUMEModel, torch.nn.Module):
         v = self._values
         n = len(v["screen_index"])
         g0 = HANDOVER_MEV / beam.M_E_MEV + 1
-        l = self.launch[v["run_index"].long()] * 1e-3
+        l = self.launches()[v["run_index"].long()] * 1e-3
         x, y = l[:, 0], l[:, 1]
         pz = torch.full((n,), float(numpy.sqrt(g0**2 - 1)), dtype=torch.float64)
         px, py = l[:, 2] * pz, l[:, 3] * pz
@@ -135,40 +150,22 @@ def inputs(steps: list, runs: tuple = ("all",)) -> dict:
     return {n: torch.tensor([_v(s, n) for s in steps], dtype=torch.float64) for n in INPUTS}
 
 
-def launch_kicks(wrapped) -> dict:
-    """Each run's launch (`wrapped.model.launch`, at the handover) as the kicks [T mm] at DT1 and DT2 that put the beam
-    where it does on every screen (least squares over YAG1-YAG5, x and y): what the twin, which starts at the cathode
-    and has no launch, takes in their place. {run: {DT1_strength_x, DT1_strength_y, DT2_strength_x, DT2_strength_y}}.
-    With no launch, no kick and no offset the centroids are 0, so each is the launch's or the kicks' alone."""
-    m = wrapped.model
-    knobs = ("DT1_strength_x", "DT1_strength_y", "DT2_strength_x", "DT2_strength_y")
-    unit = model(m.state, per_a={n: 1.0 for n in INPUTS if "_strength_" in n}, runs=m.runs)
-    k = {f"{n}_current": v for n, v in m.state["solenoids_a"].items()}
-    k.update({f"{n}_P_actual": 0.0 for n in m.state["linacs_off"]})
-
-    def _at(trims, run):
-        return [{"knobs": k, "position_mm": (0, 0), "run": run, "screen": s, "trims_a": trims} for s in SCREENS]
-
-    with torch.no_grad():
-        unit.set(inputs([x for n in knobs for x in _at({n: 1.0}, m.runs[0])], m.runs))
-        a = unit.get(["screen_mu"])["screen_mu"].numpy().reshape(len(knobs), -1).T
-        unit.model.launch.copy_(m.launch.detach())
-        unit.set(inputs([x for r in m.runs for x in _at({}, r)], m.runs))
-        b = unit.get(["screen_mu"])["screen_mu"].numpy().reshape(len(m.runs), -1)
-    return {r: dict(zip(knobs, (float(v) for v in numpy.linalg.lstsq(a, b[i], rcond=None)[0])))
-            for i, r in enumerate(m.runs)}
-
-
-def model(state: dict | None = None, per_a: dict | None = None, runs: tuple = ("all",), steering: dict | None = None):
-    """The `TrimModel` of `runs` (a launch each) wrapped with a `TorchAffineTransform` on each trim's current: its scale
-    the kick per ampere [T mm/A] (`per_a`'s, else `pv_map.TRIM_T_MM_PER_A`), its offset the steady steering [T mm]
-    (`steering`'s, else 0)."""
+def model(
+    state: dict | None = None,
+    per_a: dict | None = None,
+    runs: tuple = ("all",),
+    steering: dict | None = None,
+    response=None,
+):
+    """The `TrimModel` of `runs` (a launch each, from the source if `response`, else none) wrapped with a
+    `TorchAffineTransform` on each trim's current: its scale the kick per ampere [T mm/A] (`per_a`'s, else
+    `pv_map.TRIM_T_MM_PER_A`), its offset the steady steering [T mm] (`steering`'s, else 0)."""
     from lume_applications.model_calibration import TorchAffineTransform, TorchModelWithTransforms
 
     p = per_a or {}
     s = steering or {}
     return TorchModelWithTransforms(
-        TrimModel(state, runs),
+        TrimModel(state, runs, response),
         {
             n: TorchAffineTransform(scale=p.get(n, pv_map.TRIM_T_MM_PER_A), offset=s.get(n, 0.0))
             for n in INPUTS if "_strength_" in n
@@ -177,18 +174,24 @@ def model(state: dict | None = None, per_a: dict | None = None, runs: tuple = ("
 
 
 def parameters(wrapped) -> dict:
-    """The calibration of `wrapped` (`model()`'s): {per_a {trim knob: T mm/A}, offsets_mm {screen: [x, y]}, launch
-    {run: {x_mm, y_mm, xp_mrad, yp_mrad}}, steering_T_mm {trim knob: T mm}}."""
+    """The calibration of `wrapped` (`model()`'s): {per_a {trim knob: T mm/A}, offsets_mm {screen: [x, y]},
+    steering_T_mm {trim knob: T mm}}, and with a source response, source {gun_mrad {pitch, yaw}, laser_mm {run: {x, y}},
+    response {run: rows (x, y, x', y') of columns `SOURCE`}}."""
     m = wrapped.model
-    return {
+    res = {
         "per_a": {n: float(t.scale.detach()) for n, t in wrapped.transforms.items()},
         "offsets_mm": {s: [float(v) for v in m.offsets[i].detach()] for i, s in enumerate(SCREENS)},
-        "launch": {
-            r: dict(zip(("x_mm", "y_mm", "xp_mrad", "yp_mrad"), (float(v) for v in m.launch[i].detach())))
-            for i, r in enumerate(m.runs)
-        },
         "steering_T_mm": {n: float(t.offset.detach()) for n, t in wrapped.transforms.items()},
     }
+    if m.response is None:
+        return res
+    g = m.gun.detach()
+    res["source"] = {
+        "gun_mrad": {"pitch": float(g[0]), "yaw": float(g[1])},
+        "laser_mm": {r: dict(zip(("x", "y"), (float(v) for v in m.laser[i].detach()))) for i, r in enumerate(m.runs)},
+        "response": {r: m.response[i].tolist() for i, r in enumerate(m.runs)},
+    }
+    return res
 
 
 def _lattice(state: dict) -> list:

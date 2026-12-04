@@ -48,6 +48,11 @@ def k2_scan(dataset: str, path=None) -> dict | None:
     return k if dataset.startswith(k["datasets"]) else None
 
 
+def laser_spot(path=None) -> dict:
+    """The laser spot's shape (`laser_spot`): {scale_x, scale_y, thin, thin_deg}."""
+    return {k: float(v) for k, v in load(path)["laser_spot"].items() if k != "evidence"}
+
+
 def launch_group(saved: datetime.datetime, path=None) -> str | None:
     """The launch group (`launch_groups`) of a step saved at `saved`, or None."""
     for n, g in load(path)["launch_groups"].items():
@@ -78,6 +83,24 @@ def load(path=None) -> dict:
         if c["rotation_deg"] % 90:
             raise ValueError(f"{s}: rotation_deg {c['rotation_deg']} is not a multiple of 90")
     return h
+
+
+def state_not_logged(saved: datetime.datetime, path=None) -> dict:
+    """The twin's knobs a step saved at `saved` did not log, as the hints give them (`state_not_logged`), or {} outside
+    its span: the gun's solenoids' as logged times `gun_solenoid_scale()` (as `pv_map.solenoid_current()` makes a logged
+    one the twin's), the charge [pC]."""
+    h = load(path)["state_not_logged"]
+    if not h["from"] <= saved <= h["to"]:
+        return {}
+    s = gun_solenoid_scale(path)
+    # POSIT: the gun's solenoids, `pv_map.GUN_SOLENOIDS` (pv_map imports this module)
+    return {k: float(v) * (s if k in ("SolBF_current", "SolM_current") else 1.0) for k, v in h["knobs"].items()}
+
+
+def steering_held(path=None) -> tuple:
+    """The trims (the twin's correctors: DT2, ...) whose steady steering the trims' calibration holds at 0
+    (`steering_held`)."""
+    return tuple(load(path)["steering_held"]["trims"])
 
 
 def trim_knob(device: str, default: str, path=None) -> str:

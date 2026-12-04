@@ -23,6 +23,7 @@ def test_step():
     from pykern import pkunit
 
     from awa_twin_apps import pv_map, twin
+    from awa_twin_apps.twin_viewer import server
 
     v, t = _viewer(pkunit.empty_work_dir())
     r = v.step("Cam_SolMScan", 1, {})
@@ -65,7 +66,30 @@ def test_step():
         (500.0, 500.0, "pC"),
         (s["Charge"]["logged"], s["Charge"]["twin"], s["Charge"]["unit"]),
     )
-    pkunit.pkeq("AWAVXI11ICT:Ch1", s["Charge"]["pv"])
+    # an unused entry's row: the twin's element (a klystron's linacs by the AWA notes), its device and entry, and why
+    pkunit.pkeq(
+        ("Gun", "L3, L5", "DT1 x", "SolM", "YAG1", "EEX dipole 1", None),
+        tuple(
+            server._element(k)
+            for k in (
+                "cavities/G4/phase",
+                "cavities/K3/amplitude",
+                "magnets/XCZ1001/bact",
+                "magnets/MSol/ctrl",
+                "screens/DYG1/yag",
+                "magnets/DPZ2001/bact",
+                "AWA:Drive:DS5:RB",
+            )
+        ),
+    )
+    pkunit.pkre("phase", server._unused_note("cavities/G4/phase"))
+    pkunit.pkre("field", server._unused_note("cavities/G4/amplitude"))
+    pkunit.pkeq("", server._unused_note("magnets/XCZ1001/bact"))
+    # each row's run-file device and entry (awa_tools' device YAML), none for a knob nothing logs
+    pkunit.pkeq(
+        ("ICT1 charge_nC", "XCZ1001 bctrl", "MSol bact", None, None),
+        tuple(s[n]["device"] for n in ("Charge", "DT1 kick x", "SolM current", "Laser offset x", "Gun phase")),
+    )
     pkunit.pkeq(False, "AWAVXI11ICT:Ch1" in s)
     # the knobs (the EEX dipole's is EYG1's alone), then the trim kick scale and the pixel size
     pkunit.pkeq(
@@ -97,6 +121,7 @@ def test_step_cached():
     from pykern import pkunit
 
     v, t = _viewer(pkunit.empty_work_dir())
+    pkunit.pkeq({"running": False}, v.progress())
     a = v.step("Cam_SolMScan", 0, {})
     pkunit.pkeq(True, v.step("Cam_SolMScan", 0, {}) is a)
     pkunit.pkeq(1, len(t.calls))
@@ -104,32 +129,50 @@ def test_step_cached():
     v.step("Cam_SolMScan", 1, {})
     v.step("Cam_SolMScan", 0, {"SolBF_current": 500})
     pkunit.pkeq(3, len(t.calls))
-    # a quick request runs the quick twin, cached apart; with no quick twin it is the full one's
-    pkunit.pkeq(True, v.step("Cam_SolMScan", 0, {}, quick=True) is a)
+    # a quick or slow request runs its twin, cached apart; with none it is the standard one's
+    pkunit.pkeq(True, v.step("Cam_SolMScan", 0, {}, mode="quick") is a)
+    pkunit.pkeq(True, v.step("Cam_SolMScan", 0, {}, mode="slow") is a)
+    with pkunit.pkexcept("not one of"):
+        v.step("Cam_SolMScan", 0, {}, mode="fast")
     from awa_twin_apps.twin_viewer import server
 
     q = _Twin()
     w = server.Viewer(v.data, t, quick=q)
-    r = w.step("Cam_SolMScan", 0, {}, quick=True)
-    pkunit.pkeq((1, True), (len(q.calls), r["quick"]))
+    r = w.step("Cam_SolMScan", 0, {}, mode="quick")
+    pkunit.pkeq((1, "quick"), (len(q.calls), r["mode"]))
     f = w.step("Cam_SolMScan", 0, {})
-    pkunit.pkeq((1, False), (len(q.calls), f["quick"]))
-    pkunit.pkeq(True, w.step("Cam_SolMScan", 0, {}, quick=True) is r)
+    pkunit.pkeq((1, "standard"), (len(q.calls), f["mode"]))
+    pkunit.pkeq(True, w.step("Cam_SolMScan", 0, {}, mode="quick") is r)
     pkunit.pkeq(1, len(q.calls))
-    # a full twin given as a function is built only for a full run: not for the datasets or a quick step
+    # the standard and slow twins given as functions are built only for their runs: not for the datasets or a quick
+    # step
     built = []
 
-    def _full():
-        built.append(1)
-        return t
+    def _builder(name, n):
+        def _build():
+            built.append(name)
+            return t
 
-    _full.n_particles = 7
-    z = server.Viewer(v.data, _full, quick=q)
-    pkunit.pkeq(7, z.datasets()["particles"])
-    z.step("Cam_SolMScan", 1, {}, quick=True)
+        _build.n_particles = n
+        return _build
+
+    z = server.Viewer(v.data, _builder("standard", 7), quick=q, slow=_builder("slow", 21))
+    d = z.datasets()
+    pkunit.pkeq(7, d["particles"])
+    pkunit.pkeq((7, 21, 1), (d["twins"]["standard"]["particles"], d["twins"]["slow"]["particles"], d["twins"]["slow"]["bin_pixels"]))
+    z.step("Cam_SolMScan", 1, {}, mode="quick")
     pkunit.pkeq([], built)
     z.step("Cam_SolMScan", 1, {})
-    pkunit.pkeq([1], built)
+    pkunit.pkeq(["standard"], built)
+    o = z.step("Cam_SolMScan", 1, {}, mode="slow")
+    pkunit.pkeq(["standard", "slow"], built)
+    # the slow twin's image in finer bins: one of the shown pixels (the standard's two)
+    pkunit.pkeq(1, round(o["twin"]["bin_mm"] / o["display_pixel_mm"]))
+    # an address's mode, its older quick, else quick
+    pkunit.pkeq(
+        ["slow", "quick", "standard", "quick"],
+        [server._mode(x) for x in ({"mode": ["slow"]}, {"quick": ["1"]}, {"quick": ["0"]}, {})],
+    )
 
 
 def test_lost_beam():
@@ -154,6 +197,8 @@ def test_lost_beam():
     pkunit.pkeq(None, r["position"]["twin"])
     n = {x["name"]: x for x in r["numbers"]}
     pkunit.pkeq((None, None), (n["rms x"]["twin"], n["rms x / y"]["twin"]))
+    # a size of 0 (a beam one pixel high) or none has no ratio, not an error
+    pkunit.pkeq((None, None, 2.0), (server._ratio(1.0, 0.0), server._ratio(None, 1.0), server._ratio(2.0, 1.0)))
     # the curve has no twin point for it
     pkunit.pkeq(None, v.curve("Cam_SolMScan", {})["steps"][0]["twin"])
     # a beam the twin keeps has no error
@@ -269,6 +314,13 @@ def test_edits_refused():
         ({"SolM": 1.0}, "not editable"),
         ({"Gun_P_actual": -1.0}, "must not be negative"),
         ({"charge_pC": 0}, "must be positive"),
+        ({"laser_sigma_mm": 0}, "must be positive"),
+        ({"laser_scale_x": 0}, "must be positive"),
+        ({"laser_thin": 1.0}, "from 0 to under 1"),
+        ({"laser_thin": -0.1}, "from 0 to under 1"),
+        ({"laser_length_ps": -1}, "must be positive"),
+        ({"laser_rise_ps": -0.1}, "must not be negative"),
+        ({"work_function_eV": 0}, "must be positive"),
         ({"source.energy_mev": 1.0}, "not editable"),
         ({"SolM_current": float("nan")}, "finite number"),
         ({"SolM_current": True}, "finite number"),
@@ -515,18 +567,39 @@ def test_carry_and_fit():
     pkunit.pkeq("A", d["logged_unit"])
     pkunit.pkok(abs(d["twin"] - 0.7 * 0.5) < 1e-9, "{}", d)
     pkunit.pkre(r"0\.500 T\*mm/A \(the fit's\) x the setpoint", d["note"])
+    pkunit.pkok(abs(d["kick"]["setpoint"]["value"] - 0.7 * 0.5) < 1e-9, "{}", d)
+    pkunit.pkeq(None, s["SolM_current"]["kick"])
     # the calibration's steady steering is added to every trim's kick, logged or not
     t = _RunTwin()
     v = server.Viewer(
         _write_carry(pkunit.empty_work_dir()),
         t,
-        fit_values={**f, "steering": {"DT1_strength_x": 0.1, "DT7_strength_y": -0.2}},
+        fit_values={
+            **f,
+            "steering": {"DT1_strength_x": 0.1, "DT7_strength_y": -0.2},
+            "source": {"a": {"laser_x_mm": 0.4, "gun_yaw_mrad": -0.3}, "b": {"laser_x_mm": 9.0}},
+        },
     )
     r = v.step("a", 2, {})
+    # the run's source (its laser offset and the gun's tilt) is the twin's, and shows in the settings
+    pkunit.pkeq((0.4, -0.3), (t.calls[-1][0]["laser_x_mm"], t.calls[-1][0]["gun_yaw_mrad"]))
+    pkunit.pkeq(0.4, {x["key"]: x for x in r["settings"] if x["key"]}["laser_x_mm"]["twin"])
     pkunit.pkok(abs(t.calls[-1][0]["DT1_strength_x"] - (0.7 * 0.5 + 0.1)) < 1e-12, "{}", t.calls[-1][0])
     d = {x["key"]: x for x in r["settings"] if x["key"]}["DT1_strength_x"]
     pkunit.pkok(abs(d["twin"] - (0.7 * 0.5 + 0.1)) < 1e-12, "{}", d)
-    pkunit.pkre(r"\+ steering \+0\.100 T\*mm", d["note"])
+    pkunit.pkok(abs(d["kick"]["setpoint"]["value"] - 0.7 * 0.5) < 1e-12, "{}", d)
+    pkunit.pkeq((["setpoint", "steering"], 0.1), (sorted(d["kick"]), d["kick"]["steering"]["value"]))
+    # an edit of a part replaces that part only; the kick is the parts' sum
+    r = v.step("a", 2, {"DT1_strength_x.steering": 0.3})
+    pkunit.pkok(abs(t.calls[-1][0]["DT1_strength_x"] - (0.7 * 0.5 + 0.3)) < 1e-12, "{}", t.calls[-1][0])
+    d = {x["key"]: x for x in r["settings"] if x["key"]}["DT1_strength_x"]
+    pkunit.pkeq((True, False, True), (d["edited"], d["kick"]["setpoint"]["edited"], d["kick"]["steering"]["edited"]))
+    pkunit.pkok(abs(d["twin"] - (0.7 * 0.5 + 0.3)) < 1e-12, "{}", d)
+    # an edit of the setpoint's kick keeps the steering
+    v.step("a", 2, {"DT1_strength_x": 0.2})
+    pkunit.pkok(abs(t.calls[-1][0]["DT1_strength_x"] - 0.3) < 1e-12, "{}", t.calls[-1][0])
+    with pkunit.pkexcept("not editable"):
+        v.step("a", 2, {"SolM_current.steering": 0.1})
     pkunit.pkeq(-0.2, t.calls[-1][0]["DT7_strength_y"])
 
 
@@ -543,11 +616,12 @@ def test_settings_upstream():
 
     v = server.Viewer(_write_run(pkunit.empty_work_dir()), _Placed())
     s = v.step("run", 2, {})
-    k = {x["key"] or x["name"] for x in s["settings"]}
-    for n in ("DT1_strength_x", "SolM_current", "charge_pC", "magnets/XCZ1001/bctrl", "cavities/G4/amplitude",
+    k = {x["key"] or x.get("entry") or x["name"] for x in s["settings"]}
+    for n in ("DT1_strength_x", "SolM_current", "charge_pC", "cavities/G4/amplitude",
               "trim_T_mm_per_A", "pixel_mm"):
         pkunit.pkok(n in k, "{} not listed: {}", n, k)
-    for n in ("DT5_strength_x", "L4_P_actual", "DT12_strength_y", "EEX_D1_P_MeV"):
+    # a knob's own entry is its row, not an unused one
+    for n in ("DT5_strength_x", "L4_P_actual", "DT12_strength_y", "EEX_D1_P_MeV", "magnets/XCZ1001/bctrl"):
         pkunit.pkok(n not in k, "{} listed", n)
     # EYG1's beam is the twin's at YAG5, through the EEX dipole
     p = _Placed().positions()

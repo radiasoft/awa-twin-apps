@@ -81,6 +81,8 @@ def test_calibrate_tied():
     pkunit.pkok(abs(c["types"]["short"][0] / 0.29 - 1) < 0.05, f"short {c['types']['short']}")
     pkunit.pkok(abs(c["types"]["long"][0] / 0.6 - 1) < 0.05, f"long {c['types']['long']}")
     pkunit.pkok(c["per_a"]["DT8_strength_x"] < 0 < c["per_a"]["DT8_strength_y"], "DT8's signs")
+    # without a source response, no launch: nothing upstream of the handover is fitted
+    pkunit.pkeq((False, False), ("source" in c, summary["source"]))
 
 
 def test_calibrate_steering():
@@ -123,6 +125,68 @@ def test_calibrate_steering():
     pkunit.pkok(abs(c["types"]["short"][0] / 0.29 - 1) < 0.05, f"short {c['types']['short']}")
 
 
+def test_calibrate_source():
+    import numpy
+    import torch
+
+    from awa_twin_apps.fitting import calibrate, trims
+    from pykern import pkunit
+
+    # two runs, each launch made from the source through its own response (one gun tilt, a laser offset each): the fit
+    # puts the beam where it was. The source itself is not recovered: the steady steering at DT1 and DT2 moves the beam
+    # as a launch does, so the priors share it out.
+    r = numpy.random.default_rng(4)
+    steps = []
+    for i in range(48):
+        s = ("YAG3", "YAG4", "YAG5")[i % 3]
+        steps.append(
+            {
+                "run": "a" if i % 2 else "b",
+                "screen": s,
+                "trims_a": {
+                    "DT5_strength_x": r.uniform(-0.6, 0.6),
+                    "DT5_strength_y": r.uniform(-0.6, 0.6),
+                    "DT8_strength_x": r.uniform(-0.6, 0.6) if s == "YAG5" else 0.0,
+                    "DT8_strength_y": r.uniform(-0.6, 0.6) if s == "YAG5" else 0.0,
+                },
+                "knobs": {"L4_P_actual": 0.0, "L6_P_actual": 0.0},
+                "position_mm": (0.0, 0.0),
+            }
+        )
+    runs = calibrate.runs(steps)
+    # rows x, y [mm], x', y' [mrad]; columns laser x, y [mm], gun pitch, yaw [mrad]: the twin's with the gun's solenoids
+    # on, and one with them off (no rotation)
+    response = numpy.array(
+        [
+            [[0.18, 0.46, -0.72, 0.37], [-0.46, 0.18, -0.37, -0.72], [-0.32, -0.86, 0.51, -0.11], [0.86, -0.32, 0.11, 0.49]],
+            [[0.9, 0.0, 0.0, 0.6], [0.0, 0.9, -0.6, 0.0], [-0.2, 0.0, 0.0, 1.0], [0.0, -0.2, -1.0, 0.0]],
+        ]
+    )
+    truth = {"DT5_strength_x": 0.29, "DT5_strength_y": 0.29, "DT8_strength_x": -0.6, "DT8_strength_y": 0.6}
+    gun = (0.8, -0.5)
+    laser = {"a": (0.6, -0.4), "b": (-0.3, 0.7)}
+    m = trims.model(per_a=truth, runs=runs, response=response)
+    with torch.no_grad():
+        m.model.gun.copy_(torch.tensor(gun))
+        m.model.laser.copy_(torch.tensor([laser[x] for x in runs]))
+        m.set(trims.inputs(steps, runs))
+        mu = m.get(["screen_mu"])["screen_mu"].numpy()
+    for s, p in zip(steps, mu):
+        s["position_mm"] = (float(p[0]), float(p[1]))
+    c, summary = calibrate.fit(steps, "lsq", tied=True, response=response)
+    pkunit.pkok(summary["source"], "summary {}", summary)
+    pkunit.pkok(summary["rms_mm"]["all"] < 0.1, "rms {}", summary["rms_mm"])
+    g = c["source"]["gun_mrad"]
+    pkunit.pkok(abs(g["pitch"]) > 0.1 and abs(g["yaw"]) > 0.1, "gun {}", g)
+    pkunit.pkeq(sorted(laser), sorted(c["source"]["laser_mm"]))
+    pkunit.pkeq(response.tolist(), [c["source"]["response"][k] for k in runs])
+    # the gun's tilt held (the beam's shape fixes it): only the laser's offsets are the source's parameters
+    q = calibrate._Problem(steps, True, response, gun=(0.1, -0.2))
+    pkunit.pkeq([0.1, -0.2], q.m.model.gun.detach().tolist())
+    pkunit.pkok(all(a is not q.m.model.gun for a in q.params), "the gun is fitted")
+    pkunit.pkeq(len(calibrate._Problem(steps, True, response).residuals()) - 2, len(q.residuals()))
+
+
 def test_sizes():
     """The size fit's measure of a beam (the synthetic camera, as the data) and its misses."""
     import numpy
@@ -150,7 +214,7 @@ def test_sizes():
     z = sizes.size(b, o)
     pkunit.pkok(abs(z[0] / 1.5 - 1) < 0.05 and abs(z[1] / 2.5 - 1) < 0.05, "{}", z)
     pkunit.pkeq(None, sizes.size(awa_twin.Beam(numpy.empty(0), numpy.empty(0), 0.0), o))
-    p = {k: 1.0 for k in sizes.PARAMETERS}
+    p = sizes.nominal()
     numpy.testing.assert_allclose(sizes._residuals(p, [o], [z]), [(z[0] - 1.5) / 0.15, (z[1] - 2.5) / 0.25] + [0] * len(sizes.PARAMETERS))
     # a beam the camera does not show costs ten errors a sigma; a parameter off by its prior one
     pkunit.pkeq([10.0, 10.0, 1.0], list(sizes._residuals({**p, "charge": 1.2}, [o], [None])[[0, 1, 5]].round(9)))
@@ -163,6 +227,11 @@ def test_sizes():
     z = sizes.size(d, {**o, "measure": "core", "counts": 2e6})
     pkunit.pkok(abs(z[0] / 2.0 - 1) < 0.05 and abs(z[1] / 2.0 - 1) < 0.05 and abs(z[2]) < 0.03, "{}", z)
     # the linacs' parameters act on the run's knobs: the linac solenoids' currents, the linacs' power (one off stays off)
+    # the gun's tilt is in mrad about 0: its knobs, its prior, its first simplex step
+    k = sizes._knobs({}, {**p, "gun_yaw": 0.3})
+    pkunit.pkeq((0.0, 0.3), (k["gun_pitch_mrad"], k["gun_yaw_mrad"]))
+    pkunit.pkeq(0.3, round(float(sizes._residuals({**p, "gun_yaw": 0.3}, [o], [z])[-1]), 9))
+    pkunit.pkeq([[0.0, 1.0], [0.2, 1.0], [0.0, 1.2]], sizes._simplex([0.0, 1.0], [False, False], ("gun_yaw", "charge")).round(9).tolist())
     k = sizes._knobs({"SolL1_current": 3.0, "SolM_current": 400.0, "L4_P_actual": 0.0}, {**p, "linac_sol": 1.5, "linac_gain": 1.1})
     pkunit.pkeq((4.5, 400.0, 0.0), (k["SolL1_current"], k["SolM_current"], k["L4_P_actual"]))
     pkunit.pkok(abs(k["L1_P_actual"] - 1.21) < 1e-12, "{}", k["L1_P_actual"])

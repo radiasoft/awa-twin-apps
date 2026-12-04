@@ -5,8 +5,9 @@ A step is left out when the data viewers do not trust it (`preprocess.Store`'s t
 it `untrusted` (a frame that may be stale), or when it has no beam. Its settings are what it logged, and what it did
 not log as at the latest earlier step of any run file that did (the centering runs log only the trims they move): the
 trims, quads and solenoids (`CARRIED`; a linac's power, and the charge, are each step's own: where the LLRF readbacks
-were not logged, the hints' state, `hints.llrf_not_logged()`); the trims in amperes, as their setpoints, so a fit's
-calibration is per ampere.
+were not logged, the hints' state, `hints.llrf_not_logged()`); where the hints give what a span of steps did not log
+(`hints.state_not_logged()`: the gun's solenoids and the charge), theirs; the trims in amperes, as their setpoints, so a
+fit's calibration is per ampere.
 
 :copyright: Copyright (c) 2026 RadiaSoft LLC.  All Rights Reserved.
 :license: http://www.apache.org/licenses/LICENSE-2.0.html
@@ -45,7 +46,7 @@ def load(data: pathlib.Path, screens=None) -> list:
                 history[k] = v
         if not _usable(step, m, trust) or (screens and m["twin_screen"] not in screens):
             continue
-        k = {**history, **_linacs(m)}
+        k = {**history, **_linacs(m), **hints.state_not_logged(datetime.datetime.fromtimestamp(m["time"]))}
         res.append(
             {
                 "scan": name,
