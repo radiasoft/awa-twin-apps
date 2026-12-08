@@ -21,7 +21,8 @@ cavities:
     controls_information:
       PVs:
         amplitude: LLRF:K1:AmpRBV
-        phase: LLRF:K1:PhRBV
+        phase: LLRF:K1:PhSet
+        phase_fbenb: AWALLRF:K1:EnableFC
         rf_enable: XXXX
         mode_config: XXXX
       control_name: G4
@@ -47,10 +48,10 @@ cavities:
     controls_information:
       PVs:
         amplitude: LLRF:K3:AmpRBV
-        phase: LLRF:K3:PhRBV
+        phase: LLRF:K3:PhSet
         rf_enable: XXXX
         mode_config: XXXX
-      control_name: Linac3&4
+      control_name: Linac3&5
     metadata:
       area: Zone_1
       beam_path: ['Straight_Through', 'EEX']
@@ -60,10 +61,10 @@ cavities:
     controls_information:
       PVs:
         amplitude: LLRF:K4:AmpRBV
-        phase: LLRF:K4:PhRBV
+        phase: LLRF:K4:PhSet
         rf_enable: XXXX
         mode_config: XXXX
-      control_name: Linac5&6
+      control_name: Linac4&6
     metadata:
       area: Zone_1
       beam_path: ['Straight_Through', 'EEX']
@@ -487,11 +488,15 @@ screens:
       video_number: 0
       n_col: 640
       n_row: 480
-      resolution: 0.11597833344650466
+      n_bits: 10  # camera bit depth: saturated at 2**n_bits - 1
+      gain: null
+      orientation: null  # where the screen's top is in the raw image: up / down / left / right
+      filter: null  # e.g. ND1
+      resolution: 0.1149846593
       center:
-      - 315
-      - 196
-      radius: 215.55750334635843
+      - 357.168181
+      - 231.9669538
+      radius: 217.4203077
       trigger_mode: trigger  # trigger
       sum_l_meters: 3.0099
 
@@ -508,6 +513,10 @@ screens:
       video_number: 1
       n_col: 640
       n_row: 480
+      n_bits: 10  # camera bit depth: saturated at 2**n_bits - 1
+      gain: null
+      orientation: null  # where the screen's top is in the raw image: up / down / left / right
+      filter: null  # e.g. ND1
       resolution: 0.12263045835663662
       center:
       - 395.13044195280224
@@ -529,6 +538,10 @@ screens:
       video_number: 2
       n_col: 640
       n_row: 480
+      n_bits: 10  # camera bit depth: saturated at 2**n_bits - 1
+      gain: null
+      orientation: null  # where the screen's top is in the raw image: up / down / left / right
+      filter: null  # e.g. ND1
       resolution: 0.1226304583
       center:
       - 387.4076531920769

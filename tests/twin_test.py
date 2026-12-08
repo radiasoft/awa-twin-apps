@@ -4,6 +4,66 @@
 _TWIN_PARTICLES = 300
 
 
+def test_gun_3d():
+    """AWA's 3D gun map converted (utils/field_maps_3d.py) and built (zone_model._gun_3d): cropped to the cathode's
+    side, scaled to the 1D gun's peak and turned to its phase, an RF_FieldMap_1d of the same on-axis Ez"""
+    import importlib.util
+    import pathlib
+    import sys
+
+    import numpy
+    from pykern import pkunit
+    from pykern.pkcollections import PKDict
+
+    from awa_twin_apps import twin
+
+    sys.path.insert(0, str(twin.twin_dir(None)))
+    import RF_Track as rft
+    import zone_model
+
+    u = importlib.util.spec_from_file_location(
+        "field_maps_3d", pathlib.Path(__file__).parents[1] / "utils" / "field_maps_3d.py"
+    )
+    c = importlib.util.module_from_spec(u)
+    u.loader.exec_module(c)
+    d = pathlib.Path(pkunit.empty_work_dir())
+    # a 10 mm grid, x and y +-30 mm, z +-20 mm: Ez on the cathode's side only, turned 0.7 rad, B a standing wave's
+    g = numpy.linspace(-0.03, 0.03, 7), numpy.linspace(-0.03, 0.03, 7), numpy.linspace(-0.02, 0.02, 5)
+    x, y, z = (a.ravel() for a in numpy.meshgrid(*g, indexing="ij"))
+    ez = 3e7 * numpy.cos(z / 0.04) * (1 - (x**2 + y**2)) * numpy.exp(0.7j)
+
+    def _write(behind):
+        e = numpy.where((z >= 0) | behind, ez, 0)
+        for n, f in (("E", [0 * e, 0 * e, e]), ("B", [1e-9j * e, 0 * e, 0 * e])):
+            a = numpy.column_stack([x, y, z, *(v.real for v in f), *(v.imag for v in f)])
+            (d / c.FILES[n]).write_text(
+                "x y z ...\n7 7 5\n" + "\n".join(" ".join(f"{v:.9g}" for v in r) for r in a) + "\n"
+            )
+
+    _write(False)
+    f = numpy.load(c.convert(d, d / "out"))
+    # +-20 mm of 10 mm steps, and z from the cathode
+    pkunit.pkeq((5, 5, 3, 3), f["E"].shape)
+    pkunit.pkeq(-0.02, round(float(f["x0_m"]), 9))
+    s = PKDict(rescale_mode="peak", target_field=8e7, cubic=False, frequency_hz=1.3e9, phase_deg=0.0)
+    e = zone_model._gun_3d(s, d / "out")
+    o = rft.RF_FieldMap_1d((8e7 * numpy.cos(g[2][2:] / 0.04)).astype(complex), 0.01, 0.02, 1.3e9, +1)
+    for t in (0.0, 50.0, 100.0):
+        pkunit.pkok(
+            abs(e.get_field(0, 0, 5, t)[0][2] - o.get_field(0, 0, 5, t)[0][2]) < 1e-3 * 8e7,
+            "t={} 3d={} 1d={}",
+            t,
+            e.get_field(0, 0, 5, t)[0],
+            o.get_field(0, 0, 5, t)[0],
+        )
+    with pkunit.pkexcept(ValueError):
+        zone_model._gun_3d(PKDict(s, rescale_mode="factor"), d / "out")
+    # field behind the cathode is not dropped
+    _write(True)
+    with pkunit.pkexcept(ValueError):
+        c.convert(d, d / "out")
+
+
 def test_image_stats():
     import numpy
     from pykern import pkunit
@@ -33,6 +93,39 @@ def test_image_stats():
     # one bright pixel: a beam of no size
     s = twin.image_stats(numpy.where((y == 100) & (x == 150), 31.0, 30.0), 0.05)
     pkunit.pkeq((1.0, 0.0), (s["counts"], s["rms_y_mm"]))
+
+
+def test_misalignments():
+    """A quad offset 1 mm steers the beam by its kick, and a roll couples the planes; a misalignment the twin cannot
+    have is refused before it builds. Two builds and two tracks of 300 macroparticles, about 40 s: only with
+    `$AWA_TWIN_TEST` set."""
+    import os
+
+    import pytest
+    from pykern import pkunit
+
+    from awa_twin_apps import twin
+
+    with pkunit.pkexcept("not an element of the twin"):
+        twin.Twin(n_particles=300, misalignments={"DQ99": {"dx_mm": 1.0}})
+    with pkunit.pkexcept("not one of"):
+        twin.Twin(n_particles=300, misalignments={"DQ1": {"dx": 1.0}})
+    with pkunit.pkexcept("gun's tilt is its own"):
+        twin.Twin(n_particles=300, misalignments={"Gun": {"dx_mm": 1.0}})
+    if not os.environ.get("AWA_TWIN_TEST"):
+        pytest.skip("the twin's tracking: set $AWA_TWIN_TEST")
+    k = {"DQ1_K1": 2.0}
+    a = twin.Twin(n_particles=300, threads=4).run(k, "YAG5")
+    t = twin.Twin(n_particles=300, threads=4, misalignments={"DQ1": {"dx_mm": 1.0, "roll_mrad": 100.0}})
+    b = t.run(k, "YAG5")
+    # thin lens: K1 L dx over the drift to YAG5 (DQ1 0.1016 m long, its centre 4.28 m before YAG5): 0.86 mm
+    p = t.positions()
+    e = 2.0 * 0.1016 * 1.0 * (p["YAG5"] - p["DQ1"] - 0.0508)
+    d = b.x_mm.mean() - a.x_mm.mean()
+    pkunit.pkok(abs(d / e - 1) < 0.15, "DQ1 1 mm off moved the beam {} mm, the kick's {}", d, e)
+    # the roll couples the beam's large y into x
+    pkunit.pkok(b.x_mm.std() > 2 * a.x_mm.std(), "the roll did not couple: x rms {} {}", a.x_mm.std(), b.x_mm.std())
+    pkunit.pkeq({"DQ1": {"dx_mm": 1.0, "roll_mrad": 100.0}}, t.misalignments)
 
 
 def test_particle_stats_and_render():
@@ -143,7 +236,7 @@ def test_settings_run():
             "magnets/XCZ1001/bctrl": numpy.array([-1.0, -1.0]),
             "magnets/YCZ1003/bctrl": numpy.array([0.5, 0.5]),
             "magnets/XCZ2001/bctrl": numpy.array([2.0, 2.0]),
-            # zone 2's trims and quads (K1 from the readback); XCZ2002 is DT8's y (`pv_map.RUN_TRIMS`)
+            # zone 2's trims and quads (K1 from the readback); XCZ2001 and XCZ2002 are DT7's and DT8's y (`pv_map.RUN_TRIMS`)
             "magnets/XCZ2002/bctrl": numpy.array([1.0, 1.0]),
             "magnets/QDZ2001/bact": numpy.array([0.0, 0.0]),
             "magnets/QDZ2004/bact": numpy.array([0.04, 0.04]),
@@ -161,7 +254,7 @@ def test_settings_run():
             "SolL2_current": 1.5,
             "DT1_strength_x": -k,
             "DT3_strength_y": 0.5 * k,
-            "DT7_strength_x": 2.0 * k,
+            "DT7_strength_y": 2.0 * k,
             "DT8_strength_y": k,
             "DQ1_K1": 0.0,
             "DQ4_K1": 0.04 * pv_map.QUAD_K1_PER_UNIT,
@@ -217,7 +310,7 @@ def test_twin_run():
     d = t.defaults()
     pkunit.pkeq(list(twin.KNOBS), list(d))
     pkunit.pkeq(
-        (550.0, 440.0, 1.0, twin.GUN_ZERO_CROSSING_DEG + 27.3, 1000.0),
+        (550.0, 440.0, 1.0, twin.GUN_ZERO_CROSSING_DEG + 50.0, 1000.0),
         (
             d["SolBF_current"],
             d["SolM_current"],

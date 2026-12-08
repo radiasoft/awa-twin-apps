@@ -1,0 +1,56 @@
+# The virtual accelerator's behaviour (`awa_twin_apps.va.ioc.load_config()`). `awa-virtual-accelerator --config FILE`
+# overlays FILE on this: give only what changes; a key not here is an error. Sources: AWA's notes for RadiaSoft
+# ("the notes") and the 2026-11-19 data.
+
+# A magnet's output reaches a new setpoint this long [s] after it is written, by its kind (the notes: solenoids
+# "nearly instantaneously", quads and dipoles "within 1 s"; a trim as awa_tools' mock's).
+settle_s:
+  solenoid: 0.1
+  quad: 1.0
+  dipole: 1.0
+  trim: 1.0
+
+# A magnet's or mirror's tolerance where awa_tools' YAML gives none (awa_tools' device_checks'). Its readback's noise
+# is a tenth of its tolerance.
+tolerance: 0.001
+
+# A trim's readback sits this far [A] above its output, each trim its own, drawn uniformly in the range (the notes:
+# "tend to overestimate"; the 2026-11-19 trims' readbacks sat 0.05-0.1 A off their setpoints).
+trim_readback_offset_a: [0.05, 0.1]
+
+# A mirror's speed [units/s], as awa_tools' mock's (the notes: 3-15 s a move).
+mirror_units_per_s: 0.05
+
+# A mirror turning back goes past and returns to take up its backlash: this much longer [s] (the notes: "~10 s").
+mirror_backlash_s: 10.0
+
+# An air actuator's time [s] to put a YAG in and to take it out (the notes; nothing reads back where it is).
+screen_in_s: 5.0
+screen_out_s: 2.5
+
+# The camera's frame period [s]: the frame grabber triggered at the beam's rate.
+frame_period_s: 0.5
+
+# The beam's shot-to-shot position spread [mm] [x, y] at a fixed setting, by twin screen (the 2026-11-19 data's, from
+# the fresh shots' spread about each step's mean). A screen left out has none.
+jitter_mm:
+  YAG2: [0.30, 0.44]
+  YAG3: [0.29, 0.20]
+  YAG4: [0.30, 0.0]
+  YAG5: [0.76, 0.59]
+
+# The ICT's shot-to-shot charge spread, a fraction drawn uniformly either side of the starting step's charge
+# (2026-11-19: 1.97 +- 0.34 nC over centering_DYG1_20261119_215101).
+charge_jitter: 0.17
+
+# The starting state's overrides of the starting step's: a magnet's setpoint [A] by device name (as `--set`), e.g.
+#   magnets: {XCZ1001: 0.3}
+start:
+  magnets: {}
+
+# The twin's elements moved and rotated from their places (`awa_twin.Twin`'s `misalignments`): {element: {dx_mm,
+# dy_mm, dz_mm, roll_mrad, pitch_mrad, yaw_mrad}}, any left out 0. Any element of the twin but the gun; dz_mm is an
+# error in the drifts' lengths either side. E.g.
+#   DQ1: {dx_mm: 0.5, roll_mrad: 2}
+#   SolL1: {dy_mm: -0.3, pitch_mrad: 0.5}
+misalignments: {}

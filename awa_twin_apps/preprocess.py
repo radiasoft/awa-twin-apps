@@ -36,8 +36,9 @@ import numpy
 from awa_twin_apps import beam_image, hints, pv_map, scans
 from awa_twin_apps import twin as awa_twin
 
-# what the files' directory beside the data is called: `<data dir><DIR_SUFFIX>`
-DIR_SUFFIX = "-preprocessed"
+# what the files' directory beside the data is called: `<data dir><DIR_SUFFIX>`, a shared data directory's
+# `<name>-data` as `<name><DIR_SUFFIX>` (awa-data's awa-preprocessed)
+DIR_SUFFIX = scans.PREPROCESSED_SUFFIX
 # how a step is measured (`beam_image.cleaner()`'s opts): the dataset's beam-away background (the frame's level where the
 # beam did not move away enough), the hot and dead pixels fixed (they change sizes by 3-12% on a few steps)
 MEASURED = ("away", True)
@@ -128,9 +129,10 @@ class Store:
 
 
 def default_dir(data) -> pathlib.Path:
-    """The directory beside `data` the files are kept in: `<data><DIR_SUFFIX>`."""
+    """The directory beside `data` the files are kept in: `<data><DIR_SUFFIX>`, or `<name><DIR_SUFFIX>` for
+    `<name>-data` (awa-data's awa-preprocessed)."""
     d = pathlib.Path(data).resolve()
-    return d.parent / (d.name + DIR_SUFFIX)
+    return d.parent / (d.name.removesuffix("-data") + DIR_SUFFIX)
 
 
 def implementation() -> str:
@@ -215,6 +217,20 @@ def measure(step: scans.Step, static: dict) -> tuple:
     clean, _ = beam_image.cleaner(r, m, MEASURED, static)
     p, o = beam_image.shot_positions(r, m, clean)
     return _measured(step, r, clean, beam_image.improved(r, m, clean, p, o), _positioned(r, static))
+
+
+def missing(data, out=None) -> str | None:
+    """None if every dataset of `data` has its files (`awa-preprocess`'s, in `out`, default `default_dir(data)`) and
+    they are fresh, else what to run: the viewers need them made ahead, and do not make them themselves (each viewer is
+    a process, and two would make the same files at once)."""
+    s = Store(data, out)
+    d = scans.datasets(s.data)
+    n = [k for k, v in d.items() if not all(_fresh(p, v) for p in _paths(s, k))]
+    if not n:
+        return None
+    return (
+        f"{len(n)} of {len(d)} datasets not preprocessed or stale (e.g. {n[0]}): run `awa-preprocess {data}` first"
+    )
 
 
 def stack(m: dict) -> dict | None:
@@ -318,7 +334,7 @@ def _make(data, out, name: str, force: bool) -> str:
     and the tables of `PREPARED_TABLES`."""
     s = Store(data, out)
     steps = scans.datasets(s.data)[name]
-    p = [s._path(name, ".frames"), s._path(name, "")] + [s._path(name, _table_kind(o, f)) for o, f in PREPARED_TABLES]
+    p = _paths(s, name)
     if force:
         for x in p:
             x.unlink(missing_ok=True)
@@ -379,6 +395,14 @@ def _measured(step: scans.Step, r: scans.StepData, clean, imp: dict | None, posi
         stack=None if imp is None else {"position": imp["position"], "shots": imp["shots"]},
     )
     return res, i.astype(numpy.float32), full.astype(numpy.float32)
+
+
+def _paths(store: Store, name: str) -> list:
+    """The files `awa-preprocess` makes of dataset `name` in `store` (`_make()`): its frames, its measurement and the
+    tables of `PREPARED_TABLES`."""
+    return [store._path(name, ".frames"), store._path(name, "")] + [
+        store._path(name, _table_kind(o, f)) for o, f in PREPARED_TABLES
+    ]
 
 
 def _positioned(r: scans.StepData, static: dict) -> dict | None:

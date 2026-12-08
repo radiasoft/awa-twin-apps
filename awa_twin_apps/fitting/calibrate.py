@@ -8,7 +8,9 @@ kick, its `TorchAffineTransform`'s offset), each screen's offset, and the source
 hints' group of runs at one state: the laser may move between runs) and one tilt of the gun for all of them. With
 `tied`, one kick per ampere for each trim type (short, long) in place of one per trim plane, each plane's sign the
 hints' (`hints.trim_sign()`); a plane the data does not vary takes its type's fitted kick too (DT7's the long trims',
-not `pv_map.TRIM_T_MM_PER_A`).
+not `pv_map.TRIM_T_MM_PER_A`). With `per_day` (trim types, e.g. short), a tied fit's gain of each of those types is
+one per day of the steps (`_day()`), the rest shared: what changes from day to day (the beam's energy at the trims, until
+the LLRF is calibrated) apart from what does not.
 
 Each gain starts at its type's kick per ampere with its plane's sign (`pv_map.TRIM_T_MM_PER_A` where the type's is not
 known), so no fit has to carry a gain through zero, and each parameter is held toward its start by a prior, so one the
@@ -28,11 +30,13 @@ With `gun` (pitch, yaw [mrad]: the beam's shape fixes it, `sizes.py`'s `gun_pitc
 cannot tell from the steering) the gun's tilt is held there and only the laser's offsets are fitted for the source.
 The command holds it at 0 (`--gun`'s default; `--fit-gun` fits it): no fit has found one (the size fit's, 2026-12-02,
 0.011 mrad, about none; the centroids cannot tell it from DT1's and DT2's steering).
+The steps are the data's less a solenoid scan's (`steady()`: those whose gun solenoids are off their run's setting)
+and those with a quad on before their screen.
 With `hold_steering` (trims, e.g. DT2: never powered in the data, its steering cannot be told from DT1's and the
 source's) those trims' steering is held at 0; the command holds the hints' (`hints.steering_held()`) unless told.
 
-Usage: awa-calibrate-trims DATA OUT.json [--method lsq|adam|nm] [--steps N] [--tied] [--particles N]
-    [--gun PITCH YAW | --fit-gun] [--hold-steering TRIM ...]
+Usage: awa-calibrate-trims DATA... OUT.json [--method lsq|adam|nm] [--steps N] [--tied [--per-day TYPE ...]]
+    [--particles N] [--gun PITCH YAW | --fit-gun] [--hold-steering TRIM ...] [--misalign ELEMENT ...]
 
 :copyright: Copyright (c) 2026 RadiaSoft LLC.  All Rights Reserved.
 :license: http://www.apache.org/licenses/LICENSE-2.0.html
@@ -60,9 +64,16 @@ from awa_twin_apps.fitting import source as fit_source, steps as fit_steps, trim
 GAIN_PRIOR = 0.5
 GUN_PRIOR_MRAD = 2.0
 LASER_PRIOR_MM = 2.0
+# The prior's width on an element's offset [mm] (`--misalign`): the linac solenoids', linacs' and quads' surveyed
+# alignment is not known to us; a millimetre is a common tolerance.
+MISALIGN_PRIOR_MM = 1.0
 # The least range [A] of a trim plane's currents over the steps for its kick per ampere to be fitted.
 MIN_RANGE_A = 0.1
 OFFSET_PRIOR_MM = 1.0
+# The most |K1| [1/m^2] of a quad before a step's screen for a trims' fit (`steady()`): a quad that is on moves the beam
+# by its offset, which the trims' model does not have (2026-12-03's quad scans, and DQ5 at 15 in the centering run's
+# YAG5 steps at 20:48, missed by 4-10 mm on DYG5); off, their readbacks read within 0.03.
+QUAD_K1_OFF = 0.05
 STEERING_PRIOR_T_MM = 0.3
 
 
@@ -74,25 +85,34 @@ def fit(
     response=None,
     gun: tuple | None = None,
     hold_steering: tuple = (),
+    misaligned: tuple = (),
+    per_day: tuple = (),
 ) -> tuple:
-    """(the calibration, a summary) of `steps` (`steps.load()`'s) by `method`, with one gain per trim type if `tied`,
+    """(the calibration, a summary) of `steps` (`steps.load()`'s) by `method`, with one gain per trim type if `tied`
+    (one per day for the types `per_day`),
     each run's launch from the source if `response` (`source.responses()` of `runs()`; else no launch), the gun's tilt
-    held at `gun` (pitch, yaw [mrad]) if given, the steering of the trims `hold_steering` held at 0; the calibration
+    held at `gun` (pitch, yaw [mrad]) if given, the steering of the trims `hold_steering` held at 0, the elements
+    `misaligned` (`trims.MISALIGNABLE`) offset, their offsets fitted (`misalign_mm`); the calibration
     is `trims.parameters()` with `fitted` (the trim planes fitted), `per_a_sigma` (each fitted gain's standard error)
-    and, if `tied`, `types` {type: [kick per ampere, its standard error]}; the summary {method, tied, source, seconds,
-    rms_mm (each screen's and all), steps, gun_fixed (`gun`, or None), steering_held (`hold_steering`)}.
+    and, if `tied`, `types` {type: [kick per ampere, its standard error]} (a `per_day` type's the latest day's) and
+    `days` {type: {day: [kick per ampere, its standard error]}} for the `per_day` types; the summary {method, tied,
+    source, seconds, rms_mm (each screen's and all, and each day's), steps, gun_fixed (`gun`, or None), steering_held
+    (`hold_steering`), misaligned, per_day}.
 
     Raises:
-        ValueError: `tied` with `adam`
+        ValueError: `tied` with `adam`, or `per_day` not `tied`
     """
     if tied and method == "adam":
         raise ValueError("a tied fit is by lsq or nm (calibrate_model sets the inputs once)")
-    p = _Problem(steps, tied, response, gun, hold_steering)
+    if per_day and not tied:
+        raise ValueError("per_day is a tied fit's")
+    p = _Problem(steps, tied, response, gun, hold_steering, misaligned, per_day)
     t0 = time.time()
     {"lsq": _lsq, "adam": _adam, "nm": _nm}[method](p, max_steps)
     with torch.no_grad():
         r = p.residuals().numpy()[: 2 * len(steps)].reshape(-1, 2)
     scr = numpy.array([s["screen"] for s in steps])
+    d = numpy.array([_day(s) for s in steps]) if per_day else None
     summary = {
         "method": method,
         "tied": tied,
@@ -100,9 +120,12 @@ def fit(
         "gun_fixed": None if gun is None else [float(v) for v in gun],
         "seconds": round(time.time() - t0, 1),
         "steering_held": list(hold_steering),
+        "misaligned": list(misaligned),
+        "per_day": list(per_day),
         "steps": len(steps),
         "rms_mm": {
             **{s: float(numpy.sqrt((r[scr == s] ** 2).sum(axis=1).mean())) for s in trims.SCREENS if (scr == s).any()},
+            **({} if d is None else {x: float(numpy.sqrt((r[d == x] ** 2).sum(axis=1).mean())) for x in p.days}),
             "all": float(numpy.sqrt((r**2).sum(axis=1).mean())),
         },
     }
@@ -111,11 +134,19 @@ def fit(
 
 def main():
     a = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    a.add_argument("data", type=pathlib.Path, help="the directory of the (repaired) run files")
+    a.add_argument("data", type=pathlib.Path, nargs="+", help="the directories of the (repaired) run files, fitted together")
     a.add_argument("out", type=pathlib.Path, help="the calibration file to write (JSON)")
     a.add_argument("--method", choices=("lsq", "adam", "nm"), default="lsq")
     a.add_argument("--steps", type=int, help="the most iterations (method's default)")
     a.add_argument("--tied", action="store_true", help="one kick per ampere for each trim type, the hints' signs")
+    a.add_argument(
+        "--per-day",
+        nargs="+",
+        default=(),
+        choices=("long", "short"),
+        metavar="TYPE",
+        help="with --tied: one kick per ampere per day of the data for these trim types (short, long)",
+    )
     a.add_argument(
         "--particles",
         type=int,
@@ -145,22 +176,45 @@ def main():
         metavar="TRIM",
         help="hold these trims' steering at 0 (default the hints' steering_held: %(default)s; none if given none)",
     )
+    a.add_argument(
+        "--misalign",
+        nargs="*",
+        default=(),
+        choices=trims.MISALIGNABLE,
+        metavar="ELEMENT",
+        help="fit these elements' offsets (x, y): linac solenoids, linacs, zone 2's quads (%(choices)s)",
+    )
     o = a.parse_args()
+    if o.per_day and not o.tied:
+        a.error("--per-day needs --tied")
     if o.fit_gun:
         o.gun = None
-    s = fit_steps.load(o.data, trims.SCREENS)
+    s = steady(
+        sorted((x for d in o.data for x in fit_steps.load(d, trims.SCREENS)), key=lambda x: x["time"]),
+        tuple(o.misalign),
+    )
     c, summary = fit(
-        s, o.method, o.steps, o.tied, fit_source.responses(s, runs(s), o.particles), o.gun, tuple(o.hold_steering)
+        s,
+        o.method,
+        o.steps,
+        o.tied,
+        fit_source.responses(s, runs(s), o.particles),
+        o.gun,
+        tuple(o.hold_steering),
+        tuple(o.misalign),
+        tuple(o.per_day),
     )
     o.out.write_text(
         json.dumps(
             {
                 "kind": "trims",
                 "made": datetime.datetime.now().isoformat(timespec="seconds"),
-                "data": str(o.data.resolve()),
+                "data": [str(d.resolve()) for d in o.data],
                 "model": f"fitting.trims.TrimModel from {trims.HANDOVER}, the launch from the source"
                 + ("" if o.gun is None else f", the gun's tilt held at {o.gun[0]}, {o.gun[1]} mrad")
-                + ("" if not o.hold_steering else f", steering held at 0 at {', '.join(o.hold_steering)}"),
+                + ("" if not o.hold_steering else f", steering held at 0 at {', '.join(o.hold_steering)}")
+                + ("" if not o.misalign else f", offset {', '.join(o.misalign)}")
+                + ("" if not o.per_day else f", a kick per ampere per day for {', '.join(o.per_day)}"),
                 **c,
                 "summary": summary,
             },
@@ -179,10 +233,38 @@ def runs(steps: list) -> tuple:
     return ("all",)
 
 
+def steady(steps: list, misaligned: tuple = ()) -> list:
+    """`steps` less those whose gun solenoids are off their run's setting (the median of its steps') by more than
+    `source.SETTING_A`: a solenoid scan's steps (2026-12-03's MSol and BAX scans), whose launch changes with them, where
+    a run has one source response; and less those with a quad before their screen on (`QUAD_K1_OFF`) that is not
+    `misaligned` (a fit's offset quads, whose offsets move the beam as the model has it)."""
+    k = fit_source.GUN_SOLENOIDS
+    m = {
+        r: numpy.median([[s["knobs"][n] for n in k] for s in steps if s.get("run", "all") == r], axis=0)
+        for r in runs(steps)
+    }
+    q = _quads_before()
+    return [
+        s
+        for s in steps
+        if all(abs(s["knobs"].get(f"{n}_K1", 0.0)) <= QUAD_K1_OFF for n in q[s["screen"]] if n not in misaligned)
+        and all(abs(s["knobs"][n] - m[s.get("run", "all")][i]) <= fit_source.SETTING_A for i, n in enumerate(k))
+    ]
+
+
 class _Problem:
     """A trims' fit: the model, its inputs and targets, what is fitted (`params`), its residuals, its calibration."""
 
-    def __init__(self, steps: list, tied: bool, response=None, gun=None, hold_steering: tuple = ()):
+    def __init__(
+        self,
+        steps: list,
+        tied: bool,
+        response=None,
+        gun=None,
+        hold_steering: tuple = (),
+        misaligned: tuple = (),
+        per_day: tuple = (),
+    ):
         r = runs(steps)
         self.x = trims.inputs(steps, r)
         self.tgt = torch.tensor([s["position_mm"] for s in steps], dtype=torch.float64)
@@ -195,11 +277,24 @@ class _Problem:
         self.types = sorted({self.kind[n][0] for n in self.free}) if tied else []
         # the planes a tied fit's type gains drive: every plane of a fitted type, varied or not
         self.typed = [n for n in knobs if self.kind[n][0] in self.types]
-        self.m = trims.model(per_a={**start, **{n: 1.0 for n in self.typed}}, runs=r, response=response)
+        # the days of the steps (none unless `per_day`), each step's, and the gains fitted: each type's, or for a
+        # `per_day` type one per day (`labels`, of type `label_types`); `label_of[t][day]` the gain of type t that day
+        self.days = sorted({_day(s) for s in steps}) if per_day else []
+        self.day = torch.tensor([self.days.index(_day(s)) for s in steps] if per_day else [0] * len(steps))
+        self.labels, self.label_types, self.label_of = [], [], {}
+        for t in self.types:
+            n = len(self.days) if t in per_day else 1
+            i = len(self.labels)
+            self.labels += [f"{t} {d}" for d in self.days] if t in per_day else [t]
+            self.label_types += [t] * n
+            self.label_of[t] = torch.tensor(list(range(i, i + n)) if n > 1 else [i] * max(1, len(self.days)))
+        self.m = trims.model(
+            per_a={**start, **{n: 1.0 for n in self.typed}}, runs=r, response=response, misaligned=misaligned
+        )
         for n, t in self.m.transforms.items():
             t.scale.requires_grad_(n in self.free and not tied)
         self.factors = torch.nn.Parameter(
-            torch.tensor([self._type_start(t) for t in self.types], dtype=torch.float64)
+            torch.tensor([self._type_start(t) for t in self.label_types], dtype=torch.float64)
         )
         g = [self.factors] if tied else [self.m.transforms[n].scale for n in self.free]
         self.steering = [self.m.transforms[n].offset for n in knobs if n.split("_")[0] not in hold_steering]
@@ -209,29 +304,41 @@ class _Problem:
             with torch.no_grad():
                 m.gun.copy_(torch.as_tensor(gun, dtype=torch.float64))
         s = [] if m.response is None else [m.laser] + ([] if self.gun_fixed else [m.gun])
-        self.params = g + [m.offsets, *s] + self.steering
+        self.params = g + [m.offsets, *s] + self.steering + ([m.misalign] if misaligned else [])
 
     def calibration(self) -> dict:
-        """`trims.parameters()` with the fitted gains (a tied fit's: each plane's type's, with its sign), `fitted`,
-        `per_a_sigma`, and `types` for a tied fit."""
+        """`trims.parameters()` with the fitted gains (a tied fit's: each plane's type's, with its sign; a `per_day`
+        type's the latest day's), `fitted`, `per_a_sigma`, `misalign_sigma_mm` if elements are offset, and `types` (and
+        `days` for the `per_day` types) for a tied fit."""
         c = trims.parameters(self.m)
         s = self.sigmas()
+        if self.m.model.misaligned:
+            # POSIT: the offsets are the last of `params`
+            v = numpy.sqrt(numpy.diag(self._covariance())[-2 * len(self.m.model.misaligned) :]).reshape(-1, 2)
+            c["misalign_sigma_mm"] = {e: [float(x) for x in v[i]] for i, e in enumerate(self.m.model.misaligned)}
         if not self.tied:
             return {**c, "fitted": self.free, "per_a_sigma": dict(zip(self.free, s))}
-        f = {t: float(self.factors[i].detach()) for i, t in enumerate(self.types)}
-        k = {n: self.kind[n][2] * f[self.kind[n][0]] for n in self.typed}
+        # each type's [gain, its standard error] on the latest day (its only one if not `per_day`)
+        f = {t: [float(self.factors[int(self.label_of[t][-1])].detach()), s[int(self.label_of[t][-1])]] for t in self.types}
+        k = {n: self.kind[n][2] * f[self.kind[n][0]][0] for n in self.typed}
+        d = {
+            t: {x: [float(self.factors[int(i)].detach()), s[int(i)]] for x, i in zip(self.days, self.label_of[t])}
+            for t in self.types
+            if len(set(self.label_of[t].tolist())) > 1
+        }
         return {
             **c,
             "per_a": {**c["per_a"], **k},
             "fitted": self.free,
-            "per_a_sigma": {n: s[self.types.index(self.kind[n][0])] for n in self.free},
-            "types": {t: [f[t], s[i]] for i, t in enumerate(self.types)},
+            "per_a_sigma": {n: f[self.kind[n][0]][1] for n in self.free},
+            "types": f,
+            **({"days": d} if d else {}),
         }
 
     def residuals(self) -> torch.Tensor:
         """Each step's miss [mm] (x, y), then the priors' (`_priors()`)."""
         if self.tied:
-            x = {n: self.x[n] * self.kind[n][2] * self.factors[self.types.index(self.kind[n][0])]
+            x = {n: self.x[n] * self.kind[n][2] * self.factors[self.label_of[self.kind[n][0]][self.day]]
                  if n in self.typed else v for n, v in self.x.items()}
         else:
             x = self.x
@@ -239,22 +346,28 @@ class _Problem:
         return torch.cat([(self.m.get(["screen_mu"])["screen_mu"] - self.tgt).reshape(-1), self._priors()])
 
     def sigmas(self) -> list:
-        """Each fitted gain's (or type's) standard error [T mm/A]: from the residuals' Jacobian J at the fit (the priors'
+        """Each fitted gain's (or type's, `labels`') standard error [T mm/A]: from the residuals' Jacobian J at the fit (the priors'
         rows included), the covariance (J^T J)^-1 s^2, s^2 the residuals' sum of squares over their count less the
+        parameters'."""
+        c = self._covariance()
+        return [float(numpy.sqrt(c[i, i])) for i in range(len(self.labels) if self.tied else len(self.free))]
+
+    def _covariance(self) -> numpy.ndarray:
+        """The fitted parameters' covariance (`params`' order, flattened): (J^T J)^-1 s^2, J the residuals' Jacobian at
+        the fit (the priors' rows included), s^2 the residuals' sum of squares over their count less the
         parameters'."""
         r = self.residuals()
         j = _jacobian(r, self.params)
         rr = r.detach().numpy()
-        c = numpy.linalg.pinv(j.T @ j) * (rr @ rr) / max(1, len(rr) - j.shape[1])
-        return [float(numpy.sqrt(c[i, i])) for i in range(len(self.types) if self.tied else len(self.free))]
+        return numpy.linalg.pinv(j.T @ j) * (rr @ rr) / max(1, len(rr) - j.shape[1])
 
     def _priors(self) -> torch.Tensor:
         """The priors' residuals: each fitted gain's (or type's) magnitude's against its type's (`GAIN_PRIOR`; none for
         a type whose kick is not known), each offset's (`OFFSET_PRIOR_MM`), each steering
         kick's not held (`STEERING_PRIOR_T_MM`), and with a source response each laser offset's (`LASER_PRIOR_MM`) and the gun's
-        tilt's (`GUN_PRIOR_MRAD`; none if it is held)."""
+        tilt's (`GUN_PRIOR_MRAD`; none if it is held), each misaligned element's offset's (`MISALIGN_PRIOR_MM`)."""
         if self.tied:
-            g = [(self.factors[i].abs() / k - 1) / GAIN_PRIOR for i, t in enumerate(self.types)
+            g = [(self.factors[i].abs() / k - 1) / GAIN_PRIOR for i, t in enumerate(self.label_types)
                  if (k := self._type_kick(t))]
         else:
             g = [(self.m.transforms[n].scale.abs() / self.kind[n][1] - 1) / GAIN_PRIOR for n in self.free
@@ -264,8 +377,9 @@ class _Problem:
         l = [] if m.response is None else [m.laser.reshape(-1) / LASER_PRIOR_MM]
         if m.response is not None and not self.gun_fixed:
             l.append(m.gun / GUN_PRIOR_MRAD)
-        s = torch.stack(self.steering) / STEERING_PRIOR_T_MM
-        return torch.cat([*([torch.stack(g)] if g else []), o, *l, s])
+        s = [torch.stack(self.steering) / STEERING_PRIOR_T_MM] if self.steering else []
+        a = [m.misalign.reshape(-1) / MISALIGN_PRIOR_MM]
+        return torch.cat([*([torch.stack(g)] if g else []), o, *l, *s, *a])
 
     def _type_kick(self, t: str):
         """Trim type `t`'s kick per ampere from the hints, or None."""
@@ -292,6 +406,11 @@ def _adam(p: _Problem, max_steps):
         p.m, p.x, {"screen_mu": p.tgt}, o, steps=max_steps or 300, loss_fn=_loss, accelerator="cpu", logger=False,
         enable_checkpointing=False, enable_progress_bar=False, enable_model_summary=False,
     )
+
+
+def _day(step: dict) -> str:
+    """The day (YYYY-MM-DD, local time, as the hints' times) of `step` (`steps.load()`'s)."""
+    return datetime.datetime.fromtimestamp(step["time"]).date().isoformat()
 
 
 def _flat(params) -> numpy.ndarray:
@@ -343,6 +462,16 @@ def _put(params, v) -> None:
             n = a.numel()
             a.copy_(torch.as_tensor(v[i : i + n], dtype=torch.float64).reshape(a.shape))
             i += n
+
+
+def _quads_before() -> dict:
+    """{screen: the quads before it} of the twin's layout (`trims.SCREENS`)."""
+    from awa_twin_apps import layout
+    from awa_twin_apps.codes import state
+
+    e = layout.elements(state.TWIN_DIR)
+    z = {x["name"]: x["z_m"] for x in e if x["name"] in trims.SCREENS}
+    return {s: [x["name"] for x in e if x["kind"] == "quadrupole" and x["z_m"] < v] for s, v in z.items()}
 
 
 if __name__ == "__main__":

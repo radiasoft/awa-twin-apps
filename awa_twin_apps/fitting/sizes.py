@@ -46,7 +46,7 @@ pitch and yaw -0.011 mrad, 0.60 sigma; 0.2 mrad either way leans the beams far m
 at 0 unless freed (`DEFAULT_FREE`).
 
 Usage: awa-calibrate-sizes DATA OUT.json [--code twin|hybrid] [--free NAME...] [--twin-dir DIR] [--particles N]
-    [--jobs N] [--evals N] [--start FIT.json] [--tilt] [--measure fit|core]
+    [--jobs N] [--evals N] [--start FIT.json] [--tilt] [--measure fit|core] [--scans PREFIX...]
 
 :copyright: Copyright (c) 2026 RadiaSoft LLC.  All Rights Reserved.
 :license: http://www.apache.org/licenses/LICENSE-2.0.html
@@ -90,8 +90,8 @@ PARTICLES = 2000
 # about a saturated beam, the screen's light, left out)
 MEASURES = ("fit", "core")
 # the parameters and how far each is held toward 1 (a fraction: the miss it costs as much as one sigma's)
-# `gun_phase` scales how far past its zero crossing the gun runs (`hints.gun_from_zero_crossing_deg()`, 27.3 deg, 21.2
-# before the twin's crest: 1.83 is AWA's rule, 50 past)
+# `gun_phase` scales how far past its zero crossing the gun runs (`hints.gun_from_zero_crossing_deg()`, 50 deg, AWA's
+# rule, 1.5 past the twin's crest: 0.546 is 27.3, 21.2 before it)
 PARAMETERS = (
     "spot_x",
     "spot_y",
@@ -132,6 +132,9 @@ SIGMA_FRACTION = {"YAG1": 0.15, "YAG3": 0.15, "YAG5": 0.1}
 # the error of a screen's correlation (`size()`'s rho, the size matrix's xy over sigma_x sigma_y) at the least: a
 # tilt's 5-10 degrees on the 2026-11-19 beams, its steps' spread where larger
 RHO_ERROR = 0.05
+# steps of a run whose solenoids all agree within this [A] are one setting, one observation (a solenoid scan's steps
+# are each their own; the readbacks' noise is under 1 A)
+SETTING_A = 2.0
 # a run whose bucking solenoid logged less [A] did not log the gun's state
 SOLENOID_ON_A = 100.0
 # RF-Track's threads in each process
@@ -236,8 +239,11 @@ def main():
     a.add_argument("--start", type=pathlib.Path, help="a previous fit (JSON) whose parameters to start from")
     a.add_argument("--tilt", action="store_true", help="fit the beams' tilts (correlations) too")
     a.add_argument("--measure", choices=MEASURES, default="fit", help="the size measure (default %(default)s)")
+    a.add_argument(
+        "--scans", nargs="+", default=[], metavar="PREFIX", help="only the datasets whose names start with one of these"
+    )
     o = a.parse_args()
-    obs = observations(o.data, measure=o.measure)
+    obs = observations(o.data, measure=o.measure, prefixes=tuple(o.scans))
     for k in preprocess.THREAD_LIMITS:
         os.environ[k] = "1"
     with open(o.out.with_suffix(".log"), "w") as log:
@@ -277,15 +283,18 @@ def nominal() -> dict:
     return {k: 0.0 if k in TILTS else 1.0 for k in PARAMETERS}
 
 
-def observations(data: pathlib.Path, screens=SCREENS, measure: str = "fit") -> list:
-    """The data's beam sizes the fit is to (see the module), by `measure` (`MEASURES`): each {screen, run, measure, steps,
+def observations(data: pathlib.Path, screens=SCREENS, measure: str = "fit", prefixes: tuple = ()) -> list:
+    """The data's beam sizes the fit is to (see the module), by `measure` (`MEASURES`), of the datasets whose names
+    start with one of `prefixes` (all if none): each {screen, run, measure, steps,
     sigma_mm [x, y], spread_mm [x, y], error_mm [x, y], rho (the median correlation, `size()`'s) and its rho_error, charge_pc, counts (the Gaussian's counts, the median step's), shape (the frame's), knobs (the run's
-    twin knobs, the trims off), metadata (the camera's: a step's)}, by screen and run. The steps whose gun solenoids or
+    twin knobs, the trims off), metadata (the camera's: a step's)}, by screen, run and setting (`_settings()`: a
+    solenoid scan's steps each their own). The steps whose gun solenoids or
     charge are the hints' (`hints.state_not_logged()`) are left out: the sizes are fitted where they were logged."""
     s = [
         x
         for x in fit_steps.load(data, screens)
-        if x["knobs"].get("SolBF_current", 0.0) > SOLENOID_ON_A
+        if (not prefixes or x["scan"].startswith(tuple(prefixes)))
+        and x["knobs"].get("SolBF_current", 0.0) > SOLENOID_ON_A
         and x["knobs"].get("charge_pC", 0.0) > CHARGE_MIN_PC
         and not hints.state_not_logged(datetime.datetime.fromtimestamp(x["time"]))
     ]
@@ -298,7 +307,7 @@ def observations(data: pathlib.Path, screens=SCREENS, measure: str = "fit") -> l
             continue
         groups.setdefault((x["screen"], x["run"]), []).append((x, m))
     res = []
-    for (screen, run), g in sorted(groups.items()):
+    for (screen, run), g in [(k, a) for k, v in sorted(groups.items()) for a in _settings(v)]:
         z = numpy.array([[m["sizes"][measure]["sigma_x"], m["sizes"][measure]["sigma_y"]] for _, m in g])
         sig = numpy.median(z, axis=0)
         spread = z.std(axis=0)
@@ -408,6 +417,22 @@ def _residuals(p: dict, obs: list, model: list, tilt: bool = False) -> numpy.nda
 def _rho(fit: dict) -> float:
     """The correlation of a size matrix (`synthetic_camera.sizes()`' `fit`): xy over sigma_x sigma_y."""
     return float(fit["xy"] / (fit["sigma_x"] * fit["sigma_y"]))
+
+
+def _settings(group: list) -> list:
+    """The steps of `group` ([(fit step, measured step)], one screen's and run's) by setting: those whose solenoids'
+    currents all agree within `SETTING_A` of the first's, in the order of their first step."""
+    res = []
+    for x, m in group:
+        c = {k: v for k, v in x["knobs"].items() if k.endswith("_current")}
+        for g in res:
+            f = g[0][0]["knobs"]
+            if all(abs(v - f.get(k, 0.0)) <= SETTING_A for k, v in c.items()):
+                g.append((x, m))
+                break
+        else:
+            res.append([(x, m)])
+    return res
 
 
 def _simplex(start: list, fitted: list, names: tuple) -> numpy.ndarray:

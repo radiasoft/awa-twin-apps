@@ -1,5 +1,8 @@
 """A Channel Access IOC of the AWA beamline whose beam is the RF-Track twin's, to run AWA's own tools against the twin.
 
+The machine's behaviour (settling times, offsets, jitter, the starting state's overrides, misalignments) is
+`defaults.yaml`'s, which `--config FILE` overlays (`load_config()`); the keys below are its.
+
 `Machine` (a lume `LUMEModel`) holds every PV of awa_tools' Zone1 and Zone2 YAML (our copy, `YAML_DIR`) and the frame grabber's
 (`FRAME_GRABBER_PVS`), and lume-pva's `Runner` serves them over Channel Access (`serve()`); `main()` builds the twin
 and starts both. A client (awa_tools, its centering notebook) needs only the IOC's address (`EPICS_CA_ADDR_LIST`) and
@@ -8,29 +11,31 @@ room for a frame (`EPICS_CA_MAX_ARRAY_BYTES`, at least `MAX_ARRAY_BYTES`).
 The machine:
 
 - **Magnets and mirrors**, as AWA's notes for RadiaSoft describe them (`_Supply`):
-  - a magnet's output reaches a new setpoint `bctrl` a while after it is written, by its kind (`SETTLE_S`: a solenoid
+  - a magnet's output reaches a new setpoint `bctrl` a while after it is written, by its kind (`settle_s`: a solenoid
     at once, a quad or a trim in about a second); its readback `bact` has a noise of a tenth of the YAML's tolerance
-    and, for a trim, a steady offset above its output (`TRIM_READBACK_OFFSET_A`: "tend to overestimate"; the
+    and, for a trim, a steady offset above its output (`trim_readback_offset_a`: "tend to overestimate"; the
     2026-11-19 trims' readbacks sat 0.05-0.1 A off their setpoints);
-  - a mirror's `mact` follows `mctrl` at `MIRROR_UNITS_PER_S`, `MIRROR_BACKLASH_S` longer when it turns back (it goes
+  - a mirror's `mact` follows `mctrl` at `mirror_units_per_s`, `mirror_backlash_s` longer when it turns back (it goes
     past and returns, to take up the backlash);
   - a magnet's `ctrl` is its READY record (`READY`); a mirror's is MOVN.
-- **The screens' actuators** (air): a YAG is in `SCREEN_IN_S` after it is pushed in and out `SCREEN_OUT_S` after it is
+- **The screens' actuators** (air): a YAG is in `screen_in_s` after it is pushed in and out `screen_out_s` after it is
   pulled; nothing reads back where it is (`_Actuator`).
 - **The beam:** the twin's (`Beams`, around a `twin_process.Pool` of `awa_twin.Twin`), at the machine's state
   (`Machine.knobs()`):
   - each trim kicks with its output current times its kick per ampere from the calibration (`fit.load()`: the twin
-    viewer's default, `trim_calibration_17_source.json`), the laser's offset and the gun's tilt are the calibration's
+    viewer's default, `trim_calibration_18_source.json`), the laser's offset and the gun's tilt are the calibration's
     for the starting run (`source`, by its launch group, `hints.launch_group()`), and every trim has the
     calibration's steady steering added (`steering`);
   - the solenoids and quads are as `pv_map.settings()` maps a run file's;
   - a klystron whose amplitude is under its `off_below` has its linacs off;
   - the EEX dipole bends the hints' momentum (`hints.eex_p_mev()`; DPZ2001's current is not calibrated);
   - the charge is the starting step's (`start()`);
-  - every other knob is as the twin was built.
+  - every other knob is as the twin was built;
+  - the elements misaligned by the configuration's `misalignments` (`awa_twin.Twin`'s), if any: a machine with errors
+    a client's correction or a calibration should find.
 - **The frame grabber** (`AWANIFG:ImgData`) shows the screen that `AWACamSw:NIFG:Source` selects, one frame every
-  `FRAME_PERIOD_S` (`Machine.capture()`):
-  - the twin's macroparticles at that screen, moved by the fit's offset and by one shot's jitter (`JITTER_MM`);
+  `frame_period_s` (`Machine.capture()`):
+  - the twin's macroparticles at that screen, moved by the fit's offset and by one shot's jitter (`jitter_mm`);
   - smoothed over the macroparticles' own noise, and seen by `synthetic_camera.camera()` (its turn and pixel size);
   - at a data step's counts, level and noise (`synthetic_camera.exposure()`), clipped to the camera's 10 bits;
   - no beam with the shutter closed or the screen out.
@@ -38,7 +43,7 @@ The machine:
   A new setting takes the twin 5-30 s. Until it has run, the frames show the latest beam the twin ran at the screen,
   so they lag the magnets by the twin's run, where the machine's lag by under a frame. `TWIN:BEAM:CURRENT`
   (`DIAGNOSTIC_PVS`) says which a frame is.
-- **The ICT** (`AWAVXI11ICT:Ch1`): the charge in C, with `CHARGE_JITTER`, while the shutter is open.
+- **The ICT** (`AWAVXI11ICT:Ch1`): the charge in C, with `charge_jitter`, while the shutter is open.
 - **Every other PV** keeps what is written.
 
 :copyright: Copyright (c) 2026 RadiaSoft LLC.  All Rights Reserved.
@@ -67,8 +72,8 @@ from awa_twin_apps import twin as awa_twin
 
 # awa_tools' YAML areas the IOC serves
 AREAS = ("Zone1", "Zone2")
-# the shot-to-shot spread of the ICT's charge (2026-11-19: 1.97 +- 0.34 nC over centering_DYG1_20261119_215101)
-CHARGE_JITTER = 0.17
+# the machine's behaviour, which a user's configuration overlays (`load_config()`)
+DEFAULTS = pathlib.Path(__file__).resolve().parent / "defaults.yaml"
 # The IOC's own PVs, not AWA's: the frames published; the beam's centroid [mm] in the last frame, as the screen
 # shows it (the fit's offset in, the shot's jitter not), where the beam truly was, for a client to judge its reading;
 # and whether that beam is the magnets' outputs' at the frame's capture (1) or an earlier one's while the twin runs (0)
@@ -84,36 +89,19 @@ FRAME_GRABBER_PVS = {
     "source": "AWACamSw:NIFG:Source",
     "start": "AWANIFG:Start",
 }
-# a frame every this long [s]: the frame grabber triggered at the beam's rate
-FRAME_PERIOD_S = 0.5
-# The beam's shot-to-shot position spread [mm] (x, y) at a fixed setting, by twin screen: the 2026-11-19 data's
-# (from the fresh shots' spread about each step's mean)
-JITTER_MM = {"YAG2": (0.30, 0.44), "YAG3": (0.29, 0.20), "YAG4": (0.30, 0.0), "YAG5": (0.76, 0.59)}
 # the most bytes a client must accept for a frame (640 x 480 4-byte integers, with room)
 MAX_ARRAY_BYTES = 10000000
-# a mirror turning back goes past and returns to take up its backlash: this much longer [s] (AWA's notes: "~10 s")
-MIRROR_BACKLASH_S = 10.0
-# a mirror's speed, as awa_tools' mock's (AWA's notes: 3-15 s a move)
-MIRROR_UNITS_PER_S = 0.05
 # the YAML's placeholder for a PV that is not known: not served (it never connects on the machine either)
 PLACEHOLDER_PV = "XXXX"
 # a magnet's READY record (awa_tools' `AWAMagnet.ctrl_options()`)
 READY = ("Not Ready", "Ready")
-# an air actuator's time [s] to put a YAG in and to take it out (AWA's notes; nothing reads back where it is)
-SCREEN_IN_S = 5.0
-SCREEN_OUT_S = 2.5
-# a magnet's output reaches a new setpoint this long [s] after it is written, by its kind (AWA's notes: solenoids
-# "nearly instantaneously", quads and dipoles "within 1 s"; a trim as awa_tools' mock's)
-SETTLE_S = {"solenoid": 0.1, "quad": 1.0, "dipole": 1.0, "trim": 1.0}
-# the YAML tolerance where a device has none (awa_tools' device_checks')
-TOLERANCE = 0.001
-# a trim's readback sits this far [A] above its output, each trim its own (uniform in the range)
-TRIM_READBACK_OFFSET_A = (0.05, 0.1)
 # how often [s] the IOC publishes the machine's state (readbacks, the latest frame)
 UPDATE_S = 0.1
 # awa_tools' YAML (Zone1.yaml, Zone2.yaml), copied here (`yaml/README.md`) so the IOC does not need awa_tools; `--yaml-dir`
 # reads another (an awa_tools checkout's `awa_tools/db/package_data/yaml`)
 YAML_DIR = pathlib.Path(__file__).resolve().parent / "yaml"
+# The configuration's mappings that take any key (`load_config()`), each with an example of its values' form.
+_OPEN = {"jitter_mm": [0.0, 0.0], "misalignments": {}, "start.magnets": 0.0}
 
 
 class Beams:
@@ -178,11 +166,15 @@ class Machine(LUMEModel):
         fit_values (dict): a fit (`fit.load()`): the trims' scales and the screens' offsets; None, `pv_map`'s scale and
             no offsets
         seed (int): the noise's
+        config (dict): the machine's behaviour (`load_config()`'s; None, the defaults')
     """
 
-    def __init__(self, yaml_dir, beam, start: dict, fit_values: dict | None = None, seed: int = 0):
+    def __init__(
+        self, yaml_dir, beam, start: dict, fit_values: dict | None = None, seed: int = 0, config: dict | None = None
+    ):
         self.frames = 0
         self._beam = beam
+        self._config = config or load_config()
         self._fit = fit_values
         self._lock = threading.Lock()
         self._seed = seed
@@ -196,7 +188,7 @@ class Machine(LUMEModel):
         self.reset()
 
     def capture(self) -> bool:
-        """Capture a frame of the screen the frame grabber selects, as the camera does every `FRAME_PERIOD_S`: of the
+        """Capture a frame of the screen the frame grabber selects, as the camera does every `frame_period_s`: of the
         beam for the magnets' outputs now, or, while the twin runs that, of the latest beam it ran at the screen (the
         frame lags the magnets by the twin's run), or, before the twin's first beam there, of none (`TWIN:BEAM:CURRENT`
         0). False (and no frame) with no screen selected."""
@@ -228,14 +220,14 @@ class Machine(LUMEModel):
             elif d in pv_map.RUN_SOLENOIDS:
                 k[f"{pv_map.RUN_SOLENOIDS[d]}_current"] = pv_map.solenoid_current(pv_map.RUN_SOLENOIDS[d], i)
             elif d in pv_map.RUN_QUADS:
-                k[pv_map.RUN_QUADS[d]] = pv_map.QUAD_K1_PER_UNIT * i
+                k[pv_map.RUN_QUADS[d]] = pv_map.quad_k1(d, i)
         for n, v in ((self._fit or {}).get("steering") or {}).items():
             k[n] = k.get(n, 0.0) + v
         k[awa_twin.EEX_KNOB] = hints.eex_p_mev()
         for d, pv in self._klystrons.items():
             # the linacs' klystrons only, as `pv_map.settings()`: the gun's (G4) is never taken as off
             if d != "G4" and float(self._values.get(pv, 0.0)) < pv_map.KLYSTRONS[d]["off_below"]:
-                for n in pv_map.KLYSTRONS[d]["linacs"][pv_map.LINACS_FROM]:
+                for n in pv_map.KLYSTRONS[d]["linacs"]:
                     k[f"{n}_P_actual"] = 0.0
         return {n: v for n, v in k.items() if n in awa_twin.KNOBS}
 
@@ -265,7 +257,7 @@ class Machine(LUMEModel):
                 self._variables = self._build_variables()
 
     def start(self) -> None:
-        """Start the camera: a frame every `FRAME_PERIOD_S`."""
+        """Start the camera: a frame every `frame_period_s`."""
         threading.Thread(target=self._camera, daemon=True).start()
 
     def stop(self) -> None:
@@ -299,7 +291,7 @@ class Machine(LUMEModel):
     def _camera(self) -> None:
         n = time.monotonic()
         while not self._stop.is_set():
-            n += FRAME_PERIOD_S
+            n += self._config["frame_period_s"]
             self._stop.wait(max(0.0, n - time.monotonic()))
             try:
                 self.capture()
@@ -314,13 +306,15 @@ class Machine(LUMEModel):
         if section in ("magnets", "mirrors"):
             v = self._start["magnets"].get(name, 0.0) if section == "magnets" else 0.0
             kind = _magnet_kind(name) if section == "magnets" else None
+            c = self._config
             s = _Supply(
                 v,
-                m.get("b_tolerance" if section == "magnets" else "m_tolerance") or TOLERANCE,
+                m.get("b_tolerance" if section == "magnets" else "m_tolerance") or c["tolerance"],
                 self._rng,
-                None if section == "magnets" else MIRROR_UNITS_PER_S,
-                SETTLE_S.get(kind, SETTLE_S["trim"]),
-                self._rng.uniform(*TRIM_READBACK_OFFSET_A) if kind == "trim" else 0.0,
+                None if section == "magnets" else c["mirror_units_per_s"],
+                c["settle_s"].get(kind, c["settle_s"]["trim"]),
+                self._rng.uniform(*c["trim_readback_offset_a"]) if kind == "trim" else 0.0,
+                c["mirror_backlash_s"],
             )
             if section == "magnets":
                 self._magnets[name] = s
@@ -356,7 +350,7 @@ class Machine(LUMEModel):
             self._images.setdefault(pvs["image"], numpy.zeros(int(m["n_col"]) * int(m["n_row"]), numpy.int32))
             if pvs.get("yag"):
                 self._values.setdefault(pvs["yag"], 0.0)
-                self._actuators[pvs["yag"]] = _Actuator()
+                self._actuators[pvs["yag"]] = _Actuator(self._config["screen_in_s"], self._config["screen_out_s"])
         elif section == "lasers" and "shutter" in pvs:
             self._shutter = {"pv": pvs["shutter"], "open": m.get("shutter_open", 1), "closed": m.get("shutter_closed", 0)}
         elif section == "charges":
@@ -381,7 +375,7 @@ class Machine(LUMEModel):
         t = (math.nan, math.nan)
         if beam is not None and beam.x_mm.size:
             o = ((self._fit or {}).get("offsets") or {}).get(screen["twin"]) or {"x": 0.0, "y": 0.0}
-            j = self._rng.normal(0.0, JITTER_MM.get(screen["twin"], (0.0, 0.0)))
+            j = self._rng.normal(0.0, self._config["jitter_mm"].get(screen["twin"], (0.0, 0.0)))
             t = (float(beam.x_mm.mean() + o["x"]), float(beam.y_mm.mean() + o["y"]))
             r, c = synthetic_camera.to_pixels(screen["camera"], beam.x_mm + o["x"] + j[0], beam.y_mm + o["y"] + j[1])
             h = numpy.histogram2d(
@@ -412,10 +406,9 @@ class Machine(LUMEModel):
                 elif k == "diagnostic":
                     r[n] = self._diagnostics[s]
                 elif k == "charge":
+                    j = self._config["charge_jitter"]
                     r[n] = (
-                        self._start["charge_pc"] * 1e-12 * self._rng.uniform(1 - CHARGE_JITTER, 1 + CHARGE_JITTER)
-                        if self._shutter_open()
-                        else 0.0
+                        self._start["charge_pc"] * 1e-12 * self._rng.uniform(1 - j, 1 + j) if self._shutter_open() else 0.0
                     )
                 else:
                     r[n] = self._values.get(n, 0.0)
@@ -442,9 +435,34 @@ class Machine(LUMEModel):
         return self._fit["scales"].get(knob, self._fit["scale"])
 
 
+def load_config(path=None) -> dict:
+    """The machine's behaviour: `DEFAULTS` with the YAML file at `path` (None: none) overlaid on it. A mapping in the
+    file overlays the defaults' key by key; a value replaces the default's. The open mappings (`_OPEN`: jitter by
+    screen, the starting magnets, the misalignments) take any key.
+
+    Raises:
+        KeyError: a key the defaults do not have
+        ValueError: a value not of the default's form (a number, a list of so many numbers, a mapping)
+    """
+    r = yaml.safe_load(DEFAULTS.read_text())
+    if path is not None:
+        _overlay(r, yaml.safe_load(pathlib.Path(path).read_text()) or {}, "")
+    return r
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("data", type=pathlib.Path, help="the directory of the run files (the starting state's)")
+    p.add_argument(
+        "--config",
+        type=pathlib.Path,
+        help=f"a YAML file of the machine's behaviour, overlaid on {DEFAULTS.name} (give only what changes)",
+    )
+    p.add_argument(
+        "--field-maps-3d",
+        type=pathlib.Path,
+        help="a directory of 3D field maps (utils/field_maps_3d.py's): the gun from AWA's 3D map (default the 1D map)",
+    )
     p.add_argument(
         "--fit", default=str(_default_fit()), help="a calibration or `trim_fit` JSON file (default %(default)s)"
     )
@@ -460,7 +478,8 @@ def main():
         action="append",
         default=[],
         metavar="DEVICE=AMPS",
-        help="a magnet's starting setpoint in place of the starting step's (e.g. XCZ1001=0.3); may be repeated",
+        help="a magnet's starting setpoint in place of the starting step's and the configuration's (e.g. XCZ1001=0.3); "
+        + "may be repeated",
     )
     p.add_argument("--step", type=int, default=0, help="the starting step's index (default %(default)s)")
     p.add_argument("--threads", type=int, default=4, help="RF-Track's threads (default %(default)s)")
@@ -474,11 +493,16 @@ def main():
     a = p.parse_args()
     from awa_twin_apps import twin_process
 
+    c = load_config(a.config)
     pkdlog("starting state: {} step {}", a.run, a.step)
     s = start(a.data, a.run, a.step)
+    s["magnets"].update(c["start"]["magnets"])
     for x in a.set:
         d, v = x.split("=", 1)
         s["magnets"][d] = float(v)
+    m = c["misalignments"]
+    if m:
+        pkdlog("misaligned: {}", m)
     pkdlog("building the twin (a minute or more)")
     t = twin_process.Pool(
         {
@@ -486,10 +510,12 @@ def main():
             "n_particles": a.particles,
             "threads": a.threads,
             "space_charge": {"grid": (8, 8, 16), "dt_mm": 3},
+            "misalignments": m,
+            "field_maps_3d": a.field_maps_3d,
         },
         spare=False,
     )
-    serve(Machine(a.yaml_dir, Beams(t), s, fit_values=fit.load(a.fit), seed=a.seed))
+    serve(Machine(a.yaml_dir, Beams(t), s, fit_values=fit.load(a.fit), seed=a.seed, config=c))
 
 
 def serve(machine: Machine) -> None:
@@ -547,17 +573,19 @@ def start(data, run: str, index: int) -> dict:
 
 
 class _Actuator:
-    """A screen's air actuator: the YAG is in `SCREEN_IN_S` after it is pushed in (1) and out `SCREEN_OUT_S` after it is
-    pulled (0); nothing reads back where it is. It starts out."""
+    """A screen's air actuator: the YAG is in `in_s` [s] after it is pushed in (1) and out `out_s` after it is pulled
+    (0); nothing reads back where it is. It starts out."""
 
-    def __init__(self):
+    def __init__(self, in_s: float, out_s: float):
         self.target = 0.0
         self.t0 = -math.inf
+        self._in_s = in_s
+        self._out_s = out_s
 
     def inserted(self) -> bool:
         """Whether the YAG is in the beam now."""
         t = time.monotonic() - self.t0
-        return t >= SCREEN_IN_S if self.target == 1 else t < SCREEN_OUT_S
+        return t >= self._in_s if self.target == 1 else t < self._out_s
 
     def set(self, value) -> None:
         v = float(value)
@@ -567,7 +595,7 @@ class _Actuator:
 
 class _Supply:
     """A magnet's power supply or a mirror's motor: its output reaches a new setpoint `settle_s` after it is written
-    (a mirror at `speed`, `MIRROR_BACKLASH_S` longer when it turns back), its readback `offset` above its output with a
+    (a mirror at `speed`, `backlash_s` longer when it turns back), its readback `offset` above its output with a
     noise of a tenth of its `tolerance`."""
 
     def __init__(
@@ -576,10 +604,12 @@ class _Supply:
         tolerance: float,
         rng,
         speed: float | None = None,
-        settle_s: float = SETTLE_S["trim"],
+        settle_s: float = 1.0,
         offset: float = 0.0,
+        backlash_s: float = 0.0,
     ):
         self.previous = self.target = float(value)
+        self._backlash_s = backlash_s
         self.settle = 0.0
         self.t0 = time.monotonic()
         self._direction = 0.0
@@ -608,7 +638,7 @@ class _Supply:
         d = math.copysign(1.0, v - self.previous)
         self.settle = abs(v - self.previous) / self._speed if self._speed else self._settle_s
         if self._speed and self._direction and d != self._direction:
-            self.settle += MIRROR_BACKLASH_S
+            self.settle += self._backlash_s
         self._direction = d
 
 
@@ -627,7 +657,7 @@ def _carried(datasets: dict, time: float) -> dict:
 
 
 def _default_fit() -> pathlib.Path:
-    return pathlib.Path(__file__).resolve().parent.parent / "fits" / "trim_calibration_17_source.json"
+    return pathlib.Path(__file__).resolve().parent.parent / "fits" / "trim_calibration_18_source.json"
 
 
 def _exposure(steps: list) -> dict:
@@ -654,7 +684,7 @@ def _exposure(steps: list) -> dict:
 
 
 def _magnet_kind(name: str) -> str:
-    """A magnet's kind for its settling (`SETTLE_S`): solenoid, quad, dipole or trim, by its device name."""
+    """A magnet's kind for its settling (`settle_s`): solenoid, quad, dipole or trim, by its device name."""
     if name in pv_map.RUN_SOLENOIDS:
         return "solenoid"
     if name in pv_map.RUN_QUADS:
@@ -678,12 +708,47 @@ def _magnets(step_data) -> dict:
     return r
 
 
+def _overlay(base: dict, update, where: str) -> None:
+    """Overlay `update` on `base` (`load_config()`'s rules), `where` the keys to it ("a.b.") for errors."""
+    if not isinstance(update, dict):
+        raise ValueError(f"{where.rstrip('.') or 'the configuration'}: not a mapping: {update!r}")
+    for k, v in update.items():
+        w = f"{where}{k}"
+        if where.rstrip(".") in _OPEN:
+            base[k] = _value(_OPEN[where.rstrip(".")], v, w)
+        elif k not in base:
+            raise KeyError(f"{w}: not a key of the configuration (one of {sorted(base)})")
+        elif isinstance(base[k], dict):
+            _overlay(base[k], v, w + ".")
+        else:
+            base[k] = _value(base[k], v, w)
+
+
 def _smoothing_px(beam: awa_twin.Beam, resolution: float) -> float:
     """The Gaussian [px] that smooths the macroparticles' own noise: Scott's rule for 2-D, the beam's smaller rms times
     N^(-1/6)."""
     if beam.x_mm.size < 2:
         return 0.0
     return float(min(beam.x_mm.std(), beam.y_mm.std()) / resolution * beam.x_mm.size ** (-1 / 6))
+
+
+def _value(example, value, where: str):
+    """`value` if it is of `example`'s form: a number (an int or float, as float), a list of as many numbers, a mapping
+    of numbers.
+
+    Raises:
+        ValueError: it is not
+    """
+    n = (int, float)
+    if isinstance(example, dict):
+        if isinstance(value, dict) and all(isinstance(x, n) and not isinstance(x, bool) for x in value.values()):
+            return {str(a): float(x) for a, x in value.items()}
+    elif isinstance(example, list):
+        if isinstance(value, list) and len(value) == len(example) and all(isinstance(x, n) and not isinstance(x, bool) for x in value):
+            return [float(x) for x in value]
+    elif isinstance(value, n) and not isinstance(value, bool):
+        return float(value)
+    raise ValueError(f"{where}: {value!r} is not of the form of {example!r}")
 
 
 if __name__ == "__main__":

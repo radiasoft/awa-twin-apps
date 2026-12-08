@@ -195,7 +195,8 @@ def _stale(checked: dict) -> None:
     for k, g in _groups(checked):
         rows = []
         for q in g:
-            if q["position_mm"] is None:
+            # a step that did not log a trim its file varies (2026-12-03) cannot be labelled
+            if q["position_mm"] is None or any(j not in q["setting"] for j in k):
                 continue
             b = _before(q, every)
             rows.append((q, [q["setting"][j] for j in k], [b["setting"][j] for j in k], b))

@@ -52,7 +52,7 @@ def test_calibrate_tied():
     from awa_twin_apps.fitting import calibrate, trims
     from pykern import pkunit
 
-    # one kick per ampere per trim type, DT8's x reversed (the hints' sign): the tied fit recovers both types'
+    # one kick per ampere per trim type, DT8's y reversed (the hints' sign): the tied fit recovers both types'
     r = numpy.random.default_rng(2)
     steps = []
     for i in range(24):
@@ -70,7 +70,7 @@ def test_calibrate_tied():
                 "position_mm": (0.0, 0.0),
             }
         )
-    truth = {"DT5_strength_x": 0.29, "DT5_strength_y": 0.29, "DT8_strength_x": -0.6, "DT8_strength_y": 0.6}
+    truth = {"DT5_strength_x": 0.29, "DT5_strength_y": 0.29, "DT8_strength_x": 0.6, "DT8_strength_y": -0.6}
     m = trims.model(per_a=truth)
     with torch.no_grad():
         m.set(trims.inputs(steps))
@@ -80,7 +80,7 @@ def test_calibrate_tied():
     c, summary = calibrate.fit(steps, "lsq", tied=True)
     pkunit.pkok(abs(c["types"]["short"][0] / 0.29 - 1) < 0.05, f"short {c['types']['short']}")
     pkunit.pkok(abs(c["types"]["long"][0] / 0.6 - 1) < 0.05, f"long {c['types']['long']}")
-    pkunit.pkok(c["per_a"]["DT8_strength_x"] < 0 < c["per_a"]["DT8_strength_y"], "DT8's signs")
+    pkunit.pkok(c["per_a"]["DT8_strength_y"] < 0 < c["per_a"]["DT8_strength_x"], "DT8's signs")
     # without a source response, no launch: nothing upstream of the handover is fitted
     pkunit.pkeq((False, False), ("source" in c, summary["source"]))
 
@@ -111,7 +111,7 @@ def test_calibrate_steering():
                 "position_mm": (0.0, 0.0),
             }
         )
-    truth = {"DT5_strength_x": 0.29, "DT5_strength_y": 0.29, "DT8_strength_x": -0.6, "DT8_strength_y": 0.6}
+    truth = {"DT5_strength_x": 0.29, "DT5_strength_y": 0.29, "DT8_strength_x": 0.6, "DT8_strength_y": -0.6}
     m = trims.model(per_a=truth, steering={"DT6_strength_x": 0.25, "DT6_strength_y": -0.2})
     with torch.no_grad():
         m.set(trims.inputs(steps))
@@ -123,6 +123,103 @@ def test_calibrate_steering():
     pkunit.pkok(max(abs(v) for o in c["offsets_mm"].values() for v in o) < 0.5, "offsets {}", c["offsets_mm"])
     pkunit.pkok(max(abs(v) for v in c["steering_T_mm"].values()) > 0.05, "steering {}", c["steering_T_mm"])
     pkunit.pkok(abs(c["types"]["short"][0] / 0.29 - 1) < 0.05, f"short {c['types']['short']}")
+    # every trim's steering held: none fitted (none to stack in the priors)
+    c, _ = calibrate.fit(steps, "lsq", tied=True, hold_steering=trims.TRIMS)
+    pkunit.pkeq(0.0, max(abs(v) for v in c["steering_T_mm"].values()))
+
+
+def test_calibrate_misalign():
+    import numpy
+    import torch
+
+    from awa_twin_apps.fitting import calibrate, trims
+    from pykern import pkunit
+
+    # DQ5 and SolL4 offset; scanned (DQ5's K1 on YAG5, SolL4's current on YAG3 and YAG5) the beam moves with them,
+    # which the fit's offsets recover, the steering held (steering upstream puts the beam off an element's axis as its
+    # offset does: free, it takes their place); a trim scanned with them keeps its kick per ampere
+    r = numpy.random.default_rng(3)
+    steps = []
+    for i in range(30):
+        s = ("YAG3", "YAG5")[i % 2]
+        steps.append(
+            {
+                "screen": s,
+                "trims_a": {"DT5_strength_x": r.uniform(-0.6, 0.6), "DT5_strength_y": r.uniform(-0.6, 0.6)},
+                "knobs": {
+                    "SolL4_current": r.uniform(0, 300),
+                    "DQ5_K1": r.uniform(-3, 3) if s == "YAG5" else 0.0,
+                    "L4_P_actual": 0.0,
+                    "L6_P_actual": 0.0,
+                },
+                "position_mm": (0.0, 0.0),
+            }
+        )
+    truth = {"DQ5": (0.6, -0.4), "SolL4": (-0.5, 0.3)}
+    m = trims.model(per_a={"DT5_strength_x": 0.27, "DT5_strength_y": 0.27}, misaligned=tuple(truth))
+    with torch.no_grad():
+        m.model.misalign.copy_(torch.tensor(list(truth.values()), dtype=torch.float64))
+        m.set(trims.inputs(steps))
+        mu = m.get(["screen_mu"])["screen_mu"].numpy()
+    for s, p in zip(steps, mu):
+        s["position_mm"] = (float(p[0]), float(p[1]))
+    c, summary = calibrate.fit(steps, "lsq", tied=True, hold_steering=trims.TRIMS, misaligned=tuple(truth))
+    pkunit.pkok(summary["rms_mm"]["all"] < 0.05, "rms {}", summary["rms_mm"])
+    for e, v in truth.items():
+        pkunit.pkok(numpy.allclose(c["misalign_mm"][e], v, atol=0.1), "{} {} != {}", e, c["misalign_mm"][e], v)
+    pkunit.pkok(abs(c["types"]["short"][0] / 0.27 - 1) < 0.05, f"short {c['types']['short']}")
+    pkunit.pkeq(set(truth), set(c["misalign_sigma_mm"]))
+
+
+def test_calibrate_per_day():
+    import datetime
+
+    import numpy
+    import torch
+
+    from awa_twin_apps.fitting import calibrate, trims
+    from pykern import pkunit
+
+    # two days, the short trims kicking 0.29 T mm/A on the first and 0.25 on the second, the long 0.6 on both: a gain
+    # per day for the short trims finds both; the long trims' is shared
+    r = numpy.random.default_rng(5)
+    t = [datetime.datetime(2026, 11, 19, 21).timestamp(), datetime.datetime(2026, 12, 3, 19).timestamp()]
+    steps = []
+    for i in range(48):
+        s = ("YAG3", "YAG4", "YAG5")[i % 3]
+        steps.append(
+            {
+                "screen": s,
+                "time": t[i % 2] + i,
+                "trims_a": {
+                    "DT5_strength_x": r.uniform(-0.6, 0.6),
+                    "DT5_strength_y": r.uniform(-0.6, 0.6),
+                    "DT8_strength_x": r.uniform(-0.6, 0.6) if s == "YAG5" else 0.0,
+                    "DT8_strength_y": r.uniform(-0.6, 0.6) if s == "YAG5" else 0.0,
+                },
+                "knobs": {"L4_P_actual": 0.0, "L6_P_actual": 0.0},
+                "position_mm": (0.0, 0.0),
+            }
+        )
+    for d, g in enumerate((0.29, 0.25)):
+        m = trims.model(per_a={"DT5_strength_x": g, "DT5_strength_y": g, "DT8_strength_x": 0.6, "DT8_strength_y": -0.6})
+        q = [x for i, x in enumerate(steps) if i % 2 == d]
+        with torch.no_grad():
+            m.set(trims.inputs(q))
+            mu = m.get(["screen_mu"])["screen_mu"].numpy()
+        for x, p in zip(q, mu):
+            x["position_mm"] = (float(p[0]), float(p[1]))
+    c, summary = calibrate.fit(steps, "lsq", tied=True, per_day=("short",))
+    pkunit.pkok(summary["rms_mm"]["all"] < 0.1, "rms {}", summary["rms_mm"])
+    pkunit.pkeq(["2026-11-19", "2026-12-03"], sorted(c["days"]["short"]))
+    pkunit.pkok(abs(c["days"]["short"]["2026-11-19"][0] / 0.29 - 1) < 0.03, "11-19 {}", c["days"])
+    pkunit.pkok(abs(c["days"]["short"]["2026-12-03"][0] / 0.25 - 1) < 0.03, "12-03 {}", c["days"])
+    # the types' gains are the latest day's, which the viewer runs
+    pkunit.pkeq(c["days"]["short"]["2026-12-03"], c["types"]["short"])
+    pkunit.pkok(abs(c["types"]["long"][0] / 0.6 - 1) < 0.03, "long {}", c["types"])
+    pkunit.pkok("long" not in c["days"], "long per day {}", c["days"])
+    with pkunit.pkexcept(ValueError):
+        calibrate.fit(steps, "lsq", per_day=("short",))
 
 
 def test_calibrate_source():
@@ -162,7 +259,7 @@ def test_calibrate_source():
             [[0.9, 0.0, 0.0, 0.6], [0.0, 0.9, -0.6, 0.0], [-0.2, 0.0, 0.0, 1.0], [0.0, -0.2, -1.0, 0.0]],
         ]
     )
-    truth = {"DT5_strength_x": 0.29, "DT5_strength_y": 0.29, "DT8_strength_x": -0.6, "DT8_strength_y": 0.6}
+    truth = {"DT5_strength_x": 0.29, "DT5_strength_y": 0.29, "DT8_strength_x": 0.6, "DT8_strength_y": -0.6}
     gun = (0.8, -0.5)
     laser = {"a": (0.6, -0.4), "b": (-0.3, 0.7)}
     m = trims.model(per_a=truth, runs=runs, response=response)
@@ -185,6 +282,28 @@ def test_calibrate_source():
     pkunit.pkeq([0.1, -0.2], q.m.model.gun.detach().tolist())
     pkunit.pkok(all(a is not q.m.model.gun for a in q.params), "the gun is fitted")
     pkunit.pkeq(len(calibrate._Problem(steps, True, response).residuals()) - 2, len(q.residuals()))
+
+
+def test_steady():
+    from awa_twin_apps.fitting import calibrate
+    from pykern import pkunit
+
+    def _step(run, screen, msol, dq5):
+        return {
+            "run": run,
+            "screen": screen,
+            "knobs": {"SolBF_current": 550.0, "SolM_current": msol, "DQ5_K1": dq5, "DQ8_K1": -0.83},
+        }
+
+    s = [
+        _step("a", "YAG1", 430.0, 15.0),
+        _step("a", "YAG5", 430.0, 0.01),
+        _step("a", "YAG5", 430.0, 15.0),
+        _step("a", "YAG1", 440.0, 0.0),
+        _step("a", "YAG1", 430.0, 0.0),
+    ]
+    # a quad on before the screen (DQ5 before YAG5, not YAG1; DQ8 after YAG5), and a solenoid off its run's setting
+    pkunit.pkeq([0, 1, 4], [i for i, x in enumerate(s) if x in calibrate.steady(s)])
 
 
 def test_sizes():

@@ -1,5 +1,6 @@
-"""What the AWA data has wrong or leaves out that its files do not say (`hints.yaml`): turned cameras, trims driving
-another plane, the klystrons' linacs, which readbacks to trust, and the dates the backgrounds and frames are good from.
+"""What the AWA data has wrong or leaves out that its files do not say (`hints.yaml`): turned cameras and their
+calibrations, trims driving another plane, the klystrons' linacs, which readbacks to trust, quads and trims reversed, the scans that put their device back, and the dates the backgrounds
+and frames are good from.
 
 :copyright: Copyright (c) 2026 RadiaSoft LLC.  All Rights Reserved.
 :license: http://www.apache.org/licenses/LICENSE-2.0.html
@@ -10,6 +11,7 @@ from __future__ import annotations
 import datetime
 import functools
 import pathlib
+import re
 
 import yaml
 
@@ -20,6 +22,15 @@ PATH = pathlib.Path(__file__).with_name("hints.yaml")
 def background_trusted(saved: datetime.datetime, path=None) -> bool:
     """Whether a background saved at `saved` may be subtracted."""
     return saved.date() >= load(path)["backgrounds_trusted_from"]
+
+
+def camera_calibration(screen: str, resolution: float, path=None) -> dict | None:
+    """`screen`'s calibration {resolution, center, radius} where its file records `resolution`, if that is one the
+    hints correct (`camera_calibrations`), else None."""
+    c = load(path).get("camera_calibrations", {}).get(screen)
+    if c is None or abs(float(resolution) - c["recorded"]) > 1e-9:
+        return None
+    return {"resolution": float(c["resolution"]), "center": list(c["center"]), "radius": float(c["radius"])}
 
 
 def eex_p_mev(path=None) -> float:
@@ -83,6 +94,17 @@ def load(path=None) -> dict:
         if c["rotation_deg"] % 90:
             raise ValueError(f"{s}: rotation_deg {c['rotation_deg']} is not a multiple of 90")
     return h
+
+
+def quad_sign(quad: str, path=None) -> float:
+    """The sign of the twin's quad `quad`'s (DQ1, ...) K1 per unit of its readback (`quad_signs`; +1 if it has none)."""
+    return float(load(path).get("quad_signs", {}).get(quad, {}).get("sign", 1))
+
+
+def restored_scan(dataset: str, path=None) -> bool:
+    """Whether the run file `dataset` puts the devices it varies back to their values before it when it ends
+    (`restored_scans`)."""
+    return bool(re.search(load(path)["restored_scans"]["pattern"], dataset))
 
 
 def state_not_logged(saved: datetime.datetime, path=None) -> dict:

@@ -2,7 +2,7 @@
 # solenoid readbacks (not scaled by the twin's gun solenoid calibration), K4's linacs (L4, L6) off, everything else
 # the twin's nominal (its gun phase and laser spot, fitted to the beam's sizes): the codes are compared with one another
 # here, not with the data.
-name: 2026-11-19 21:51-22:22, nominal, the gun at its fitted phase (21.2 deg before its crest)
+name: 2026-11-19 21:51-22:22, nominal, the gun at its operating phase (1.5 deg past its crest)
 charge_pc: 2000.0
 # the cathode bunch every code starts from: the twin's own generator (awa_twin_apps.laser.twin_particles), its spot
 # and plateau, Fermi-Dirac momenta
@@ -13,11 +13,10 @@ solenoids_a:
   SolL1: 3.614013671875
   SolL2: 1.3965657552083337
   SolL4: 0.9914550781250001
-# phases from each code's own crest [deg]; the gun at its operating phase, 27.3 past its zero crossing (awa_twin_apps
-# hints.yaml gun_phase, fitted to the beam's sizes): the twin's zero crossing is 48.5 before its crest
-# (twin.GUN_ZERO_CROSSING_DEG)
+# phases from each code's own crest [deg]; the gun at its operating phase, 50 past its zero crossing (awa_twin_apps
+# hints.yaml gun_phase, AWA's rule): the twin's zero crossing is 48.5 before its crest (twin.GUN_ZERO_CROSSING_DEG)
 lags_deg:
-  Gun: -21.2
+  Gun: 1.5
   K2: 0.0
   K3: 0.0
 linacs_off: [L4, L6]

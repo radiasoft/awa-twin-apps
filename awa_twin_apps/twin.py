@@ -69,7 +69,8 @@ EEX_D1_TO_SCREEN_M = 1.15 - 0.15
 # The twin's gun phase [deg, `Gun_phid`: from its autophased crest] where the beam's charge starts, as AWA's gun phase
 # scan finds its zero crossing: no charge at -49, 18 pC at -48, half at -45, all at -43 (2 nC, the 2026-11-19 gun
 # solenoids, RF-Track 2.7.3). The gun runs `hints.gun_from_zero_crossing_deg()` past it (the knob's nominal value),
-# 27.3 deg, 21.2 before the crest (the beam sizes' fit): the beam's energy at 0.55 m 8.32 MeV. OPAL's edge is within
+# 50 deg, AWA's rule, 1.5 past the crest: the beam's energy at 0.55 m 8.69 MeV. The charge ends at about 74 (half), a
+# window as wide as AWA's scan's (`hints.yaml` `gun_phase`). OPAL's edge is within
 # about 2 deg (all the charge at -44, 77% at -46), so the codes share the lag (`lattices/state_2026-11-19.yaml`).
 GUN_ZERO_CROSSING_DEG = -48.5
 # The gun's tilt about the cathode (its entrance): pitch and yaw [mrad], rotations about x and y. Zone 1 is built again
@@ -103,10 +104,10 @@ SOURCE_KNOBS = {
 KNOBS = {
     CHARGE_KNOB: ("Charge", "pC", "of the cathode bunch; the logged ICT's"),
     "laser_sigma_mm": ("Laser spot rms", "mm", "the cathode's round disk, its radius twice this (fitted)"),
-    "laser_scale_x": ("Laser spot x scale", "", "the spot stretched in x about its center (1: round; shape D 0.971)"),
-    "laser_scale_y": ("Laser spot y scale", "", "the spot stretched in y about its center (1: round; shape D 1.081)"),
-    "laser_thin": ("Laser spot thinned", "", "the fraction taken from one side, more at its edge (0: round; shape D 0.199)"),
-    "laser_thin_deg": ("Laser spot thinned toward", "deg", "the thinned side's direction, from +x toward +y (shape D 149.5)"),
+    "laser_scale_x": ("Laser spot x scale", "", "the spot stretched in x about its center (1: round)"),
+    "laser_scale_y": ("Laser spot y scale", "", "the spot stretched in y about its center (1: round)"),
+    "laser_thin": ("Laser spot thinned", "", "the fraction taken from one side, more at its edge (0: round)"),
+    "laser_thin_deg": ("Laser spot thinned toward", "deg", "the thinned side's direction, from +x toward +y"),
     "laser_x_mm": ("Laser offset x", "mm", "the spot's center on the cathode (the trims' calibration's, per run)"),
     "laser_y_mm": ("Laser offset y", "mm", "the spot's center on the cathode (the trims' calibration's, per run)"),
     "laser_length_ps": ("Laser pulse length", "ps", "the plateau's"),
@@ -114,7 +115,7 @@ KNOBS = {
     "work_function_eV": ("Cathode work function", "eV", "the photons' energy less it is the excess energy at emission"),
     "SolBF_current": ("SolBF current", "A", ""),
     "Gun_P_actual": ("Gun power", "W", "relative: 1 is the field map's power"),
-    "Gun_phid": ("Gun phase", "deg", "from the autophased crest; nominal 27.3 past the zero crossing (fitted)"),
+    "Gun_phid": ("Gun phase", "deg", "from the autophased crest; nominal 50 past the zero crossing (AWA's rule)"),
     "gun_pitch_mrad": ("Gun pitch", "mrad", "its tilt about x, about the cathode (the trims' calibration's)"),
     "gun_yaw_mrad": ("Gun yaw", "mrad", "its tilt about y, about the cathode (the trims' calibration's)"),
     "SolM_current": ("SolM current", "A", ""),
@@ -210,7 +211,9 @@ _RFTRACK = threading.Lock()
 _KINDS = {
     "Corrector": "corrector",
     "Quadrupole": "quadrupole",
+    "RF_FieldMap": "cavity",
     "RF_FieldMap_1d": "cavity",
+    "RF_FieldMap_CINT": "cavity",
     "Screen": "screen",
     "Static_Magnetic_FieldMap_1d": "solenoid",
 }
@@ -246,9 +249,16 @@ class Twin:
             lume-rftrack's `apply_space_charge()`), e.g. a coarser one for a quick look; None keeps the source's
         cathode (str): a cathode file (`laser.write()`'s): its first `n_particles` are the cathode bunch, in place of
             the source's generator's, at each run's charge; None, the generator's
+        misalignments (dict): elements moved and rotated from their places, {element name: {dx_mm, dy_mm, dz_mm,
+            roll_mrad, pitch_mrad, yaw_mrad}} (`zone_model.MISALIGNMENT_KEYS`, any left out 0; zone 1's rotated about
+            their entrance, zone 2's as RF-Track's Lattice does), e.g. a magnet's error the fits should find; not the
+            gun (its tilt and the laser's offset are knobs). None, none
+        field_maps_3d (str): a directory of 3D field maps (utils/field_maps_3d.py's): the gun built from AWA's 3D map
+            (`zone_model.build_chain()`'s); None, from the 1D map
 
     Raises:
-        ValueError: `cathode` has fewer than `n_particles`
+        KeyError: a misaligned element the twin does not have, or a key not in `zone_model.MISALIGNMENT_KEYS`
+        ValueError: `cathode` has fewer than `n_particles`, or the gun misaligned
     """
 
     def __init__(
@@ -259,8 +269,12 @@ class Twin:
         aperture_mm=APERTURE_MM,
         space_charge=None,
         cathode=None,
+        misalignments=None,
+        field_maps_3d=None,
     ):
+        self.field_maps_3d = None if field_maps_3d is None else str(field_maps_3d)
         self.n_particles = n_particles
+        self.misalignments = {k: dict(v) for k, v in (misalignments or {}).items()}
         self._aperture_mm = aperture_mm
         self._space_charge_arg = space_charge
         self._lock = threading.Lock()
@@ -490,10 +504,12 @@ class Twin:
 
     def _build(self, gun_tilt: tuple) -> None:
         """Build the chain (`zone_model.build_chain()`) with the gun tilted by `gun_tilt` (pitch, yaw [mrad]), its space
-        charge and apertures this twin's. The caller holds `_RFTRACK`."""
+        charge, apertures, misalignments and field maps this twin's. The caller holds `_RFTRACK`."""
         import RF_Track as rft
 
-        self._chain = self._zone_model.build_chain(self.n_particles, self.threads, gun_tilt)
+        self._chain = self._zone_model.build_chain(
+            self.n_particles, self.threads, gun_tilt, self.misalignments, self.field_maps_3d
+        )
         self._zone1, self._zone2 = self._chain.lume_model_instances
         self._gun_tilt = tuple(gun_tilt)
         # the source's space charge, or `space_charge` over it: the engine this twin tracks with (`_track()`)

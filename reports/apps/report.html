@@ -134,9 +134,11 @@ both over the whole screen in mm, and their horizontal and vertical profiles; un
 and twin positions (twin plus the screen's offset), sizes and charge, and whether the step is trusted for
 calibration.</li>
 <li><b>Settings</b> (a panel on the right on a wide screen): in beamline order, the knobs that act on the beam up to the
-dataset's screen, each beside what was logged ("previous" under a value the step did not log: the latest earlier
-step's, which the twin carries on with). A trim's row shows its setpoint, the kick the twin ran with, and its kick per
-ampere, steering and launch. Edit one and press Enter to rerun the twin with it; edits stay as you move through steps
+dataset's screen (first the cathode bunch's: its charge, the laser spot's rms, the pulse's length and rise and the
+cathode's work function, any of which builds the bunch again), each beside what was logged ("previous" under a value the step did not log: the latest earlier
+step's, which the twin carries on with). A trim's row shows its setpoint [A] and the kick the twin ran with in three
+parts, each edited on its own, and their sum: the setpoint's kick (times its kick per ampere, noted), the
+calibration's steering and the run's launch. Edit one and press Enter to rerun the twin with it; edits stay as you move through steps
 and datasets, <b>No edits</b> clears them, and the beamline marks the edited elements. Logged values the twin does not
 use are listed last, under <b>Unused</b>.</li>
 <li><b>The K2 scan</b> (<code>AWA_K2_Scan</code>) runs through the EEX bend to EYG1, drawn in the beamline when it is

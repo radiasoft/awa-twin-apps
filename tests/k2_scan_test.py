@@ -1,7 +1,7 @@
 """The K2 scan of the 2026-11-19 data as the data viewer judges it, kept so a change made for other scans does not
 change it unseen.
 
-Runs if `$AWA_DATA2` names the data's `exp` directory (`.../2026_11_19_CenteringAndDataCollection/data/exp`), with the
+Runs if `$AWA_DATA2` names the 2026-11-19 data directory (`awa-data/2026_11_19_CenteringAndDataCollection`), with the
 Gaussian fits of every step (about 40 s). `k2_scan_data/expect.json` is each step's trust, flags and beam position
 as accepted on 2026-11-24, with the faint steps `no beam` (background `auto`, no pixel fix). After a change that is meant to move them, the test writes
 the new results to `k2_scan_work/actual.json`: look at the steps it names, then copy it over the expected file.

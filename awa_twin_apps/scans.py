@@ -26,6 +26,8 @@ import re
 import h5py
 import numpy
 
+from awa_twin_apps import hints
+
 # The attributes of `images` the loader returns as metadata (`StepData.metadata`), when present.
 METADATA_ATTRIBUTES = (
     "alias",
@@ -36,6 +38,9 @@ METADATA_ATTRIBUTES = (
     "target_charge",
     "trig_time",
 )
+# The directories under a data directory `datasets()` leaves out: a preprocessed store's (`preprocess.DIR_SUFFIX`; a
+# store made for one day's directory of a shared one sits inside the shared one)
+PREPROCESSED_SUFFIX = "-preprocessed"
 # A cavity's LLRF amplitude setpoint above which it is on (off runs read 0-8, on 2500-6500)
 RF_ON = 100.0
 # An entry of a run file (`save_data()`): `<index>_<date>_<time>`, e.g. `0003_20261119_204208`
@@ -115,6 +120,8 @@ def datasets(data: pathlib.Path) -> dict[str, list[Step]]:
         raise ValueError(f"not a directory: {data}")
     files, backgrounds, runs = [], {}, []
     for p in sorted(data.rglob("*")):
+        if any(d.endswith(PREPROCESSED_SUFFIX) for d in p.relative_to(data).parts[:-1]):
+            continue
         m = _NAME.fullmatch(p.name)
         if not m:
             if p.suffix == ".h5" and p.is_file():
@@ -236,6 +243,10 @@ def _read_entry(step: Step) -> StepData:
             for k in ("center", "radius", "resolution")
             if k in a
         }
+        # a calibration the file records wrongly, corrected (`hints.camera_calibration()`)
+        c = "resolution" in metadata and hints.camera_calibration(yag, metadata["resolution"])
+        if c:
+            metadata.update(c)
         metadata["screen_name"] = yag
         metadata["comment"] = _plain(g.attrs.get("comment", ""))
         # utils/fix_data.py's marks: a step it left out (`untrusted`, why) or repaired (`adjusted`, what)

@@ -69,7 +69,7 @@ DEFAULT_MODE = "quick"
 DEFAULT_PORT = 8070
 # The fit the viewer starts with.
 FIT = (
-    pathlib.Path(__file__).resolve().parent.parent / "fits" / "trim_calibration_17_source.json"
+    pathlib.Path(__file__).resolve().parent.parent / "fits" / "trim_calibration_18_source.json"
 )
 # The twin's variables an edit may set (a trim's: its setpoint's kick, `KICK_PARTS`).
 EDIT_KNOBS = tuple(awa_twin.KNOBS)
@@ -550,6 +550,11 @@ def main():
         "generated source's own is 15)",
     )
     p.add_argument(
+        "--field-maps-3d",
+        type=pathlib.Path,
+        help="a directory of 3D field maps (utils/field_maps_3d.py's): the twins' gun from AWA's 3D map (default the 1D map)",
+    )
+    p.add_argument(
         "--fit",
         default=str(FIT),
         help="a calibration file (fits/; or an old `trim_fit` file): the trim kick per ampere every step is run with and each "
@@ -590,6 +595,9 @@ def main():
         awa_twin.twin_dir(a.twin_dir)
     except ValueError as e:
         p.error(str(e))
+    m = preprocess.missing(a.data)
+    if m:
+        p.error(m)
     print(
         (
             "building the quick twin (a minute or more)..."
@@ -609,6 +617,7 @@ def main():
                     "n_particles": particles,
                     "threads": a.threads,
                     "aperture_mm": a.aperture_mm,
+                    "field_maps_3d": a.field_maps_3d,
                 }
             )
 
@@ -630,6 +639,7 @@ def main():
                     "n_particles": QUICK_PARTICLES,
                     "threads": a.quick_threads,
                     "aperture_mm": a.aperture_mm,
+                    "field_maps_3d": a.field_maps_3d,
                     "space_charge": QUICK_SPACE_CHARGE,
                 }
             )
@@ -731,13 +741,13 @@ def _edits(edits: dict) -> tuple:
 
 def _element(key: str) -> str | None:
     """The twin's element (or elements) a logged run-file entry (`<kind>/<device>/<entry>`) belongs to: a cavity's
-    klystron's linacs (`pv_map.KLYSTRONS`, the AWA notes' list, `pv_map.LINACS_FROM`), a trim's corrector and plane, a
+    klystron's linacs (`pv_map.KLYSTRONS`), a trim's corrector and plane, a
     solenoid's, a quad's, a screen's (`pv_map.RUN_*`), the EEX dipole; None for another entry or a scan file's PV."""
     p = key.split("/")
     if len(p) != 3:
         return None
     if p[0] == "cavities" and p[1] in pv_map.KLYSTRONS:
-        return ", ".join(pv_map.KLYSTRONS[p[1]]["linacs"][pv_map.LINACS_FROM])
+        return ", ".join(pv_map.KLYSTRONS[p[1]]["linacs"])
     if p[0] == "screens":
         return pv_map.RUN_SCREENS.get(p[1])
     if p[0] != "magnets":
@@ -1246,7 +1256,7 @@ def _upstream(key: str, screen: str, positions: dict) -> bool:
     if key == "EEX_D1_P_MeV" or p[:2] == ["magnets", "DPZ2001"]:
         return screen == "EYG1"
     if p[0] == "cavities" and p[1] in pv_map.KLYSTRONS:
-        e = pv_map.KLYSTRONS[p[1]]["linacs"][pv_map.LINACS_FROM][0]
+        e = pv_map.KLYSTRONS[p[1]]["linacs"][0]
     elif p[0] == "magnets":
         e = (pv_map.RUN_SOLENOIDS.get(p[1]) or pv_map.RUN_TRIMS.get(p[1], "")).split("_")[0]
     else:

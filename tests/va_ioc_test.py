@@ -42,6 +42,45 @@ def test_beams():
     pkunit.pkeq((3.0, True), (float(x.x_mm[0]), c))
 
 
+def test_load_config():
+    from pykern import pkunit
+
+    from awa_twin_apps.va import ioc
+
+    d = pkunit.empty_work_dir()
+    c = ioc.load_config()
+    # the defaults are what the IOC did before they were in a file
+    pkunit.pkeq({"solenoid": 0.1, "quad": 1.0, "dipole": 1.0, "trim": 1.0}, c["settle_s"])
+    pkunit.pkeq([0.05, 0.1], c["trim_readback_offset_a"])
+    pkunit.pkeq([0.76, 0.59], c["jitter_mm"]["YAG5"])
+    pkunit.pkeq(({}, {}), (c["start"]["magnets"], c["misalignments"]))
+
+    def _load(text):
+        d.join("c.yaml").write(text)
+        return ioc.load_config(str(d.join("c.yaml")))
+
+    # one value changes, the rest stay; the open mappings take new keys
+    c = _load(
+        "settle_s: {quad: 2}\njitter_mm: {YAG1: [0.1, 0.2]}\nstart: {magnets: {XCZ1001: 0.3}}\n"
+        + "misalignments: {DQ1: {dx_mm: 0.5}}\n"
+    )
+    pkunit.pkeq({"solenoid": 0.1, "quad": 2.0, "dipole": 1.0, "trim": 1.0}, c["settle_s"])
+    pkunit.pkeq(([0.1, 0.2], [0.76, 0.59]), (c["jitter_mm"]["YAG1"], c["jitter_mm"]["YAG5"]))
+    pkunit.pkeq({"XCZ1001": 0.3}, c["start"]["magnets"])
+    pkunit.pkeq({"DQ1": {"dx_mm": 0.5}}, c["misalignments"])
+    # a typo, or a value of the wrong form, fails at once
+    with pkunit.pkexcept("settle: not a key"):
+        _load("settle: {quad: 2}\n")
+    with pkunit.pkexcept("settle_s.quads: not a key"):
+        _load("settle_s: {quads: 2}\n")
+    with pkunit.pkexcept("trim_readback_offset_a"):
+        _load("trim_readback_offset_a: [0.1]\n")
+    with pkunit.pkexcept("misalignments.DQ1"):
+        _load("misalignments: {DQ1: 0.5}\n")
+    with pkunit.pkexcept("screen_in_s"):
+        _load("screen_in_s: soon\n")
+
+
 def test_machine():
     import time
 
@@ -51,10 +90,11 @@ def test_machine():
     from awa_twin_apps.va import ioc
     from pykern import pkunit
 
-    ioc.SETTLE_S = {k: 0.2 for k in ioc.SETTLE_S}
+    c = ioc.load_config()
+    c["settle_s"] = {k: 0.2 for k in c["settle_s"]}
     # the actuators at once and no readback offset here: test_devices has them
-    ioc.SCREEN_IN_S = ioc.SCREEN_OUT_S = 0.0
-    ioc.TRIM_READBACK_OFFSET_A = (0.0, 0.0)
+    c["screen_in_s"] = c["screen_out_s"] = 0.0
+    c["trim_readback_offset_a"] = [0.0, 0.0]
     asked = []
 
     def _beam(knobs, screen):
@@ -75,6 +115,7 @@ def test_machine():
             "exposure": {"level": 50.0, "noise": 2.0, "counts": 20000.0},
         },
         fit_values={"scale": 0.27, "scales": {"DT1_strength_x": 0.3}, "offsets": {}, "steering": {"DT7_strength_y": -0.2}},
+        config=c,
     )
     v = m.supported_variables
     pkunit.pkok(v["AWA:Drive:XCZ1001:RB"].read_only, "a readback is read only")
@@ -110,7 +151,7 @@ def test_machine():
     pkunit.pkeq(2.0, d["TWIN:FRAMES"])
     pkunit.pkeq(1.0, d["TWIN:BEAM:CURRENT"])
     pkunit.pkok(abs(d["TWIN:BEAM:X_MM"] - 1.0) < 0.02, "the beam's true x: {}", d["TWIN:BEAM:X_MM"])
-    # a new setpoint: the readback, kick and READY follow only after SETTLE_S
+    # a new setpoint: the readback, kick and READY follow only after their settle_s
     m.set({"AWA:Drive:XCZ1001:Ctrl": 2.0})
     pkunit.pkeq(2.0, m.get(["AWA:Drive:XCZ1001:Ctrl"])["AWA:Drive:XCZ1001:Ctrl"])
     pkunit.pkeq("Not Ready", m.get(["AWA:Drive:XCZ1001:READY"])["AWA:Drive:XCZ1001:READY"])
@@ -156,9 +197,8 @@ def test_devices():
     r = numpy.mean([t.readback() for _ in range(200)])
     pkunit.pkok(abs(r - 1.08) < 0.01, f"readback {r}")
     pkunit.pkok(t.ready(), "ready")
-    # a mirror turning back takes MIRROR_BACKLASH_S longer
-    ioc.MIRROR_BACKLASH_S = 0.3
-    m = ioc._Supply(0.0, 0.001, g, speed=10.0)
+    # a mirror turning back takes its backlash longer
+    m = ioc._Supply(0.0, 0.001, g, speed=10.0, backlash_s=0.3)
     m.set(1.0)
     pkunit.pkeq(0.1, round(m.settle, 9))
     time.sleep(0.15)
@@ -167,9 +207,8 @@ def test_devices():
     time.sleep(0.1)
     m.set(1.0)
     pkunit.pkeq(0.35, round(m.settle, 9))
-    # a screen's actuator: in SCREEN_IN_S after it is pushed in, out SCREEN_OUT_S after it is pulled
-    ioc.SCREEN_IN_S, ioc.SCREEN_OUT_S = 0.2, 0.1
-    a = ioc._Actuator()
+    # a screen's actuator: in its in time after it is pushed in, out its out time after it is pulled
+    a = ioc._Actuator(0.2, 0.1)
     pkunit.pkok(not a.inserted(), "starts out")
     a.set(1)
     pkunit.pkok(not a.inserted(), "not in at once")

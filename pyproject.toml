@@ -75,7 +75,7 @@ awa-virtual-accelerator = "awa_twin_apps.va.ioc:main"
 Homepage = "https://github.com/radiasoft/awa-twin-apps"
 
 [tool.setuptools.package-data]
-awa_twin_apps = ["*/static/**", "fits/*.json", "va/yaml/*.yaml"]
+awa_twin_apps = ["*/static/**", "fits/*.json", "va/*.yaml", "va/yaml/*.yaml"]
 
 [tool.setuptools.packages.find]
 include = ["awa_twin_apps*"]

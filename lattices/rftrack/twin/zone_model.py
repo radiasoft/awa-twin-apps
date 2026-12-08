@@ -20,6 +20,15 @@ reference current, `actions.SOLENOID_REF_A`), zone2's quadrupoles' normalized `<
 images. Every one is set on, or read from, the live beamline; neither
 zone ever rebuilds its beamline for a `set()`.
 
+The gun is the sources' 1D field map (on-axis Ez), or AWA's 3D one
+(`build_chain()`'s `field_maps_3d`, `_gun_3d()`): its complex E and B
+on a grid, the asymmetries of its coupler and ports included; the
+linacs and solenoids stay 1D, as AWA's own 3D lattice has them.
+
+An element's misalignment (`build_chain()`'s `misalignments`) is a
+build's: it is put in the scripts' `ELEMENTS` (their dx, dy, dz, rx, ry,
+rz) before they build their beamlines, as zone1's gun tilt is.
+
 Zone1's track is slow: a space-charge-tracked run of 10,000
 macroparticles (the sim's own `BUNCH.np`) takes real time, and building
 it also reads ~10 field-map files and autophases. Zone2 has no field
@@ -29,6 +38,7 @@ maps, no autophase, and no space charge, and is fast.
 import pathlib
 
 import actions
+import numpy
 import RF_Track as rft
 from lume.staged_model import StagedModel
 from pykern.pkcollections import PKDict
@@ -42,6 +52,14 @@ import lume_rftrack.utils
 # 8 is within 8% of the fastest zone1 build at 1000, 2000 and 5000 particles
 # (4-8 threads win; 12 or more is slower).
 DEFAULT_THREADS = 8
+
+# The gun's 3D field map in `build_chain()`'s `field_maps_3d` directory,
+# utils/field_maps_3d.py's conversion of AWA's
+GUN_3D_FILE = "G4.npz"
+
+# An element's misalignment (`build_chain()`'s `misalignments`): its
+# offset [mm] and rotation [mrad] from its place
+MISALIGNMENT_KEYS = ("dx_mm", "dy_mm", "dz_mm", "roll_mrad", "pitch_mrad", "yaw_mrad")
 
 # Each screen's image field of view [mm, full width] -- NOT the mechanical
 # screen size (its aperture): at nominal settings the
@@ -71,18 +89,47 @@ _SOURCES_DIR = pathlib.Path(__file__).resolve().parent / "sources"
 _LIB_DIR = _SOURCES_DIR / "zone1_lib"
 
 
-def build_chain(n_particles=None, threads=None, gun_tilt=(0.0, 0.0)):
-    """`zone1_model(n_particles, gun_tilt)` staged into `zone2_model()`:
-    zone1's tracked bunch becomes zone2's initial bunch on every `set()`
-    and `reset()`.
+def build_chain(
+    n_particles=None,
+    threads=None,
+    gun_tilt=(0.0, 0.0),
+    misalignments=None,
+    field_maps_3d=None,
+):
+    """`zone1_model(n_particles, gun_tilt, misalignments, field_maps_3d)`
+    staged into `zone2_model(misalignments)`: zone1's tracked bunch
+    becomes zone2's initial bunch on every `set()` and `reset()`.
 
     `threads` is RF-Track's thread count for every track (default
     `DEFAULT_THREADS`, capped at `rft.max_number_of_threads`).
+    `misalignments` is {element name: {`MISALIGNMENT_KEYS`: value}}, any
+    key left out 0: each element's offset [mm] and rotation [mrad] from
+    its place (`_misalign()`), in either zone. `field_maps_3d`, a
+    directory of the 3D field maps (`GUN_3D_FILE`), builds the gun from
+    its 3D map; None, from the sources' 1D map.
+
+    Raises:
+        KeyError: a misaligned element neither zone has, or a key not in
+            `MISALIGNMENT_KEYS`
+        ValueError: the gun misaligned (its tilt is `gun_tilt`; its
+            offset, the laser's on the cathode)
     """
+    m = misalignments or {}
+    u = set(m) - {s.name for z in (ZONE1_MODULE, ZONE2_MODULE) for s in z.ELEMENTS}
+    if u:
+        raise KeyError(f"misalignments: not an element of the twin: {sorted(u)}")
+    for n, v in m.items():
+        u = set(v) - set(MISALIGNMENT_KEYS)
+        if u:
+            raise KeyError(f"misalignments: {n}: not one of {MISALIGNMENT_KEYS}: {sorted(u)}")
+    if "Gun" in m:
+        raise ValueError("misalignments: the gun's tilt is its own (gun_tilt), its offset the laser's")
     rft.cvar.number_of_threads = min(
         DEFAULT_THREADS if threads is None else threads, rft.max_number_of_threads
     )
-    return _Chain([zone1_model(n_particles, gun_tilt), zone2_model()])
+    return _Chain(
+        [zone1_model(n_particles, gun_tilt, m, field_maps_3d), zone2_model(m)]
+    )
 
 
 def screen_names(beamline):
@@ -95,7 +142,9 @@ def screen_names(beamline):
     ]
 
 
-def zone1_model(n_particles=None, gun_tilt=(0.0, 0.0)):
+def zone1_model(
+    n_particles=None, gun_tilt=(0.0, 0.0), misalignments=None, field_maps_3d=None
+):
     """AWA zone 1, the chain's first stage: it generates its own cathode
     bunch, autophased and with space charge, as its script does.
 
@@ -103,9 +152,14 @@ def zone1_model(n_particles=None, gun_tilt=(0.0, 0.0)):
     -- lower it for a faster interactive response at the cost of
     statistics. `gun_tilt` (pitch, yaw [mrad]) tilts the gun about its
     entrance, the cathode: a Volume places an element once, so a tilt is
-    a build's, not a variable's.
+    a build's, not a variable's. So are `misalignments` (`build_chain()`'s;
+    a Volume's element is rotated about its entrance) and `field_maps_3d`
+    (`build_chain()`'s: the gun's 3D map).
     """
     m = _load_generated_module("zone1_source")
+    _misalign(m, misalignments)
+    if field_maps_3d is not None:
+        _use_gun_3d(m, field_maps_3d)
     for s in m.ELEMENTS:
         if s.name == "Gun":
             # POSIT: the script's build_beamline() passes (rz, rx, ry) to
@@ -130,18 +184,22 @@ def zone1_model(n_particles=None, gun_tilt=(0.0, 0.0)):
     )
 
 
-def zone2_model():
+def zone2_model(misalignments=None):
     """AWA zone 2, the chain's second stage: it tracks nothing until zone1
     hands it a bunch. Its script's own `BUNCH` distribution (a saved
     snapshot of zone1's output) is unused; its design momentum is the
     rigidity each `<quad>_K1` converts with, as the script builds them.
+    Its elements misaligned by `misalignments` (`build_chain()`'s; a
+    Lattice's offsets, RF-Track's `set_elements_offsets()`).
     """
+    m = _load_generated_module("zone2_source") if misalignments else ZONE2_MODULE
+    _misalign(m, misalignments)
     return _add_variables(
-        lume_rftrack.model.build_model(ZONE2_MODULE.build_beamline(), None),
+        lume_rftrack.model.build_model(m.build_beamline(), None),
         "zone2_",
         actions.beam_diagnostic_variables,
         lambda s: actions.quadrupole_k1_variables(
-            s, ZONE2_MODULE.BUNCH.pc_mev / ZONE2_MODULE.BUNCH.charge
+            s, m.BUNCH.pc_mev / m.BUNCH.charge
         ),
     )
 
@@ -183,6 +241,38 @@ def _add_variables(model, prefix, diagnostic_variables, element_variables):
     return model
 
 
+def _gun_3d(spec, directory):
+    """The gun of `spec` (the source's `Gun`) as its 3D field map in
+    `directory` (`GUN_3D_FILE`), an `RF_FieldMap` (`RF_FieldMap_CINT` if
+    `spec.cubic`) from the cathode: scaled as the 1D map's "peak"
+    `rescale_mode`, the on-axis Ez's largest at `spec.target_field`, and
+    turned so the on-axis Ez is real, as the 1D map's (a standing wave's
+    B is then imaginary), so its autophase and `phid` are the 1D gun's.
+
+    Raises:
+        ValueError: `spec`'s `rescale_mode` not "peak"
+    """
+    if spec.rescale_mode != "peak":
+        raise ValueError(f"gun 3D: rescale_mode={spec.rescale_mode!r}, not 'peak'")
+    f = numpy.load(pathlib.Path(directory) / GUN_3D_FILE)
+    a = f["E"][f["E"].shape[0] // 2, f["E"].shape[1] // 2, :, 2]
+    s = spec.target_field / numpy.abs(a).max() * numpy.exp(-1j * numpy.angle(a[0]))
+    h = float(f["h_m"])
+    e = (rft.RF_FieldMap_CINT if spec.cubic else rft.RF_FieldMap)(
+        *(numpy.ascontiguousarray(f[k][..., i] * s) for k in ("E", "B") for i in range(3)),
+        float(f["x0_m"]),
+        float(f["y0_m"]),
+        h,
+        h,
+        h,
+        (f["E"].shape[2] - 1) * h,
+        spec.frequency_hz,
+        +1,
+    )
+    e.set_phid(spec.phase_deg)
+    return e
+
+
 def _load_generated_module(name):
     """Exec `sources/<name>.py`, without its trailing `main()` call, into a
     fresh namespace, returning that namespace as a `PKDict` of its
@@ -201,6 +291,21 @@ def _load_generated_module(name):
         if "file" in s:
             s.file = str(_LIB_DIR / s.file)
     return ns
+
+
+def _misalign(module, misalignments):
+    """`module.ELEMENTS`' named in `misalignments` (`build_chain()`'s)
+    moved and rotated: dx, dy, dz [m] by `dx_mm`, `dy_mm`, `dz_mm`, and
+    rx, ry, rz [rad] (the scripts' pitch, yaw and roll) by `pitch_mrad`,
+    `yaw_mrad`, `roll_mrad`. The names not in `module` are the other
+    zone's (`build_chain()` checks them).
+    """
+    for s in module.ELEMENTS:
+        v = (misalignments or {}).get(s.name)
+        if not v:
+            continue
+        for k, a in zip(MISALIGNMENT_KEYS, ("dx", "dy", "dz", "rz", "rx", "ry")):
+            s[a] += float(v.get(k, 0.0)) * 1e-3
 
 
 def _restore_solenoid_scaling(beamline, scales):
@@ -224,6 +329,28 @@ def _unscale_solenoids(module):
             res[s.name] = s.scale_factor
             s.scale_factor = 1.0
     return res
+
+
+def _use_gun_3d(module, directory):
+    """`module`'s gun built from its 3D map in `directory` (`_gun_3d()`)
+    when `module.build_beamline()` builds it; its other elements as the
+    source builds them.
+
+    POSIT: the source's `build_beamline()` calls its `_build_element()`
+    for each spec, then that names the element and sets its aperture.
+    """
+    b = module._build_element
+
+    def _build(spec):
+        if spec.name != "Gun":
+            return b(spec)
+        e = _gun_3d(spec, directory)
+        e.set_name(spec.name)
+        if spec.aperture_shape != "none":
+            e.set_aperture(spec.aperture_x, spec.aperture_y, spec.aperture_shape)
+        return e
+
+    module._build_element = _build
 
 
 # Read-only views of each source (its beamline, settings) for consumers that

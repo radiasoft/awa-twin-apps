@@ -39,7 +39,7 @@ BLOCK_PX = 4
 #   brightest rows per column fitted to a line), taken as level in the machine (+-1 deg: whether it is, AWA): DYG1
 #   +1.4 (a rough line, 6 px rms: +-1.5), DYG2 +1.2, DYG3 -1.8 (2-3 px rms over 350-380 columns). Only where the camera
 #   is not turned: EYG1's strip is level in its frame though its camera is turned -90 from the beam, so the strip turns
-#   with the screen's assembly there (and DYG5's, turned 180, has none to see). The screen circles, fitted as
+#   with the screen's assembly there (and DYG5's has none to see). The screen circles, fitted as
 #   ellipses, are round within 0.6-2% on DYG2 and DYG3: no stretch.
 CAMERAS = {
     "DYG1": {"angle_deg": 1.0, "note": "strip +1.4 +- 1.5, trims 0.35 +- 2: 1.0 +- 1.2"},

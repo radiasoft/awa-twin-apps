@@ -27,6 +27,7 @@ import traceback
 import urllib.parse
 
 from awa_twin_apps import beam_image
+from awa_twin_apps import preprocess
 from awa_twin_apps import scans
 from awa_twin_apps.data_viewer import server as data_viewer
 
@@ -129,6 +130,9 @@ def main():
     p.add_argument("data", type=pathlib.Path, help="the directory of the AWA data")
     p.add_argument("--port", type=int, default=DEFAULT_PORT)
     a = p.parse_args()
+    m = preprocess.missing(a.data)
+    if m:
+        p.error(m)
     global VIEWER
     try:
         VIEWER = Reloader(a.data)

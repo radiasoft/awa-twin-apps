@@ -504,6 +504,9 @@ def main():
         + f"(default {awa_twin.TWIN_DIR}; none: no schematic)",
     )
     a = p.parse_args()
+    m = preprocess.missing(a.data)
+    if m:
+        p.error(m)
     global VIEWER
     try:
         VIEWER = Viewer(a.data, _beamline(a.twin_dir))
