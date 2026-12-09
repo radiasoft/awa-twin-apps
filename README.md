@@ -32,22 +32,46 @@ Reports, each as a page and a PDF to share:
 
 ## For the team: running the apps and fits
 
-Install once (next section), then, with `DATA` the directory of AWA's run files:
+Install once ([Install](#install), below). Then:
 
-1. **Repair the data** (once per new data set; it edits the files in place, so copy them first):
-   `python utils/check_data.py DATA` reports problems, `python utils/fix_data.py DATA` fixes the stale steps.
-2. **Preprocess** (optional; the viewers otherwise do it on first use): `awa-preprocess DATA --jobs 12`, about 3 minutes.
-3. **Look at the data**: `awa-image-viewer DATA` (http://127.0.0.1:8061) and `awa-data-viewer DATA`
-   (http://127.0.0.1:8060). Pick a dataset and step; Play steps through a run.
-4. **Compare the twin with the data**: `awa-twin-viewer DATA` (http://127.0.0.1:8070). It starts in a minute or two;
-   pick the standard or slow twin (Twin) for more macroparticles on the step on view.
-5. **Calibrate the trims**: `awa-calibrate-trims DATA my_calibration.json --tied` (about 4 minutes: the source's
-   responses are the twin's). The twin viewer and the virtual accelerator use
-   `awa_twin_apps/fits/trim_calibration_18_source.json` unless given `--fit my_calibration.json`.
-6. **Compare the lattice codes**: `awa-lattice-report OUT` (needs OPAL and Impact-T; about 10 minutes), then open
+1. **Put AWA's data in place.** Each delivery from AWA is a zip of a run day's folder: the data files are in one
+   subfolder of it; the rest (AWA's notebooks and scripts) is not data. Copy each day's data folder into one directory
+   of your own, a subdirectory per day (any names; ours, [The data](#the-data-and-what-is-known-about-it)):
+
+   | Delivery | Its data folder | Copy to, e.g. |
+   |---|---|---|
+   | 2026-11-19 (`2026_11_19_CenteringAndDataCollection`) | `data/exp` | `awa-data/2026_11_19_CenteringAndDataCollection` |
+   | 2026-12-03 (`2026_12_03_BAX_Centering_and_Phase`) | `data` | `awa-data/2026_12_03_BAX_Centering_and_Phase` |
+
+   Below, `NOV` and `DEC` are those day directories, and `DATA` either of them or their parent (both days).
+2. **Repair the 2026-11-19 files** (once; it edits them in place, so keep AWA's zip): `python utils/fix_data.py NOV`.
+   That day's frames were often read before the trims moved (`stale_frames_before` in `hints.yaml`); the repair puts
+   each step's settings with its frame, and marks the ones it cannot tell. The calibrations were fitted to the repaired
+   files. `python utils/check_data.py DATA` reports what is wrong with any data. 2026-12-03's need no repair (AWA fixed
+   the stale frames on 2026-11-20).
+3. **Preprocess** each directory you will give a viewer (required: the viewers refuse data that is not, or not since
+   the last change to `hints.yaml` or the image code): `awa-preprocess DATA --jobs 6`, a few minutes a day. The files
+   go beside it, `<DATA>-preprocessed`.
+4. **Look at the data**: `awa-image-viewer DATA` (http://127.0.0.1:8061) and `awa-data-viewer DATA`
+   (http://127.0.0.1:8060). Pick a dataset and step; Play steps through a run. Either takes both days at once.
+5. **Compare the twin with the data** (http://127.0.0.1:8070), one day at a time, each with its day's calibration
+   ([fits/README.md](awa_twin_apps/fits/README.md)):
+
+   ```bash
+   awa-twin-viewer DEC
+   awa-twin-viewer NOV --fit awa_twin_apps/fits/trim_calibration_19_source.json
+   ```
+
+   It starts in a minute or two (it builds a quick twin); pick the standard or slow twin (Twin) for more macroparticles
+   on the step on view. With the wrong day's calibration the twin's beam starts on the axis (no launch for that day's
+   runs) and misses by millimetres.
+6. **Calibrate the trims**: `awa-calibrate-trims DATA my_calibration.json --tied` (a few minutes: the source's responses
+   are the twin's); then `--fit my_calibration.json` in the twin viewer or the virtual accelerator.
+7. **Compare the lattice codes**: `awa-lattice-report OUT` (needs OPAL and Impact-T; about 10 minutes), then open
    `OUT/report.html`.
-7. **Run AWA's tools against the twin**: `awa-virtual-accelerator DATA`, then point
-   awa_tools at it (`EPICS_CA_ADDR_LIST`, `EPICS_CA_MAX_ARRAY_BYTES` at least 10 MB) and run, e.g., the beam centering.
+8. **Run AWA's tools against the twin**: `awa-virtual-accelerator NOV --fit
+   awa_twin_apps/fits/trim_calibration_19_source.json` (its default starting run is 2026-11-19's), then point awa_tools
+   at it (`EPICS_CA_ADDR_LIST`, `EPICS_CA_MAX_ARRAY_BYTES` at least 10 MB) and run, e.g., the beam centering.
 
 Every program takes `--port` (the viewers) or `--help`. The size fit (`awa-calibrate-sizes`) set the twin's gun
 phase, gun solenoid scale and laser spot (`awa_twin_apps/hints.yaml`, `lattices/README.md`); it is to be rerun when AWA
@@ -55,8 +79,9 @@ calibrates the gun's solenoids and the linacs.
 
 ## Dev run (this machine)
 
-AWA's data is in `~/save/twain/awa-data`, a subdirectory per delivery ([The data](#the-data-and-what-is-known-about-it));
-the dev ports are 8002 (image viewer), 8008 (data viewer) and 8010 (twin viewer). From the repository:
+The steps above with this machine's paths: AWA's data is in `~/save/twain/awa-data`, a subdirectory per delivery
+([The data](#the-data-and-what-is-known-about-it)), the 2026-11-19 files already repaired; the dev ports are 8002 (image
+viewer), 8008 (data viewer) and 8010 (twin viewer). From the repository:
 
 ```bash
 D=~/save/twain/awa-data
