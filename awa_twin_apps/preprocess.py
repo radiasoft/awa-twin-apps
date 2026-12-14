@@ -1,7 +1,7 @@
 """The AWA data measured once and kept: per dataset, an HDF5 file of what the viewers would otherwise work out from the
 raw frames every time they start or open it.
 
-`Store.dataset()` is the measurement every program uses (`MEASURED`: the dataset's beam-away background, the hot and
+`Store.dataset()` is the measurement every program uses (`MEASURED`: the file's background, else the beam-away one, the hot and
 dead pixels fixed): each step's logged values and twin settings, the improved stack (the good shots on the beam, in the
 camera's pixels, and its saturated pixels: the image viewer's improved view), the same about its beam and over the
 whole screen turned to the beam's orientation (the twin viewer's), the beam's position in the beam's frame, its Gaussian
@@ -39,9 +39,10 @@ from awa_twin_apps import twin as awa_twin
 # what the files' directory beside the data is called: `<data dir><DIR_SUFFIX>`, a shared data directory's
 # `<name>-data` as `<name><DIR_SUFFIX>` (awa-data's awa-preprocessed)
 DIR_SUFFIX = scans.PREPROCESSED_SUFFIX
-# how a step is measured (`beam_image.cleaner()`'s opts): the dataset's beam-away background (the frame's level where the
-# beam did not move away enough), the hot and dead pixels fixed (they change sizes by 3-12% on a few steps)
-MEASURED = ("away", True)
+# how a step is measured (`beam_image.cleaner()`'s opts): the file's background where it is usable, else the dataset's
+# beam-away background (`beam_image.FILE_OR_AWAY`; the frame's level where the beam did not move away enough), the hot
+# and dead pixels fixed (they change sizes by 3-12% on a few steps)
+MEASURED = (beam_image.FILE_OR_AWAY, True)
 # how a step's position and trust are measured (`_positioned()`, `beam_image.dataset_table()`): the file's background
 # where it is trusted and free of the beam, else only the frame's level, the hot and dead pixels fixed. Not `MEASURED`'s beam-away background: on 2026-11-19 it
 # held a beam that sat still (DYG2's lobe, DYG3's halo) and moved the centroids, and the fit was worse for it (YAG3 0.57
@@ -106,7 +107,7 @@ class Store:
         `frames()`, if `opts` needs it), with the fits if `fits`, from its file (made if need be): the data viewers'
         table of every step, and the steps' neighbors the image viewer judges a step's trust with."""
         p = self._path(name, _table_kind(opts, fits))
-        static = self.frames(name, steps) if opts[0] in ("away", "dataset") or opts[1] else {}
+        static = self.frames(name, steps) if opts[0] in ("away", "dataset", beam_image.FILE_OR_AWAY) or opts[1] else {}
         with self._making(p):
             if not _fresh(p, steps):
 

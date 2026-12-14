@@ -67,6 +67,10 @@ LASER_PRIOR_MM = 2.0
 # The prior's width on an element's offset [mm] (`--misalign`): the linac solenoids', linacs' and quads' surveyed
 # alignment is not known to us; a millimetre is a common tolerance.
 MISALIGN_PRIOR_MM = 1.0
+# Runs (their files' names' starts) that steer the laser on the cathode, which the trims' model has no way to: BAX's
+# evaluation steps move the laser's mirrors M1, M2 (by 0.1 each, 2026-12-03) with MSol, the beam on YAG1 6-15 mm from
+# where its run's one launch puts it; it scans no trim (`steady()`).
+LASER_STEERED = ("bax_",)
 # The least range [A] of a trim plane's currents over the steps for its kick per ampere to be fitted.
 MIN_RANGE_A = 0.1
 OFFSET_PRIOR_MM = 1.0
@@ -234,7 +238,7 @@ def runs(steps: list) -> tuple:
 
 
 def steady(steps: list, misaligned: tuple = ()) -> list:
-    """`steps` less those whose gun solenoids are off their run's setting (the median of its steps') by more than
+    """`steps` less those of runs that steer the laser (`LASER_STEERED`), less those whose gun solenoids are off their run's setting (the median of its steps') by more than
     `source.SETTING_A`: a solenoid scan's steps (2026-12-03's MSol and BAX scans), whose launch changes with them, where
     a run has one source response; and less those with a quad before their screen on (`QUAD_K1_OFF`) that is not
     `misaligned` (a fit's offset quads, whose offsets move the beam as the model has it)."""
@@ -247,7 +251,8 @@ def steady(steps: list, misaligned: tuple = ()) -> list:
     return [
         s
         for s in steps
-        if all(abs(s["knobs"].get(f"{n}_K1", 0.0)) <= QUAD_K1_OFF for n in q[s["screen"]] if n not in misaligned)
+        if not s.get("scan", "").startswith(LASER_STEERED)
+        and all(abs(s["knobs"].get(f"{n}_K1", 0.0)) <= QUAD_K1_OFF for n in q[s["screen"]] if n not in misaligned)
         and all(abs(s["knobs"][n] - m[s.get("run", "all")][i]) <= fit_source.SETTING_A for i, n in enumerate(k))
     ]
 

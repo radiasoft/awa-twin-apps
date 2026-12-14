@@ -288,8 +288,9 @@ def test_steady():
     from awa_twin_apps.fitting import calibrate
     from pykern import pkunit
 
-    def _step(run, screen, msol, dq5):
+    def _step(run, screen, msol, dq5, scan="centering_DYG1"):
         return {
+            "scan": scan,
             "run": run,
             "screen": screen,
             "knobs": {"SolBF_current": 550.0, "SolM_current": msol, "DQ5_K1": dq5, "DQ8_K1": -0.83},
@@ -301,8 +302,10 @@ def test_steady():
         _step("a", "YAG5", 430.0, 15.0),
         _step("a", "YAG1", 440.0, 0.0),
         _step("a", "YAG1", 430.0, 0.0),
+        _step("a", "YAG1", 430.0, 0.0, "bax_G_grid_full_rep1"),
     ]
-    # a quad on before the screen (DQ5 before YAG5, not YAG1; DQ8 after YAG5), and a solenoid off its run's setting
+    # a quad on before the screen (DQ5 before YAG5, not YAG1; DQ8 after YAG5), a solenoid off its run's setting, and a
+    # run that steers the laser (BAX)
     pkunit.pkeq([0, 1, 4], [i for i, x in enumerate(s) if x in calibrate.steady(s)])
 
 

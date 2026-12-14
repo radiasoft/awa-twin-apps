@@ -26,6 +26,12 @@ def test_hints():
     pkunit.pkeq(2000.0, k["charge_pC"])
     pkunit.pkok(abs(k["SolBF_current"] - 551.9 * hints.gun_solenoid_scale()) < 1e-9, "{}", k)
     pkunit.pkeq({}, hints.state_not_logged(datetime.datetime(2026, 11, 19, 21, 51)))
+    # 2026-12-03's first BAX run did not log the bucking solenoid: only it is given
+    pkunit.pkeq(
+        {"SolBF_current": 551.7 * hints.gun_solenoid_scale()},
+        hints.state_not_logged(datetime.datetime(2026, 12, 3, 16, 30)),
+    )
+    pkunit.pkeq({}, hints.state_not_logged(datetime.datetime(2026, 12, 3, 16, 52)))
     pkunit.pkeq(None, hints.llrf_not_logged(2580.0))
     # EYG1's calibration in the 2026-11-19 files (DYG6's) corrected; its own, and another screen's, kept
     pkunit.pkeq(0.1048168007, hints.camera_calibration("EYG1", 0.12489831475678526)["resolution"])
@@ -37,12 +43,37 @@ def test_hints():
     pkunit.pkeq(("DT2",), hints.steering_held())
     # DQ2 reversed: its K1 the other way from its readback's; DQ1 as logged
     pkunit.pkeq(-1.0, hints.quad_sign("DQ2"))
-    pkunit.pkeq(-0.5 * pv_map.QUAD_K1_PER_UNIT, pv_map.quad_k1("QDZ2002", 0.5))
-    pkunit.pkeq(0.5 * pv_map.QUAD_K1_PER_UNIT, pv_map.quad_k1("QDZ2001", 0.5))
+    pkunit.pkeq(-0.5 * pv_map.quad_k1_per_unit("QDZ2002"), pv_map.quad_k1("QDZ2002", 0.5))
+    pkunit.pkeq(0.5 * pv_map.quad_k1_per_unit("QDZ2001"), pv_map.quad_k1("QDZ2001", 0.5))
+    # AWA's gradient per unit and l_eff, the twin's rigidity and lengths: DQ4 0.893 T/m, 0.12 m against 0.168402
+    pkunit.pkok(
+        abs(pv_map.quad_k1_per_unit("QDZ2004") - 0.893 / (60 / 299.792458) * 0.12 / 0.168402) < 1e-12,
+        "DQ4's K1 per unit",
+    )
+    # the twin's quads' lengths are its lattice's
+    import re
+
+    t = (pkunit.data_dir().dirpath().dirpath() / "lattices/rftrack/twin/sources/zone2_source.py").read()
+    pkunit.pkeq(
+        pv_map.QUAD_TWIN_LENGTH_M,
+        {n: float(l) for n, l in re.findall(r"name='(DQ\d+)',\n(?:.*\n)*?\s+l=([\d.]+),", t)},
+    )
     # the scans GUI's files put their trim back; the centering runs and 2026-11-19's scans leave it
     pkunit.pkok(hints.restored_scan("YCZ1001_DYG2_20261203_164940"), "GUI scan")
     pkunit.pkok(not hints.restored_scan("centering_DYG1_20261203_180734"), "centering run")
     pkunit.pkok(not hints.restored_scan("AWA_prep_data_1 (XCZ1001 scan)"), "2026-11-19 scan")
+    pkunit.pkok(hints.restored_scan("QDZ2005_EYG1_20261203_203303"), "GUI quad scan")
+    # a quad whose supply is off (ctrl 0) has no field, whatever it reads back
+    import types
+
+    import numpy
+
+    def _k1(ctrl):
+        r = {"magnets/QDZ2005/bact": numpy.array([2.68]), "magnets/QDZ2005/ctrl": numpy.array([ctrl])}
+        return pv_map.settings(types.SimpleNamespace(readbacks=r))["DQ5_K1"]
+
+    pkunit.pkeq(2.68 * pv_map.quad_k1_per_unit("QDZ2005"), _k1(1.0))
+    pkunit.pkeq(0.0, _k1(0.0))
 
 
 def test_rotation_multiple_of_90():

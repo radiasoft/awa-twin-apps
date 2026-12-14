@@ -136,24 +136,35 @@ llrf_not_logged:
     G4, K2, K3 read 0-7 together, with the beam on DYG1/DYG2; every run from 21:43 logs G4 2570-2590, K2 5680-5700,
     K3 6475, K4 13-17. The DT1 centering runs fitted 3-4 mm rms worse with their linacs taken as off.
 
-# The settings the centering runs before AWA_prep_data's second file did not log (2026-11-19 20:17-21:21): they log
-# only the trims they move, so their gun solenoids are carried from 13:34, when they were off, and their ICT reads 0
-# (as their LLRF, `llrf_not_logged`). A step saved from `from` to `to` takes these in place of the carried or logged
-# ones: the gun's solenoids as logged [A] (scaled as a logged one is, `gun_solenoids`), the charge [pC].
+# The settings steps did not log, by span: a step saved from a span's `from` to its `to` takes its knobs in place of the
+# carried or logged ones: the gun's solenoids as logged [A] (scaled as a logged one is, `gun_solenoids`), the charge
+# [pC]. Times are local, as the files' entries.
 state_not_logged:
-  from: 2026-11-19T20:00:00
-  to: 2026-11-19T21:24:00
-  knobs:
-    SolBF_current: 551.9
-    SolM_current: 399.3
-    charge_pC: 2000.0
-  evidence: >-
-    The full twin (2000 particles) at centering DYG1 20:41 step 2, its linacs on (`llrf_not_logged`) and 2 nC: the gun's
-    solenoids off give a beam of 10.7 mm rms on YAG1, at AWA_prep_data's setting (21:24, the first file to log them on,
-    552 and 399 A) 1.4 mm; the camera's is 3.7 by 4.3 mm, and at the fully logged 21:51 run (the same setting, 1.9 nC)
-    the twin's 1.46 mm against the camera's 2.7 by 2.9. So the solenoids were on, near the later setting (not known
-    better: the twin's size is half the camera's even where everything is logged). The charge as at 21:51-22:22 (ICT
-    1.9-2.2 nC). Asked of AWA (2026-12-02).
+  2026-11-19 20:00-21:24:
+    from: 2026-11-19T20:00:00
+    to: 2026-11-19T21:24:00
+    knobs:
+      SolBF_current: 551.9
+      SolM_current: 399.3
+      charge_pC: 2000.0
+    evidence: >-
+      The centering runs before AWA_prep_data's second file (20:17-21:21) log only the trims they move, so their gun
+      solenoids are carried from 13:34, when they were off, and their ICT reads 0 (as their LLRF, `llrf_not_logged`).
+      The full twin (2000 particles) at centering DYG1 20:41 step 2, its linacs on (`llrf_not_logged`) and 2 nC: the
+      gun's solenoids off give a beam of 10.7 mm rms on YAG1, at AWA_prep_data's setting (21:24, the first file to log
+      them on, 552 and 399 A) 1.4 mm; the camera's is 3.7 by 4.3 mm, and at the fully logged 21:51 run (the same
+      setting, 1.9 nC) the twin's 1.46 mm against the camera's 2.7 by 2.9. So the solenoids were on, near the later
+      setting (not known better: the twin's size is half the camera's even where everything is logged). The charge as at
+      21:51-22:22 (ICT 1.9-2.2 nC). Asked of AWA (2026-12-02).
+  2026-12-03 BAX rep0:
+    from: 2026-12-03T16:19:00
+    to: 2026-12-03T16:38:00
+    knobs:
+      SolBF_current: 551.7
+    evidence: >-
+      bax_G_grid_full_rep0 (16:19:09-16:37:30), the day's first file, logs only MSol of the magnets, and no earlier step
+      logs the bucking solenoid to carry. BFSol as at the next file, XCZ1001_DYG1 16:40, the first to log it (551.68 A
+      read back; 551.68 at 16:43), and as every later BAX run carries; not logged, so assumed.
 
 # Runs at one state upstream of the hybrids' first handover (the laser's spot, the gun and its solenoids), which a fit
 # gives one launch; any other run gets its own. Times are local, as the files' entries.
@@ -165,6 +176,13 @@ launch_groups:
       The late centering series (DYG1 21:51 to DYG5 22:22), taken as one state throughout this project
       (lattices/state_2026-11-19.yaml). Fitted with a launch per run, the two DYG4 runs' launches took up DT6's effect
       (its gain went to 0.02); with one launch for the series DT6's x gain is -0.31 and every screen fits as well.
+  2026-12-03 20:48-20:51:
+    from: 2026-12-03T20:48:00
+    to: 2026-12-03T20:52:00
+    evidence: >-
+      The DYG5 centering steps appended to centering_DYG1_20261203_180734 2h15 after its other steps, the beam moved
+      unlogged between (as through 20:51-21:03): with the file's one launch, calibration 18 refitted (2026-12-09) missed
+      on YAG5 by 2.9 mm rms (1.7 without them) and the short trims' gain fell 6%.
   # Not 2026-12-03 (each run its own launch): its scan files log only the trim they scan, and the others moved between
   # files unlogged: on DYG5 the beam's x at the scans' center was -1.8 mm through the zone 2 scans (20:51-21:02) and
   # +10 from 21:03 with no logged change; tied as 16:37-16:50, 17:40-17:50 and 18:00-21:45, the trims' fit of the day
@@ -172,13 +190,12 @@ launch_groups:
 
 # The K2 phase scan through the EEX branch (AWA_K2_Scan, 2026-11-19 23:00): K2's LLRF phase readback against L1's and
 # L2's crest (the twin's L1_phid, L2_phid are the readback less it; other runs' readbacks have another reference, so
-# only this scan's are used), EYG1's offset [mm] (the twin's frame, the camera turned back), and zone 2's quads off:
-# their readbacks swing to K1 13-29 /m^2 through the scan while the beam on EYG1 holds still, so they are not fields.
+# only this scan's are used) and EYG1's offset [mm] (the twin's frame, the camera turned back). Its quads' readbacks
+# swing to 1-6 A with their supplies off (`ctrl` 0, `pv_map.settings()`).
 k2_scan:
   datasets: AWA_K2_Scan
   crest_deg: 245.7
   eyg1_offset_mm: [0.94, -1.33]
-  quads_off: true
   evidence: >-
     Refitted 2026-12-07 with EYG1's own calibration (`camera_calibrations`: the positions 0.839 of what the files'
     gave), the gun at its operating phase (1.5 past its crest, `gun_phase`), the EEX dipole at 44.95 MeV/c and the
@@ -217,6 +234,19 @@ gun_solenoids:
     with the round laser spot (lattices/README.md); refitted 2026-12-03 (the hybrid, the cores and tilts): 1.018 again,
     0.59 sigma, or 1.005 with the pulse's length free (6.2 ps, 0.56 sigma: within the fit's noise, not installed). With
     the spot's shape D (`laser_spot`) 1.003, 1.22 sigma. A fit near the crest gave 1.06-1.14.
+
+# The linac solenoids' (SolL1, SolL2, SolL4: SLZ1001-SLZ1003, DS4-DS6) field per ampere against the twin's field map's
+# (`sol_linac_500A`, 0.49 T at 500 A): a logged current is run as this times it (`pv_map.settings()`).
+linac_solenoids:
+  scale: 2.7
+  evidence: >-
+    The 2026-12-03 SLZ1002 and SLZ1003 scans (50-200 A, YAG3 and YAG5; 2026-12-14). The beam's positions: calibration
+    20's trims refitted with the currents scaled, the SLZ steps' rms miss 1.51 mm at 1, 1.17 at 1.5, 0.94 at 2, 0.870 at
+    2.5, 0.868 at 2.7, 0.876 at 3, 0.90 at 3.5, 0.92 at 4; SLZ1003's 4-12 mm sweep is the off-centre beam focused that
+    hard (the solenoids' offsets, fitted, under 1 mm and 1 sigma). The beam's sizes (the hybrid, the source fitted with
+    it): 2.68; 50 A of SLZ1002 moves the waist from past YAG5 onto YAG3, which 150-200 A did in the twin. The data's
+    waists stay 3x the twin's (YAG3 1.1-1.3 vs 0.4 mm). Asked of AWA (top-5 #5): the maps' normalization against the
+    logged readback.
 
 # The laser spot's shape on the cathode, the twin's nominal `twin.LASER_SHAPE_KNOBS` (`laser_` and these names): the
 # round spot (lattices/README.md) stretched by scale_x, scale_y, and thinned on one side, thin of a round spot's
@@ -261,12 +291,15 @@ carry_unlogged: true
 # puts the scanned device back to its start value (`restore`, on by default, not recorded in the file; always after a
 # failure). Its files are named for the device and the screen.
 restored_scans:
-  pattern: '^[XY]CZ\d{4}_[DE]YG\d_'
+  pattern: '^([XY]CZ|QDZ)\d{4}_[DE]YG\d_'
   evidence: >-
     awa_tools' scripts/gui/tabs/scans/workers.py (restore: bool = True). 2026-12-03: YCZ1001_DYG2_20261203_164940
     ended at -1 A on DT1's y (the beam at -21 mm on DYG2); the DYG2 scans after it, which do not log DT1, have the beam
     at -2 to -4 mm, where -1 A (19 mm/A) would put it near -19: DT1 had gone back. Carried as left, the trims' fit of
     the day missed by 5-7 mm rms. The centering runs (beam_centering.py) leave the trims where they centered the beam.
+    The quads' scans too (2026-12-09): QDZ2005_EYG1_20261203_203303 ended at 3 A; the centering steps of 20:48 on DYG5,
+    which do not log the quads, move the beam with DT8 as with DQ5 off (0.5 mm rms; at 3 A, 16 mm), its field under 5%
+    of 3 A's.
 
 # Cameras' calibrations a run file records wrongly: a screen's to use where its file records `recorded` as its
 # resolution [mm per pixel]: the resolution, the screen's circle's center [pixels] (as the file's) and radius [pixels].

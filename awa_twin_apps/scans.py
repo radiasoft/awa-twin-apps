@@ -107,8 +107,9 @@ def datasets(data: pathlib.Path) -> dict[str, list[Step]]:
     file in time, else None.
 
     A file not named like a scan file is a run file if it holds entries (`<index>_<date>_<time>`
-    groups, as `save_data()` writes), each a step. A run is one dataset, named by the file's stem
-    (and the entries' comment if the file has several), its steps in the order they were taken:
+    groups, as `save_data()` writes), each a step. A run is one dataset, named by the file's stem, or
+    by its directory's name (not `data`'s) if another run file has the same stem (each BAX run is its
+    directory's `bax.h5`), and the entries' comment if the file has several, its steps in the order they were taken:
     the value of a step is the setting that varies most through the run (a magnet's `bctrl` or a
     cavity's `phase`), else the entry's index. See `_run_datasets()`.
 
@@ -140,8 +141,9 @@ def datasets(data: pathlib.Path) -> dict[str, list[Step]]:
             Step(k[0], k[1], t, p, _background(backgrounds.get(k, []), t))
         )
     res = {n: sorted(s, key=lambda x: (x.value, x.time)) for n, s in res.items()}
+    n = [x.stem for x in runs]
     for p in runs:
-        res.update(_run_datasets(p))
+        res.update(_run_datasets(p, p.stem if n.count(p.stem) == 1 or p.parent == data else p.parent.name))
     return dict(sorted(res.items()))
 
 
@@ -275,9 +277,9 @@ def _rf_on(arrays: list, phase_key: str) -> bool:
     return all(k in a and a[k].mean() > RF_ON for a in arrays)
 
 
-def _run_datasets(path: pathlib.Path) -> dict[str, list[Step]]:
-    """`path`'s datasets if it is a run file, else {}: one per comment if it has several, else the
-    file's stem."""
+def _run_datasets(path: pathlib.Path, name: str) -> dict[str, list[Step]]:
+    """`path`'s datasets if it is a run file, else {}: one per comment if it has several, else
+    `name` (`datasets()`'s)."""
     try:
         with h5py.File(path, "r") as f:
             keys = [k for k in f if _ENTRY.fullmatch(k)]
@@ -291,7 +293,7 @@ def _run_datasets(path: pathlib.Path) -> dict[str, list[Step]]:
                 groups.setdefault(_plain(g.attrs.get("comment", "")), []).append((k, g))
             res = {}
             for c, entries in groups.items():
-                n = path.stem if len(groups) == 1 else f"{path.stem} ({c})"
+                n = name if len(groups) == 1 else f"{name} ({c})"
                 k, v = _run_values([_entry_arrays(g) for _, g in entries])
                 res[n] = [
                     Step(

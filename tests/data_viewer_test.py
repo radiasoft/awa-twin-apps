@@ -47,12 +47,15 @@ def test_datasets_step_table():
             continue
         s = v.step("run", 2, mode, True)
         pkunit.pkeq([200, 160], s["shape"])
-    # the fit view is the kept stack the fits use, whatever the page asks: the camera's pixels, unmasked or not
+    # the fit view is the stack the position and trust are measured on, whatever the page asks: the camera's pixels,
+    # masked, cleaned as `preprocess.POSITIONED`, the kept position
     f = v.step("run", 2, "fit", False, None, ("none", False), "beam")
     pkunit.pkeq(("camera", 1, True), (f["frame"], f["downsample"], bool(numpy.isnan(f["image"]).any())))
     k = server.preprocess.Store(v._data_dir).dataset("run", v._steps("run"))
-    pkunit.pkeq(k["steps"][2]["fit"]["x"], f["fit"]["x"])
-    pkunit.pkeq(k["trust"][2]["flags"], v.trust("run", 2, server.preprocess.MEASURED)["flags"])
+    pkunit.pkeq(k["steps"][2]["position"], f["position"])
+    s = v.step("run", 2, "improved", True, None, server.preprocess.POSITIONED)
+    pkunit.pkeq(s["fit"]["x"], f["fit"]["x"])
+    pkunit.pkeq(k["trust"][2]["flags"], v.trust("run", 2, server.preprocess.POSITIONED)["flags"])
     # the beam is at column 100 (80 + 20 per ampere), row 110, the center at row 60, column 50
     p = v.step("run", 2, "clean", True)["position"]
     pkunit.pkok(abs(p["column"] - 100) < 1 and abs(p["row"] - 110) < 1, "{}", p)
@@ -212,6 +215,17 @@ def test_background_and_pixels():
     pkunit.pkre("holds the beam", n)
     ok, n = beam_image._background_usable(raw, pattern + _blob(60, 150), None)
     pkunit.pkeq(False, ok)
+    # dark current, in the background too: a hot spot saturated in both, brighter than the beam, is fit to subtract
+    dark = pattern + numpy.minimum(3000.0 * numpy.exp(-((y - 160) ** 2 + (x - 40) ** 2) / 2 / 9), 1023.0)
+    ok, n = beam_image._background_usable(numpy.minimum(dark + _blob(110, 100), 1023.0), dark, None)
+    pkunit.pkeq(True, ok, "{}", n)
+    # a background holding the beam's core leaves a ring
+    r2 = (y - 110) ** 2 + (x - 100) ** 2
+    ok, n = beam_image._background_usable(
+        pattern + 400.0 * numpy.exp(-r2 / 2 / 256), pattern + 380.0 * numpy.exp(-r2 / 2 / 100), None
+    )
+    pkunit.pkeq(False, ok)
+    pkunit.pkre("not a disk", n)
     # hot and dead pixels: fixed in every frame, found, and replaced by their neighbors' median; the
     # beam, which moves, is not
     frames = []
@@ -278,6 +292,13 @@ def test_background_and_pixels():
     pkunit.pkre("holds the beam", n)
     c, n = beam_image.cleaner(s, None, ("away", False), {})
     pkunit.pkre("did not move away", n)
+    # the measure's background: `away` where the file's holds the beam, the file's where it is usable
+    c, n = beam_image.cleaner(s, None, (beam_image.FILE_OR_AWAY, False), {"away": pattern})
+    pkunit.pkre("beam was away", n)
+    s.background = pattern
+    c, n = beam_image.cleaner(s, None, (beam_image.FILE_OR_AWAY, False), {"away": pattern + 50.0})
+    pkunit.pkok(c.file_background, "the file's background was not usable")
+    pkunit.pkok(abs(c.prep(raw) - _blob(110, 100)).max() < 15, "the file's not taken off")
     # the options of a query
     pkunit.pkeq(("auto", False), server._options({}))
     pkunit.pkeq(("away", False), server._options({"bg": ["away"]}))
@@ -548,6 +569,27 @@ def test_untrust():
     beam_image.untrust(f3, faint)
     pkunit.pkeq([[], [], ["no beam"], [], [], []], f3)
     pkunit.pkeq(None, faint[2])
+    # a run on two cameras (a centering run's): a broad dim beam on one is judged by its own camera's steps, not the
+    # other's saturated ones; a faint one among them still is no beam
+    two = [(100.0, 100.0 + 4 * i, 8.0, True, 1023.0) for i in range(4)] + [
+        (100.0, 100.0 + 4 * i, 30.0, True, 280.0) for i in range(4)
+    ]
+    two[6] = (100.0, 124.0, 30.0, True, 60.0)
+    f4 = [[] for _ in two]
+    beam_image.untrust(f4, two, ["DYG3"] * 4 + ["DYG1"] * 4)
+    pkunit.pkeq([[]] * 6 + [["no beam"], []], f4)
+    pkunit.pkeq(None, two[6])
+    # a beam spread wide (2026-12-03's YAG1: a third of the narrow beam's peak, as much light) is the beam
+    wide = [(100.0, 100.0 + 4 * i, 9.0, True, 710.0) for i in range(3)] + [
+        (100.0, 100.0 + 4 * i, 15.0, True, 260.0) for i in range(3)
+    ]
+    f6 = [[] for _ in wide]
+    beam_image.untrust(f6, wide, ["DYG1"] * 6)
+    pkunit.pkeq([[]] * 6, f6)
+    # judged among another camera's narrow beams (no cameras given), the broad ones are too wide: untrusted still
+    f5 = [[] for _ in two]
+    beam_image.untrust(f5, list(two))
+    pkunit.pkeq(["diffuse"] * 3, [x[0] for x in f5[4:] if x])
     # the table's `beam trusted`: 1 unless a flag of `UNTRUSTED`
     pkunit.pkok(
         "no fit" in beam_image.UNTRUSTED and "saturated" not in beam_image.UNTRUSTED,
@@ -649,3 +691,60 @@ def test_deinterlace():
     # a frame with both fields lit is left alone
     pkunit.pkeq(None, beam_image.interlace(beam, None))
     pkunit.pkok(beam_image.deinterlace(beam, None) is beam, "changed")
+
+
+def test_deinterlace_background():
+    import numpy
+    import types
+    from pykern import pkunit
+
+    from awa_twin_apps import beam_image
+
+    # beam and dark current both in the field starting at line 1 (axis 1), as the camera records them; the file's
+    # background is the dark current alone, interlaced the same way
+    y, x = numpy.mgrid[0:120, 0:80]
+    beam = 400.0 * numpy.exp(-((y - 60) ** 2 + (x - 25) ** 2) / (2 * 5.0**2))
+    dark = 150.0 * numpy.exp(-((y - 60) ** 2 + (x - 60) ** 2) / (2 * 12.0**2))
+    bg = 50.0 + dark
+    bg[:, 0::2] = 50.0
+    frame = 50.0 + dark + beam
+    frame[:, 0::2] = 50.0
+    r = types.SimpleNamespace(images=frame[None], background=bg)
+    clean, note = beam_image.cleaner(r, None, ("file", False), {})
+    pkunit.pkeq("the file's background", note)
+    p = clean.prep(frame)
+    # the dark current is taken off both fields: no comb of it is left away from the beam
+    pkunit.pkok(numpy.abs(p[:, 45:]).max() < 0.05 * 150, "{}", numpy.abs(p[:, 45:]).max())
+    # the field is `like`'s: a frame with both fields lit leaves the background alone
+    pkunit.pkok(beam_image.deinterlace(bg, None, 50.0 + dark + beam) is bg, "changed")
+
+
+def test_background_broad_beam():
+    import numpy
+    from pykern import pkunit
+
+    from awa_twin_apps import beam_image
+
+    # a broad beam (sigma 50 px) on dark current the file's background holds as well: usable, though the frames
+    # cleaned of their blocks' medians dip beside it (a hole of 26% of the peak there)
+    y, x = numpy.mgrid[0:300, 0:300]
+    g = numpy.random.default_rng(1)
+    dark = 100.0 + 60.0 * numpy.exp(-((y - 200) ** 2 + (x - 90) ** 2) / (2 * 30.0**2))
+    beam = 500.0 * numpy.exp(-((y - 150) ** 2 + (x - 150) ** 2) / (2 * 50.0**2))
+    bg = dark + 3 * g.standard_normal(dark.shape)
+    raw = dark + beam + 3 * g.standard_normal(dark.shape)
+    pkunit.pkeq((True, "the file's background"), beam_image._background_usable(raw, bg, None))
+    # a background holding the beam elsewhere leaves a hole as deep as the beam
+    moved = dark + 500.0 * numpy.exp(-((y - 80) ** 2 + (x - 220) ** 2) / (2 * 25.0**2))
+    pkunit.pkeq(False, beam_image._background_usable(raw, moved, None)[0])
+
+
+def test_back_mounted_resolution():
+    from pykern import pkunit
+
+    from awa_twin_apps import beam_image
+
+    # DYG5 is mounted in the back of its holder (44.5 mm across, not 50): its pixels are smaller than its file's
+    pkunit.pkeq(0.12 * 44.5 / 50.0, beam_image.resolution({"screen_name": "DYG5", "resolution": 0.12}))
+    pkunit.pkeq(0.12, beam_image.resolution({"screen_name": "DYG4", "resolution": 0.12}))
+    pkunit.pkeq(None, beam_image.resolution({"screen_name": "DYG5"}))

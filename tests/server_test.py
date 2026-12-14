@@ -34,7 +34,7 @@ def test_step():
         {
             "SolBF_current": pv_map.solenoid_current("SolBF", 552.0),
             "SolM_current": pv_map.solenoid_current("SolM", 200.0),
-            "SolL2_current": 1.5,
+            "SolL2_current": pv_map.solenoid_current("SolL2", 1.5),
         },
         c,
     )
@@ -274,7 +274,7 @@ def test_knobs():
             **edits,
             "SolBF_current": pv_map.solenoid_current("SolBF", 552.0),
             "SolM_current": pv_map.solenoid_current("SolM", 100.0),
-            "SolL2_current": 1.5,
+            "SolL2_current": pv_map.solenoid_current("SolL2", 1.5),
         },
         c,
     )
@@ -494,6 +494,34 @@ def test_run_dataset():
     pkunit.pkok(numpy.isfinite(c["steps"][0]["measured"]["x"]), "{}", c)
 
 
+def test_run_screens():
+    from awa_twin_apps import synthetic_camera as _sc
+
+    _sc.CAMERAS = {}
+    from pykern import pkunit
+
+    from awa_twin_apps import pv_map
+    from awa_twin_apps.twin_viewer import server
+
+    # a run whose last step is on another camera (a centering run's): the dataset is listed at its first step's
+    # screen, and each step runs, is offset and is listed at its own
+    t = _RunTwin()
+    v = server.Viewer(
+        _write_run(pkunit.empty_work_dir(), ("DYG2", "DYG2", "DYG3")),
+        t,
+        fit_values={
+            "scale": pv_map.TRIM_T_MM_PER_A,
+            "offsets": {"YAG2": {"x": 1.0, "y": 0.0}, "YAG3": {"x": 2.0, "y": 0.0}},
+        },
+    )
+    pkunit.pkeq("YAG2", v._dataset("run")["screen"])
+    s = v.step("run", 2, {})
+    pkunit.pkeq(("YAG3", "YAG3"), (t.calls[-1][1], s["screen"]))
+    pkunit.pkeq({"x": 2.0, "y": 0.0}, s["position"]["offset"])
+    v.step("run", 0, {})
+    pkunit.pkeq("YAG2", t.calls[-1][1])
+
+
 def test_observations():
     from awa_twin_apps import synthetic_camera as _sc
 
@@ -601,6 +629,40 @@ def test_carry_and_fit():
     with pkunit.pkexcept("not editable"):
         v.step("a", 2, {"SolM_current.steering": 0.1})
     pkunit.pkeq(-0.2, t.calls[-1][0]["DT7_strength_y"])
+
+
+def test_carry_restored():
+    from awa_twin_apps import synthetic_camera as _sc
+
+    # the test's frames are drawn without a camera angle (`synthetic_camera.CAMERAS`' measured ones)
+    _sc.CAMERAS = {}
+    from pykern import pkunit
+
+    from awa_twin_apps import pv_map
+    from awa_twin_apps.twin_viewer import server
+
+    k = pv_map.TRIM_T_MM_PER_A
+    t = _RunTwin()
+    # `c` leaves XCZ1001 at 0.3 A; the scan of it after (a restoring scan's name, `hints.restored_scan()`) ends at
+    # 0.7 A and puts it back; `b` records YCZ1001 only
+    s = "XCZ1001_DYG2_20261119_213430"
+    v = server.Viewer(
+        _write_carry(
+            pkunit.empty_work_dir(),
+            (
+                ("c", "XCZ1001", ("21:30:00",), (0.3,)),
+                (s, "XCZ1001", ("21:34:30", "21:34:31", "21:34:32"), (-1.0, 0.0, 0.7)),
+                ("b", "YCZ1001", ("21:40:00", "21:40:01"), (0.2, 0.4)),
+            ),
+        ),
+        t,
+    )
+    v.step("b", 0, {})
+    pkunit.pkeq(0.3 * k, t.calls[-1][0]["DT1_strength_x"])
+    # during the scan it is as the scan set it
+    o = {(x["scan"], x["step"]): x for x in v.observations()}
+    pkunit.pkeq(0.7, o[(s, 2)]["trims"]["DT1_strength_x"])
+    pkunit.pkeq(0.3, o[("b", 0)]["trims"]["DT1_strength_x"])
 
 
 def test_settings_upstream():
@@ -767,9 +829,9 @@ def _write_data(root):
     return d
 
 
-def _write_run(root):
+def _write_run(root, run_cameras=("DYG2", "DYG2", "DYG2")):
     """A data directory of three run files, each a three-entry scan of XCZ1001 (-1, 0, 1 A) on one
-    screen with a gaussian beam of sigma 5 pixels at row 110, column 80 + 20 per ampere of a 200 x 160 frame, the YAG
+    screen (`run`'s steps on `run_cameras`, as a centering run's are on several) with a gaussian beam of sigma 5 pixels at row 110, column 80 + 20 per ampere of a 200 x 160 frame, the YAG
     center at row 60, column 50 and 0.1 mm per pixel: `run` (DYG2, RF on), `off` (DYG2, RF off) and `zone2`
     (EYG1)."""
     import h5py
@@ -785,13 +847,13 @@ def _write_run(root):
             1000 * numpy.exp(-((x - 110) ** 2 + (y - 80 - 20 * trim) ** 2) / 2 / 25)
         ).astype("float32")
 
-    for name, yag, amp in (
-        ("run", "DYG2", 2500.0),
-        ("off", "DYG2", 7.0),
-        ("eyg", "EYG1", 2500.0),
+    for name, cameras, amp in (
+        ("run", run_cameras, 2500.0),
+        ("off", ("DYG2",) * 3, 7.0),
+        ("eyg", ("EYG1",) * 3, 2500.0),
     ):
         with h5py.File(str(d.join(f"{name}.h5")), "w") as f:
-            for i, t in enumerate((-1.0, 0.0, 1.0)):
+            for i, (t, yag) in enumerate(zip((-1.0, 0.0, 1.0), cameras)):
                 g = f.create_group(f"{i:04d}_20261119_21343{i}")
                 g.attrs["comment"] = "X scan"
                 g.attrs["timestamp"] = f"2026-11-19T21:34:3{i}"
@@ -816,9 +878,9 @@ def _write_run(root):
     return d
 
 
-def _write_carry(root):
-    """Two run files on DYG2: `a`, three entries at 21:34:30-32 recording only XCZ1001 (-1, 0, 0.7 A),
-    and `b`, two at 21:40:00-01 recording only YCZ1001 (0.2, 0.4 A)."""
+def _write_carry(root, files=None):
+    """Run files on DYG2, `files` [(name, trim, times, values)], by default two: `a`, three entries at 21:34:30-32
+    recording only XCZ1001 (-1, 0, 0.7 A), and `b`, two at 21:40:00-01 recording only YCZ1001 (0.2, 0.4 A)."""
     import h5py
     import numpy
 
@@ -828,7 +890,7 @@ def _write_carry(root):
     blob = (1000 * numpy.exp(-((x - 110) ** 2 + (y - 80) ** 2) / 2 / 25)).astype(
         "float32"
     )
-    for name, trim, times, values in (
+    for name, trim, times, values in files or (
         ("a", "XCZ1001", ("21:34:30", "21:34:31", "21:34:32"), (-1.0, 0.0, 0.7)),
         ("b", "YCZ1001", ("21:40:00", "21:40:01"), (0.2, 0.4)),
     ):

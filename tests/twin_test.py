@@ -234,6 +234,10 @@ def test_settings_run():
             "magnets/BFSol/bctrl": numpy.array([0.0, 0.0]),
             "magnets/SLZ1002/bact": numpy.array([1.5, 1.5]),
             "magnets/XCZ1001/bctrl": numpy.array([-1.0, -1.0]),
+            # a readback near the setpoint leaves it; one far from it (a stale setpoint) is taken
+            "magnets/XCZ1001/bact": numpy.array([-0.94, -0.95]),
+            "magnets/YCZ1001/bctrl": numpy.array([-1.0, -1.0]),
+            "magnets/YCZ1001/bact": numpy.array([0.04, 0.04]),
             "magnets/YCZ1003/bctrl": numpy.array([0.5, 0.5]),
             "magnets/XCZ2001/bctrl": numpy.array([2.0, 2.0]),
             # zone 2's trims and quads (K1 from the readback); XCZ2001 and XCZ2002 are DT7's and DT8's y (`pv_map.RUN_TRIMS`)
@@ -251,13 +255,14 @@ def test_settings_run():
     pkunit.pkeq(
         {
             "SolBF_current": pv_map.solenoid_current("SolBF", 552.0),
-            "SolL2_current": 1.5,
+            "SolL2_current": pv_map.solenoid_current("SolL2", 1.5),
             "DT1_strength_x": -k,
+            "DT1_strength_y": 0.04 * k,
             "DT3_strength_y": 0.5 * k,
             "DT7_strength_y": 2.0 * k,
             "DT8_strength_y": k,
             "DQ1_K1": 0.0,
-            "DQ4_K1": 0.04 * pv_map.QUAD_K1_PER_UNIT,
+            "DQ4_K1": 0.04 * pv_map.quad_k1_per_unit("QDZ2004"),
             "charge_pC": 2000.0,
         },
         pv_map.settings(d),

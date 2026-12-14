@@ -23,7 +23,7 @@ The machine:
 - **The beam:** the twin's (`Beams`, around a `twin_process.Pool` of `awa_twin.Twin`), at the machine's state
   (`Machine.knobs()`):
   - each trim kicks with its output current times its kick per ampere from the calibration (`fit.load()`: the twin
-    viewer's default, `trim_calibration_18_source.json`), the laser's offset and the gun's tilt are the calibration's
+    viewer's default, `trim_calibration_22_source.json`), the laser's offset and the gun's tilt are the calibration's
     for the starting run (`source`, by its launch group, `hints.launch_group()`), and every trim has the
     calibration's steady steering added (`steering`);
   - the solenoids and quads are as `pv_map.settings()` maps a run file's;
@@ -67,7 +67,7 @@ from lume.model import LUMEModel
 from lume.variables import EnumVariable, NDVariable, ScalarVariable
 from pykern.pkdebug import pkdc, pkdlog, pkdp
 
-from awa_twin_apps import fit, hints, pv_map, synthetic_camera
+from awa_twin_apps import beam_image, fit, hints, pv_map, synthetic_camera
 from awa_twin_apps import twin as awa_twin
 
 # awa_tools' YAML areas the IOC serves
@@ -340,7 +340,8 @@ class Machine(LUMEModel):
                         "screen_name": name,
                         "center": (float(c[0]), float(c[1])),
                         "radius": float(m.get("radius") or 0.0),
-                        "resolution": float(m["resolution"]),
+                        # a back-mounted screen's pixels are smaller than the YAML's (`beam_image.resolution()`)
+                        "resolution": beam_image.resolution({"screen_name": name, "resolution": float(m["resolution"])}),
                     }
                 ),
                 # the twin's screen, None for one it does not have (no beam on it)
@@ -657,7 +658,7 @@ def _carried(datasets: dict, time: float) -> dict:
 
 
 def _default_fit() -> pathlib.Path:
-    return pathlib.Path(__file__).resolve().parent.parent / "fits" / "trim_calibration_18_source.json"
+    return pathlib.Path(__file__).resolve().parent.parent / "fits" / "trim_calibration_22_source.json"
 
 
 def _exposure(steps: list) -> dict:

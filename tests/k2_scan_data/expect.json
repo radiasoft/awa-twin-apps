@@ -94,7 +94,7 @@
    "saturated"
   ],
   "position": [
-   415.7,
+   416.4,
    300.6
   ]
  },
@@ -183,7 +183,7 @@
   ],
   "position": [
    435.8,
-   296.5
+   296.4
   ]
  },
  {
@@ -204,7 +204,7 @@
    "saturated"
   ],
   "position": [
-   409.3,
+   409.5,
    298.3
   ]
  },
@@ -336,7 +336,7 @@
    "saturated"
   ],
   "position": [
-   516.9,
+   517.4,
    298.5
   ]
  },
@@ -353,8 +353,9 @@
  },
  {
   "step": 33,
-  "trusted": true,
+  "trusted": false,
   "flags": [
+   "edge",
    "saturated"
   ],
   "position": [
@@ -411,8 +412,8 @@
   "trusted": true,
   "flags": [],
   "position": [
-   379.6,
-   373.1
+   379.4,
+   373.4
   ]
  },
  {
@@ -463,7 +464,7 @@
   "step": 43,
   "trusted": false,
   "flags": [
-   "no fit"
+   "edge"
   ],
   "position": [
    452.2,
@@ -518,8 +519,8 @@
    "no beam"
   ],
   "position": [
-   137.0,
-   301.3
+   570.4,
+   336.2
   ]
  },
  {
@@ -548,10 +549,7 @@
   "flags": [
    "no beam"
   ],
-  "position": [
-   223.6,
-   464.3
-  ]
+  "position": null
  },
  {
   "step": 52,
@@ -633,9 +631,7 @@
  {
   "step": 59,
   "trusted": true,
-  "flags": [
-   "saturated"
-  ],
+  "flags": [],
   "position": [
    420.5,
    412.6
@@ -670,8 +666,8 @@
    "no beam"
   ],
   "position": [
-   588.9,
-   386.6
+   554.2,
+   384.7
   ]
  },
  {
@@ -769,7 +765,7 @@
    "saturated"
   ],
   "position": [
-   402.7,
+   403.5,
    315.1
   ]
  },
@@ -813,7 +809,7 @@
    "saturated"
   ],
   "position": [
-   397.3,
+   397.6,
    311.7
   ]
  },
@@ -912,8 +908,8 @@
    "saturated"
   ],
   "position": [
-   391.5,
-   330.9
+   391.0,
+   330.8
   ]
  },
  {
@@ -923,8 +919,8 @@
    "saturated"
   ],
   "position": [
-   402.1,
-   331.3
+   402.0,
+   331.2
   ]
  },
  {
@@ -956,7 +952,7 @@
    "saturated"
   ],
   "position": [
-   387.0,
+   386.9,
    330.2
   ]
  }

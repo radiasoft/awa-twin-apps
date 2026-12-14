@@ -7,7 +7,7 @@
 // edits: edit key -> value, sent with every step (see server.py's docstring); mode: the twin that runs it (server.py's
 // `MODES`), quick at the start: the standard and slow twins are minutes a step, run only for the step on view
 const MODES = ["quick", "standard", "slow"];
-const state = { datasets: [], dataset: null, beamline: [], settings: [], edits: {}, mode: "quick", request: 0 };
+const state = { datasets: [], dataset: null, screen: null, beamline: [], settings: [], edits: {}, mode: "quick", request: 0 };
 
 const $ = (id) => document.getElementById(id);
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -15,8 +15,8 @@ const plotConfig = { displayModeBar: false, responsive: true };
 
 // The synoptic: the room around the beamline's ends, and what keeps neighbors apart [px].
 const SYNOPTIC = { pad: 14, width: 1060, beamY: 92, minBox: 10, gap: 2, labelPitch: 16 };
-// The twin's screen the camera looks at: the dataset's.
-const cameraScreen = () => (state.dataset && state.dataset.screen) || "YAG1";
+// The twin's screen the camera looks at: the step's shown (a centering run's steps are on several), else the dataset's.
+const cameraScreen = () => state.screen || (state.dataset && state.dataset.screen) || "YAG1";
 
 // What every twin request carries besides the dataset and step: the edits, and the twin's mode.
 function runQuery() {
@@ -370,6 +370,7 @@ async function loadStep() {
     if (id !== state.request) return; // a later step was asked for meanwhile
     showRunKind(r.mode);
     state.settings = r.settings;
+    state.screen = r.screen;
     drawSynoptic(d.scanned);
     drawPlots(r);
     drawTables(r);
@@ -398,6 +399,7 @@ function showRunKind(mode) {
 
 function selectDataset(scan, step = 0) {
   state.dataset = state.datasets.find((d) => d.scan === scan);
+  state.screen = null;
   const s = $("step");
   s.max = String(state.dataset.steps - 1);
   s.value = String(Number.isInteger(step) && step >= 0 && step < state.dataset.steps ? step : 0);

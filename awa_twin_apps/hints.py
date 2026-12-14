@@ -54,7 +54,7 @@ def gun_solenoid_scale(path=None) -> float:
 
 
 def k2_scan(dataset: str, path=None) -> dict | None:
-    """The K2 scan's hints (`k2_scan`: crest_deg, eyg1_offset_mm, quads_off) if `dataset` is its, else None."""
+    """The K2 scan's hints (`k2_scan`: crest_deg, eyg1_offset_mm) if `dataset` is its, else None."""
     k = load(path)["k2_scan"]
     return k if dataset.startswith(k["datasets"]) else None
 
@@ -70,6 +70,11 @@ def launch_group(saved: datetime.datetime, path=None) -> str | None:
         if g["from"] <= saved <= g["to"]:
             return n
     return None
+
+
+def linac_solenoid_scale(path=None) -> float:
+    """The linac solenoids' field per ampere over the twin's field map's (`linac_solenoids`)."""
+    return float(load(path)["linac_solenoids"]["scale"])
 
 
 def llrf_not_logged(g4_amplitude: float, path=None) -> list | None:
@@ -108,15 +113,15 @@ def restored_scan(dataset: str, path=None) -> bool:
 
 
 def state_not_logged(saved: datetime.datetime, path=None) -> dict:
-    """The twin's knobs a step saved at `saved` did not log, as the hints give them (`state_not_logged`), or {} outside
-    its span: the gun's solenoids' as logged times `gun_solenoid_scale()` (as `pv_map.solenoid_current()` makes a logged
-    one the twin's), the charge [pC]."""
-    h = load(path)["state_not_logged"]
-    if not h["from"] <= saved <= h["to"]:
-        return {}
-    s = gun_solenoid_scale(path)
-    # POSIT: the gun's solenoids, `pv_map.GUN_SOLENOIDS` (pv_map imports this module)
-    return {k: float(v) * (s if k in ("SolBF_current", "SolM_current") else 1.0) for k, v in h["knobs"].items()}
+    """The twin's knobs a step saved at `saved` did not log, as the hints give them (`state_not_logged`, the span's
+    holding `saved`), or {} outside every span: the gun's solenoids' as logged times `gun_solenoid_scale()` (as
+    `pv_map.solenoid_current()` makes a logged one the twin's), the charge [pC]."""
+    for h in load(path)["state_not_logged"].values():
+        if h["from"] <= saved <= h["to"]:
+            s = gun_solenoid_scale(path)
+            # POSIT: the gun's solenoids, `pv_map.GUN_SOLENOIDS` (pv_map imports this module)
+            return {k: float(v) * (s if k in ("SolBF_current", "SolM_current") else 1.0) for k, v in h["knobs"].items()}
+    return {}
 
 
 def steering_held(path=None) -> tuple:

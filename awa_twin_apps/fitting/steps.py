@@ -4,7 +4,7 @@ machine's settings then.
 A step is left out when the data viewers do not trust it (`preprocess.Store`'s trust), when `utils/fix_data.py` marked
 it `untrusted` (a frame that may be stale), or when it has no beam. Its settings are what it logged, and what it did
 not log as at the latest earlier step of any run file that did (the centering runs log only the trims they move),
-as before a scan that puts its device back (`hints.restored_scan()`): the
+as before a scan that puts the trim or quad it is named for back (`hints.restored_scan()`): the
 trims, quads and solenoids (`CARRIED`; a linac's power, and the charge, are each step's own: where the LLRF readbacks
 were not logged, the hints' state, `hints.llrf_not_logged()`); where the hints give what a span of steps did not log
 (`hints.state_not_logged()`: the gun's solenoids and the charge), theirs; the trims in amperes, as their setpoints, so a
@@ -43,11 +43,8 @@ def load(data: pathlib.Path, screens=None) -> list:
     for name, i, step, m, trust in rows:
         if before is None or before[0] != name:
             _restore(history, before)
-            before = (name, dict(history), set())
+            before = (name, dict(history))
         for k, v in m["currents"].items():
-            # the trims a scan file sets (its solenoids' readbacks move by noise): unknown before it, or changed
-            if "_strength_" in k and history.get(k) != v:
-                before[2].add(k)
             if "_strength_" in k or k.endswith(CARRIED):
                 history[k] = v
         if not _usable(step, m, trust) or (screens and m["twin_screen"] not in screens):
@@ -86,15 +83,19 @@ def _linacs(m: dict) -> dict:
 
 
 def _restore(history: dict, before: tuple | None) -> None:
-    """Puts back in `history` the devices the run file of `before` (its name, `history` before it, the trims it
-    set) set, the trims, if it is a scan that restores them (`hints.restored_scan()`): as before it, or unknown."""
+    """Puts back in `history` the device the run file of `before` (its name, `history` before it) is named for, a trim
+    or quad (`pv_map.scanned_knob()`), if it is a scan that restores it (`hints.restored_scan()`): as before it, or
+    unknown. The other trims a scan file logs stay as logged (their readbacks where a setpoint is stale,
+    `pv_map.settings()`)."""
     if before is None or not hints.restored_scan(before[0]):
         return
-    for k in before[2]:
-        if k in before[1]:
-            history[k] = before[1][k]
-        else:
-            history.pop(k, None)
+    k = pv_map.scanned_knob(before[0])
+    if k is None:
+        return
+    if k in before[1]:
+        history[k] = before[1][k]
+    else:
+        history.pop(k, None)
 
 
 def _usable(step: scans.Step, m: dict, trust: dict | None) -> bool:

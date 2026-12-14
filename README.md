@@ -59,7 +59,7 @@ Install once ([Install](#install), below). Then:
 
    ```bash
    awa-twin-viewer DEC
-   awa-twin-viewer NOV --fit awa_twin_apps/fits/trim_calibration_19_source.json
+   awa-twin-viewer NOV --fit awa_twin_apps/fits/trim_calibration_23_source.json
    ```
 
    It starts in a minute or two (it builds a quick twin); pick the standard or slow twin (Twin) for more macroparticles
@@ -70,7 +70,7 @@ Install once ([Install](#install), below). Then:
 7. **Compare the lattice codes**: `awa-lattice-report OUT` (needs OPAL and Impact-T; about 10 minutes), then open
    `OUT/report.html`.
 8. **Run AWA's tools against the twin**: `awa-virtual-accelerator NOV --fit
-   awa_twin_apps/fits/trim_calibration_19_source.json` (its default starting run is 2026-11-19's), then point awa_tools
+   awa_twin_apps/fits/trim_calibration_23_source.json` (its default starting run is 2026-11-19's), then point awa_tools
    at it (`EPICS_CA_ADDR_LIST`, `EPICS_CA_MAX_ARRAY_BYTES` at least 10 MB) and run, e.g., the beam centering.
 
 Every program takes `--port` (the viewers) or `--help`. The size fit (`awa-calibrate-sizes`) set the twin's gun
@@ -99,11 +99,11 @@ awa-image-viewer $D --port 8002
 awa-data-viewer $D --port 8008
 
 # the twin, one day at a time, each with its day's calibration (fits/README.md)
-awa-twin-viewer $DEC --port 8010      # calibration 18, the default
-awa-twin-viewer $NOV --port 8010 --fit awa_twin_apps/fits/trim_calibration_19_source.json
+awa-twin-viewer $DEC --port 8010      # calibration 22, the default
+awa-twin-viewer $NOV --port 8010 --fit awa_twin_apps/fits/trim_calibration_23_source.json
 
 # the virtual accelerator (its default starting run is 2026-11-19's), the 3D gun optional
-awa-virtual-accelerator $NOV --fit awa_twin_apps/fits/trim_calibration_19_source.json \
+awa-virtual-accelerator $NOV --fit awa_twin_apps/fits/trim_calibration_23_source.json \
     [--field-maps-3d ~/save/twain/field_maps_3d]
 
 # tests (all, and the K2 scan on the November data)
@@ -189,7 +189,7 @@ awa-twin-viewer DATA [--port N] [--twin-dir DIR] [--fit FILE] [--aperture-mm MM]
 - The **data viewer** (default port 8060) adds every logged value, those that changed highlighted, a chart of the ones
   picked, and the beamline drawn from the twin's sources.
 - The **twin viewer** (default port 8070) runs the twin at each step's settings: the trims at the calibration's kicks
-  per ampere (`--fit`, default `awa_twin_apps/fits/trim_calibration_18_source.json`), each run's laser offset on the
+  per ampere (`--fit`, default `awa_twin_apps/fits/trim_calibration_22_source.json`), each run's laser offset on the
   cathode and the gun's tilt (the twin's `laser_x_mm`, `laser_y_mm`, `gun_pitch_mrad`, `gun_yaw_mrad`), the screens'
   fitted offsets added; the hints' knobs where the logged ones are wrong (the K2 scan's L1 and L2
   phases and zone 2's quads, the EEX dipole). It starts with a quick twin (500 macroparticles, coarse space charge) and
