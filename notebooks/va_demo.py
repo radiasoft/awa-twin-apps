@@ -30,6 +30,8 @@ DATA = pathlib.Path(
 MAX_ARRAY_BYTES = "10000000"
 # the virtual accelerator's Channel Access port: not the machine's (5064), so a client here reaches only it
 PORT = int(os.environ.get("AWA_VA_PORT", "5084"))
+# the longest a magnet takes to reach a new setpoint [s] (awa_twin_apps/va/defaults.yaml `settle_s`)
+SETTLE_S = 1.0
 # the virtual accelerator's own PVs (awa_twin_apps.va.ioc.DIAGNOSTIC_PVS)
 TWIN_PVS = {
     "current": "TWIN:BEAM:CURRENT",
@@ -44,6 +46,9 @@ _CLIENT = {
     "EPICS_CA_MAX_ARRAY_BYTES": MAX_ARRAY_BYTES,
     "EPICS_CA_SERVER_PORT": str(PORT),
 }
+
+# when a magnet was last written (`wait_for_twin()`)
+_WRITTEN = {"time": 0.0}
 
 os.environ.update(_CLIENT)
 
@@ -200,10 +205,14 @@ def show(screen, background=None, ax=None, title=None):
 def wait_for_beam(timeout=120):
     """Wait until a frame published from now on shows the twin's beam for the magnets' outputs now.
 
-    The twin takes a few seconds to run a new setting, where the machine's beam follows its magnets within a frame.
+    The twin takes a second or more to run a new setting, where the machine's beam follows its magnets within a frame.
+    The magnets are first given `SETTLE_S` from their last write (`wait_for_twin()`): awa_tools'
+    `set_bctrl_with_validation()` can return before a supply has moved, as it compares the setpoint it reads back,
+    which may still be the old one, with the readback.
     """
     import epics
 
+    time.sleep(max(0.0, _WRITTEN["time"] + SETTLE_S - time.time()))
     f = epics.caget(TWIN_PVS["frames"])
     t = time.time() + timeout
     while not (epics.caget(TWIN_PVS["current"]) == 1 and epics.caget(TWIN_PVS["frames"]) >= f + 2):
@@ -213,20 +222,26 @@ def wait_for_beam(timeout=120):
 
 
 def wait_for_twin():
-    """Make every awa_tools screen's frame read wait for the twin (`wait_for_beam()`), so AWA's code runs against the
-    virtual accelerator unchanged."""
-    from awa_tools.devices import screen
+    """Make every awa_tools screen's frame read wait for the twin (`wait_for_beam()`), and note every magnet's write
+    (`set_bctrl_with_validation()`) for it, so AWA's code runs against the virtual accelerator unchanged."""
+    from awa_tools.devices import magnet, screen
 
     if getattr(screen.AWAScreen._read_image, "waits_for_twin", False):
         return
     r = screen.AWAScreen._read_image
+    s = magnet.AWAMagnet.set_bctrl_with_validation
 
     def _read_image(self):
         wait_for_beam()
         return r(self)
 
+    def _set_bctrl_with_validation(self, *args, **kwargs):
+        _WRITTEN["time"] = time.time()
+        return s(self, *args, **kwargs)
+
     _read_image.waits_for_twin = True
     screen.AWAScreen._read_image = _read_image
+    magnet.AWAMagnet.set_bctrl_with_validation = _set_bctrl_with_validation
 
 
 def _command():
