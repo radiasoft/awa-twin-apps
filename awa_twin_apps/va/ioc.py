@@ -3,6 +3,14 @@
 The machine's behaviour (settling times, offsets, jitter, the starting state's overrides, misalignments) is
 `defaults.yaml`'s, which `--config FILE` overlays (`load_config()`); the keys below are its.
 
+The starting state is one of three (`main()`), each with the configuration's `start.magnets` and `--set` over it:
+
+- a data step: DATA's run file `--run`'s step `--step` (`start()`);
+- a state file, `--state FILE`: every PV's value (`read_state()`); `--write-state FILE` writes the starting state as
+  one and exits, without serving (a data step's, to start there without the data);
+- with neither, the twin's design: each magnet at the current that gives its design knob, the linacs on, the
+  design charge (`design()`), and no calibration unless `--fit` gives one.
+
 `Machine` (a lume `LUMEModel`) holds every PV of awa_tools' Zone1 and Zone2 YAML (our copy, `YAML_DIR`) and the frame grabber's
 (`FRAME_GRABBER_PVS`), and lume-pva's `Runner` serves them over Channel Access (`serve()`); `main()` builds the twin
 and starts both. A client (awa_tools, its centering notebook) needs only the IOC's address (`EPICS_CA_ADDR_LIST`) and
@@ -23,13 +31,14 @@ The machine:
 - **The beam:** the twin's (`Beams`, around a `twin_process.Pool` of `awa_twin.Twin`), at the machine's state
   (`Machine.knobs()`):
   - each trim kicks with its output current times its kick per ampere from the calibration (`fit.load()`: by default
-    the newest calibration of the data's delivery, `fit.for_data()`, as the twin viewer's), the laser's offset and the gun's tilt are the calibration's
-    for the starting run (`source`, by its launch group, `hints.launch_group()`), and every trim has the
-    calibration's steady steering added (`steering`);
+    the newest calibration of the data's delivery, `fit.for_data()`, as the twin viewer's; a state file's `fit`; none
+    for the design, `pv_map.TRIM_T_MM_PER_A`), the laser's offset and the gun's tilt are the calibration's for the
+    starting state's launch (`source`: a data step's launch group, `hints.launch_group()`, else its run; a state
+    file's `launch`; none, nominal), and every trim has the calibration's steady steering added (`steering`);
   - the solenoids and quads are as `pv_map.settings()` maps a run file's;
   - a klystron whose amplitude is under its `off_below` has its linacs off;
   - the EEX dipole bends the hints' momentum (`hints.eex_p_mev()`; DPZ2001's current is not calibrated);
-  - the charge is the starting step's (`start()`);
+  - the charge is the starting state's;
   - every other knob is as the twin was built;
   - the elements misaligned by the calibration's fitted offsets (`fit.load()`'s `misalignments`) and the
     configuration's `misalignments` (`awa_twin.Twin`'s; an element's replaces the calibration's), if any: a machine
@@ -38,7 +47,8 @@ The machine:
   `frame_period_s` (`Machine.capture()`):
   - the twin's macroparticles at that screen, moved by the fit's offset and by one shot's jitter (`jitter_mm`);
   - smoothed over the macroparticles' own noise, and seen by `synthetic_camera.camera()` (its turn and pixel size);
-  - at a data step's counts, level and noise (`synthetic_camera.exposure()`), clipped to the camera's 10 bits;
+  - at a data step's counts, level and noise (`synthetic_camera.exposure()`; without a data step, a state file's or
+    the configuration's `exposure`), clipped to the camera's 10 bits;
   - no beam with the shutter closed or the screen out.
 
   A new setting takes the twin 1-2 s at the default 500 macroparticles (`--particles`, longer with more). Until it
@@ -91,10 +101,14 @@ FRAME_GRABBER_PVS = {
     "source": "AWACamSw:NIFG:Source",
     "start": "AWANIFG:Start",
 }
+# the data step the IOC starts at when `--run` is not given
+DEFAULT_RUN = "centering_DYG2_20261119_220145"
 # the most bytes a client must accept for a frame (640 x 480 4-byte integers, with room)
 MAX_ARRAY_BYTES = 10000000
 # the YAML's placeholder for a PV that is not known: not served (it never connects on the machine either)
 PLACEHOLDER_PV = "XXXX"
+# a state file's keys besides `pvs` (`read_state()`)
+STATE_KEYS = ("exposure", "fit", "launch")
 # a magnet's READY record (awa_tools' `AWAMagnet.ctrl_options()`)
 READY = ("Not Ready", "Ready")
 # how often [s] the IOC publishes the machine's state (readbacks, the latest frame)
@@ -163,8 +177,9 @@ class Machine(LUMEModel):
     Args:
         yaml_dir (pathlib.Path): awa_tools' YAML directory (`YAML_DIR`)
         beam (callable): `(knobs, twin screen) -> awa_twin.Beam`, or None while the twin is still running it (`Beams`)
-        start (dict): the starting state, `start()`'s: magnets' currents, klystrons' amplitudes and phases, the charge,
-            and the camera's exposure
+        start (dict): the starting state, `start()`'s, `read_state()`'s or `design()`'s: magnets' currents by device,
+            klystrons' amplitudes and phases, the charge, the camera's exposure, the calibration's launch (None:
+            nominal), and PVs' values (`pvs`, a state file's)
         fit_values (dict): a fit (`fit.load()`): the trims' scales and the screens' offsets; None, `pv_map`'s scale and
             no offsets
         seed (int): the noise's
@@ -184,14 +199,14 @@ class Machine(LUMEModel):
         self._stop = threading.Event()
         self._variables = {}
         self._yaml_dir = pathlib.Path(yaml_dir)
-        # the starting run's source: the calibration's laser offset and gun tilt (its launch group's, else its run's)
-        g = start.get("time") and hints.launch_group(datetime.datetime.fromtimestamp(start["time"]))
-        self._source = ((fit_values or {}).get("source") or {}).get(g or start.get("run"), {})
-        if fit_values and not self._source:
+        # the starting state's source: the calibration's laser offset and gun tilt for its launch
+        g = start.get("launch")
+        self._source = ((fit_values or {}).get("source") or {}).get(g, {}) if g else {}
+        if fit_values and g and not self._source:
             pkdlog(
                 "{} has no launch for {}: the laser's offset and the gun's tilt nominal",
                 fit_values.get("path", "the fit"),
-                g or start.get("run"),
+                g,
             )
         self.reset()
 
@@ -218,6 +233,10 @@ class Machine(LUMEModel):
             self._diagnostics = {"current": float(c), "frames": float(self.frames), "x_mm": t[0], "y_mm": t[1]}
         return True
 
+    def devices(self) -> dict:
+        """Each served PV's device in awa_tools' YAML: {PV: device name}."""
+        return dict(self._devices)
+
     def get(self, names) -> dict:
         """`LUMEModel.get()` of `names`, any iterable of names: lume-pva's Runner (0.2.1.dev3) asks for
         `supported_variables` itself, a dict, which lume-base's `get()` refuses (it takes a list only)."""
@@ -229,7 +248,7 @@ class Machine(LUMEModel):
         for d, m in self._magnets.items():
             i = m.output()
             if d in pv_map.RUN_TRIMS:
-                k[pv_map.RUN_TRIMS[d]] = self._trim_scale(pv_map.RUN_TRIMS[d]) * i
+                k[pv_map.RUN_TRIMS[d]] = _trim_scale(self._fit, pv_map.RUN_TRIMS[d]) * i
             elif d in pv_map.RUN_SOLENOIDS:
                 k[f"{pv_map.RUN_SOLENOIDS[d]}_current"] = pv_map.solenoid_current(pv_map.RUN_SOLENOIDS[d], i)
             elif d in pv_map.RUN_QUADS:
@@ -245,12 +264,17 @@ class Machine(LUMEModel):
         return {n: v for n, v in k.items() if n in awa_twin.KNOBS}
 
     def reset(self) -> None:
-        """Back to the starting state: magnets settled at the starting step's, the shutter open, the screens out, the
-        frame grabber on no screen."""
+        """Back to the starting state: magnets settled at its currents, the shutter open, the screens out, the frame
+        grabber on no screen, except as its PVs' values (a state file's) have them.
+
+        Raises:
+            ValueError: the starting state sets a PV the machine does not serve, or one a client cannot set
+        """
         with self._lock:
             self._rng = numpy.random.default_rng(self._seed)
             self._diagnostics = {"current": 0.0, "frames": 0.0, "x_mm": math.nan, "y_mm": math.nan}
             self._actuators = {}
+            self._devices = {}
             self._images = {}
             self._klystrons = {}
             self._magnets = {}
@@ -266,12 +290,30 @@ class Machine(LUMEModel):
                         self._device(section, n, d)
             if self._shutter["pv"] is not None:
                 self._values[self._shutter["pv"]] = self._shutter["open"]
+            self._start_values(self._start.get("pvs") or {})
             if not self._variables:
                 self._variables = self._build_variables()
 
     def start(self) -> None:
         """Start the camera: a frame every `frame_period_s`."""
         threading.Thread(target=self._camera, daemon=True).start()
+
+    def state(self) -> dict:
+        """The machine as a state file (`read_state()`) holds it: {fit (the calibration, its name if one of
+        `fit.CALIBRATIONS`; None, none), launch, exposure (the starting state's), pvs (every magnet's and mirror's
+        setpoint, every other PV a client may set but the frame grabber's, and the ICT's charge without its jitter, at
+        their values now: {PV: value})}."""
+        f = pathlib.Path(self._fit["path"]) if self._fit and self._fit.get("path") else None
+        with self._lock:
+            r = {p: s.target for p, (k, s) in self._pvs.items() if k == "setpoint"}
+            r.update({p: float(v) for p, v in self._values.items() if p not in FRAME_GRABBER_PVS.values()})
+            r[pv_map.CHARGE_PV] = self._start["charge_pc"] / pv_map.CHARGE_PC_PER_UNIT
+        return {
+            "fit": None if f is None else f.name if f.parent.resolve() == fit.CALIBRATIONS.resolve() else str(f),
+            "launch": self._start.get("launch"),
+            "exposure": {k: float(v) for k, v in self._start["exposure"].items()},
+            "pvs": dict(sorted(r.items())),
+        }
 
     def stop(self) -> None:
         """Stop the camera."""
@@ -316,8 +358,12 @@ class Machine(LUMEModel):
             r: p for r, p in ((device.get("controls_information") or {}).get("PVs") or {}).items() if p and p != PLACEHOLDER_PV
         }
         m = device.get("metadata") or {}
+        self._devices.update({p: name for p in pvs.values()})
         if section in ("magnets", "mirrors"):
-            v = self._start["magnets"].get(name, 0.0) if section == "magnets" else 0.0
+            # a state file's setpoint, under the starting state's current by device (the overrides, a data step's)
+            v = (self._start.get("pvs") or {}).get(pvs.get("bctrl" if section == "magnets" else "mctrl"), 0.0)
+            if section == "magnets":
+                v = self._start["magnets"].get(name, v)
             kind = _magnet_kind(name) if section == "magnets" else None
             c = self._config
             s = _Supply(
@@ -442,11 +488,42 @@ class Machine(LUMEModel):
     def _shutter_open(self) -> bool:
         return self._shutter["pv"] is None or self._values.get(self._shutter["pv"]) != self._shutter["closed"]
 
-    def _trim_scale(self, knob: str) -> float:
-        """The trim's kick per ampere [T*mm/A]: its own from the fit, else the fit's common one, else `pv_map`'s."""
-        if self._fit is None:
-            return pv_map.TRIM_T_MM_PER_A
-        return self._fit["scales"].get(knob, self._fit["scale"])
+    def _start_values(self, pvs: dict) -> None:
+        """The starting state's values of the PVs that are not a magnet's or mirror's setpoint (`_device()` starts
+        those) nor the ICT's (its charge): a YAG put in is in at once.
+
+        Raises:
+            ValueError: a PV the machine does not serve, or one a client cannot set
+        """
+        for p, v in pvs.items():
+            k = self._pvs.get(p, (None,))[0]
+            if k in ("setpoint", "charge"):
+                continue
+            if k is not None or p not in self._values:
+                raise ValueError(f"{p}: " + ("not a PV of the machine" if k is None else f"a {k}, not set by a client"))
+            self._values[p] = float(v)
+            if p in self._actuators:
+                self._actuators[p].set(v)
+                self._actuators[p].t0 = -math.inf
+
+
+def design(defaults: dict, fit_values: dict | None = None, config: dict | None = None) -> dict:
+    """The starting state of the twin at its design, `defaults` (`awa_twin.Twin.defaults()`'s): each magnet at the
+    current that gives its design knob (a trim's kick over its kick per ampere, `fit_values`' as `Machine` takes it; a
+    solenoid's current over `pv_map.solenoid_scale()`; a quad's K1 over `pv_map.quad_k1()` per unit), the klystrons as
+    `config`'s `design` (every linac on), the design charge, `config`'s exposure, and no launch (the laser's offset and
+    the gun's tilt nominal). A calibration's steady steering and misalignments are its errors, added to the design."""
+    c = config or load_config()
+    m = {d: defaults[k] / _trim_scale(fit_values, k) for d, k in pv_map.RUN_TRIMS.items()}
+    m.update({d: defaults[f"{k}_current"] / pv_map.solenoid_scale(k) for d, k in pv_map.RUN_SOLENOIDS.items()})
+    m.update({d: defaults[k] / pv_map.quad_k1(d, 1.0) for d, k in pv_map.RUN_QUADS.items()})
+    return {
+        "magnets": m,
+        "cavities": {k: dict(v) for k, v in c["design"]["cavities"].items()},
+        "charge_pc": float(defaults[awa_twin.CHARGE_KNOB]),
+        "exposure": dict(c["exposure"]),
+        "launch": None,
+    }
 
 
 def load_config(path=None) -> dict:
@@ -466,7 +543,12 @@ def load_config(path=None) -> dict:
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("data", type=pathlib.Path, help="the directory of the run files (the starting state's)")
+    p.add_argument(
+        "data",
+        nargs="?",
+        type=pathlib.Path,
+        help="the directory of the run files, the starting state's (none, and no --state: the twin's design)",
+    )
     p.add_argument(
         "--config",
         type=pathlib.Path,
@@ -479,14 +561,13 @@ def main():
     )
     p.add_argument(
         "--fit",
-        help="a calibration or `trim_fit` JSON file (default the newest calibration of the data's delivery, "
-        + "fit.for_data())",
+        help="a calibration or `trim_fit` JSON file, or a calibration's name in fits/ (default the newest calibration "
+        + "of the data's delivery, fit.for_data(); a state file's; none for the design)",
     )
     p.add_argument("--particles", type=int, default=500, help="the twin's macroparticles (default %(default)s)")
     p.add_argument(
         "--run",
-        default="centering_DYG2_20261119_220145",
-        help="the run file whose step is the starting state (default %(default)s)",
+        help=f"the run file in DATA whose step is the starting state (default {DEFAULT_RUN})",
     )
     p.add_argument("--seed", type=int, default=0)
     p.add_argument(
@@ -494,12 +575,23 @@ def main():
         action="append",
         default=[],
         metavar="DEVICE=AMPS",
-        help="a magnet's starting setpoint in place of the starting step's and the configuration's (e.g. XCZ1001=0.3); "
-        + "may be repeated",
+        help="a magnet's starting setpoint in place of the starting state's and the configuration's (e.g. "
+        + "XCZ1001=0.3); may be repeated",
     )
-    p.add_argument("--step", type=int, default=0, help="the starting step's index (default %(default)s)")
+    p.add_argument(
+        "--state",
+        type=pathlib.Path,
+        help="a state file, every PV's starting value (read_state(); --write-state writes one), in place of DATA",
+    )
+    p.add_argument("--step", type=int, default=0, help="the starting step's index in --run (default %(default)s)")
     p.add_argument("--threads", type=int, default=4, help="RF-Track's threads (default %(default)s)")
     p.add_argument("--twin-dir", type=pathlib.Path, help=f"the AWA twin's twin/ directory (default {awa_twin.TWIN_DIR})")
+    p.add_argument(
+        "--write-state",
+        type=pathlib.Path,
+        metavar="FILE",
+        help="write the starting state to FILE as a state file and exit, without serving",
+    )
     p.add_argument(
         "--yaml-dir",
         type=pathlib.Path,
@@ -507,34 +599,72 @@ def main():
         help="awa_tools' YAML directory, its Zone1.yaml and Zone2.yaml (default our copy, %(default)s)",
     )
     a = p.parse_args()
-    from awa_twin_apps import twin_process
-
+    if a.data and a.state:
+        p.error("DATA or --state, not both")
+    if not a.data and (a.run or a.step):
+        p.error("--run and --step are DATA's")
     c = load_config(a.config)
-    pkdlog("starting state: {} step {}", a.run, a.step)
-    s = start(a.data, a.run, a.step)
+    if a.data:
+        pkdlog("starting state: {} step {}", a.run or DEFAULT_RUN, a.step)
+        s = start(a.data, a.run or DEFAULT_RUN, a.step)
+        f = a.fit or fit.for_data(a.data)
+    elif a.state:
+        pkdlog("starting state: {}", a.state)
+        s = read_state(a.state, c)
+        f = a.fit or s["fit"]
+    else:
+        pkdlog("starting state: the twin's design")
+        s, f = None, a.fit
+    if f and not pathlib.Path(f).exists():
+        # a calibration's name
+        f = fit.CALIBRATIONS / f
+    f = fit.load(f) if f else None
+    pkdlog("calibration: {}", f["path"] if f else "none")
+    # the twin is not needed to write a data step's or a state file's state
+    t = None if a.write_state and s else _pool(a, f, c)
+    if s is None:
+        s = design(t.defaults(), f, c)
     s["magnets"].update(c["start"]["magnets"])
     for x in a.set:
         d, v = x.split("=", 1)
         s["magnets"][d] = float(v)
-    f = fit.load(a.fit or fit.for_data(a.data))
-    pkdlog("calibration: {}", f["path"])
-    # the calibration's fitted offsets, then the configuration's (a machine with errors), which replace an element's
-    m = {**(f.get("misalignments") or {}), **c["misalignments"]}
-    if m:
-        pkdlog("misaligned: {}", m)
-    pkdlog("building the twin (a minute or more)")
-    t = twin_process.Pool(
-        {
-            "path": a.twin_dir,
-            "n_particles": a.particles,
-            "threads": a.threads,
-            "space_charge": {"grid": (8, 8, 16), "dt_mm": 3},
-            "misalignments": m,
-            "field_maps_3d": a.field_maps_3d,
-        },
-        spare=False,
-    )
-    serve(Machine(a.yaml_dir, Beams(t), s, fit_values=f, seed=a.seed, config=c))
+    m = Machine(a.yaml_dir, Beams(t) if t else None, s, fit_values=f, seed=a.seed, config=c)
+    if a.write_state:
+        write_state(a.write_state, m)
+        pkdlog("wrote {}", a.write_state)
+        if t:
+            t.close()
+        return
+    serve(m)
+
+
+def read_state(path, config: dict | None = None) -> dict:
+    """The starting state in the state file `path` (YAML, `write_state()`'s or a user's): `pvs`, {PV: value}, every
+    magnet's and mirror's setpoint and any other PV a client may set (one left out is 0, as a magnet no data step
+    logged), and the ICT's (`pv_map.CHARGE_PV`), the charge in C; and, optionally, `fit` (the calibration, a path or a
+    name in `fit.CALIBRATIONS`), `launch` (the calibration's launch: the laser's offset and the gun's tilt), `exposure`
+    (the camera's, else `config`'s).
+
+    Raises:
+        KeyError: a key not of a state file
+        ValueError: no charge, or none
+    """
+    d = yaml.safe_load(pathlib.Path(path).read_text()) or {}
+    x = set(d) - {"pvs", *STATE_KEYS}
+    if x:
+        raise KeyError(f"{path}: not keys of a state file: {sorted(x)} (pvs, {', '.join(STATE_KEYS)})")
+    v = {str(k): float(x) for k, x in (d.get("pvs") or {}).items()}
+    if v.get(pv_map.CHARGE_PV, 0.0) <= 0.0:
+        raise ValueError(f"{path}: no charge ({pv_map.CHARGE_PV} [C])")
+    return {
+        "magnets": {},
+        "cavities": {},
+        "charge_pc": v[pv_map.CHARGE_PV] * pv_map.CHARGE_PC_PER_UNIT,
+        "exposure": dict(d.get("exposure") or (config or load_config())["exposure"]),
+        "fit": d.get("fit"),
+        "launch": d.get("launch"),
+        "pvs": v,
+    }
 
 
 def serve(machine: Machine) -> None:
@@ -563,10 +693,10 @@ def serve(machine: Machine) -> None:
 
 
 def start(data, run: str, index: int) -> dict:
-    """The starting state from step `index` of run file `run` in `data`: {run, time (the step's), magnets: {device:
-    setpoint [A]}, cavities:
+    """The starting state from step `index` of run file `run` in `data`: {magnets: {device: setpoint [A]}, cavities:
     {klystron: {amplitude, phase}}, charge_pc (`pv_map.settings()`'s), exposure (the camera of the first step from it
-    with a beam: `_exposure()`)}. A magnet the step did not log (a centering run logs only the trims it moves) is at
+    with a beam: `_exposure()`), launch (the calibration's for the step: its launch group, `hints.launch_group()`, else
+    `run`)}. A magnet the step did not log (a centering run logs only the trims it moves) is at
     its value at the latest step before it in any of `data`'s files, as the twin viewer carries it
     (`Viewer._carry()`); one never logged before it, at 0."""
     from awa_twin_apps import scans
@@ -582,13 +712,29 @@ def start(data, run: str, index: int) -> dict:
         if len(p) == 3 and p[0] == "cavities" and p[2] in ("amplitude", "phase"):
             c.setdefault(p[1], {})[p[2]] = float(numpy.mean(v))
     return {
-        "run": run,
-        "time": step.time,
+        "launch": hints.launch_group(datetime.datetime.fromtimestamp(step.time)) or run,
         "magnets": m,
         "cavities": c,
         "charge_pc": float(pv_map.settings(d).get(awa_twin.CHARGE_KNOB, 1000.0)),
         "exposure": _exposure(s[run][index:]),
     }
+
+
+def write_state(path, machine: Machine) -> None:
+    """Write `machine`'s state now (`Machine.state()`) to `path` as a state file (`read_state()`), each PV with its
+    device's name."""
+    s = machine.state()
+    n = machine.devices()
+    pathlib.Path(path).write_text(
+        "# awa-virtual-accelerator's starting state (--state): every PV a client may set, the ICT's charge [C], and the\n"
+        + "# calibration, its launch and the camera's exposure\n"
+        + yaml.safe_dump({k: v for k, v in s.items() if k != "pvs"}, sort_keys=False)
+        + "pvs:\n"
+        + "".join(
+            "  " + yaml.safe_dump({p: v}).rstrip("\n") + (f"  # {n[p]}" if p in n else "") + "\n"
+            for p, v in s["pvs"].items()
+        )
+    )
 
 
 class _Actuator:
@@ -739,12 +885,42 @@ def _overlay(base: dict, update, where: str) -> None:
             base[k] = _value(base[k], v, w)
 
 
+def _pool(args, fit_values: dict | None, config: dict):
+    """The twin (a `twin_process.Pool`, built: a minute or more) for `main()`'s `args`, misaligned by the
+    calibration's fitted offsets and then the configuration's, which replace an element's."""
+    from awa_twin_apps import twin_process
+
+    m = {**((fit_values or {}).get("misalignments") or {}), **config["misalignments"]}
+    if m:
+        pkdlog("misaligned: {}", m)
+    pkdlog("building the twin (a minute or more)")
+    return twin_process.Pool(
+        {
+            "path": args.twin_dir,
+            "n_particles": args.particles,
+            "threads": args.threads,
+            "space_charge": {"grid": (8, 8, 16), "dt_mm": 3},
+            "misalignments": m,
+            "field_maps_3d": args.field_maps_3d,
+        },
+        spare=False,
+    )
+
+
 def _smoothing_px(beam: awa_twin.Beam, resolution: float) -> float:
     """The Gaussian [px] that smooths the macroparticles' own noise: Scott's rule for 2-D, the beam's smaller rms times
     N^(-1/6)."""
     if beam.x_mm.size < 2:
         return 0.0
     return float(min(beam.x_mm.std(), beam.y_mm.std()) / resolution * beam.x_mm.size ** (-1 / 6))
+
+
+def _trim_scale(fit_values: dict | None, knob: str) -> float:
+    """A trim's kick per ampere [T*mm/A]: its own from the fit `fit_values`, else the fit's common one, else
+    `pv_map`'s (no fit)."""
+    if fit_values is None:
+        return pv_map.TRIM_T_MM_PER_A
+    return fit_values["scales"].get(knob, fit_values["scale"])
 
 
 def _value(example, value, where: str):

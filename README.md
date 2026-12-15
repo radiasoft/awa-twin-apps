@@ -15,7 +15,7 @@ console script; they share one install.
 | Calibration | `awa-calibrate-trims DATA OUT.json` | the trims' kicks per ampere, the beamline's steady steering, the screens' offsets, each run's laser offset and the gun's tilt, fitted to the beam's centroids |
 | Size fit | `awa-calibrate-sizes DATA OUT.json` | the gun, laser spot and linacs fitted to the beam's sizes (its gun phase, gun solenoid scale and spot are the twin's) |
 | Twin viewer | `awa-twin-viewer DATA` | the twin at each recorded step's settings, beside the measurement |
-| Virtual accelerator | `awa-virtual-accelerator DATA` | a Channel Access IOC with AWA's PV names whose beam is the twin's, for AWA's tools to run against |
+| Virtual accelerator | `awa-virtual-accelerator [DATA]` | a Channel Access IOC with AWA's PV names whose beam is the twin's, for AWA's tools to run against |
 
 Reports, each as a page and a PDF to share:
 
@@ -108,6 +108,11 @@ awa-twin-viewer $NOV --port 8010      # calibration 23
 # the virtual accelerator (its default starting run is 2026-11-19's; the calibration the data's, 23), the 3D gun optional
 awa-virtual-accelerator $NOV \
     [--field-maps-3d ~/save/twain/field_maps_3d]
+# ... a state file of every PV's value written from a data step, then started from it without the data
+awa-virtual-accelerator $DEC --run centering_DYG1_20261203_180734 --write-state dec3.yaml
+awa-virtual-accelerator --state dec3.yaml
+# ... the twin's design, no data and no calibration
+awa-virtual-accelerator
 
 # tests (all, and the K2 scan on the November data)
 PYTHONPATH=. pykern test tests
@@ -252,13 +257,27 @@ calibrations are in `awa_twin_apps/fits/` ([fits/README.md](awa_twin_apps/fits/R
 ## Virtual accelerator
 
 ```bash
-awa-virtual-accelerator DATA [--run RUN] [--step N] [--fit FILE] [--particles N] [--yaml-dir DIR]
-    [--config FILE.yaml] [--set DEVICE=AMPS] [--field-maps-3d DIR]
+awa-virtual-accelerator [DATA [--run RUN] [--step N] | --state FILE.yaml] [--write-state FILE.yaml] [--fit FILE]
+    [--particles N] [--yaml-dir DIR] [--config FILE.yaml] [--set DEVICE=AMPS] [--field-maps-3d DIR]
 ```
 
 Serves every PV of awa_tools' Zone1 and Zone2 YAML (our copy in `awa_twin_apps/va/yaml/`; `--yaml-dir` for another,
-e.g. a newer awa_tools' `awa_tools/db/package_data/yaml`) and the frame grabber's over Channel Access (lume-pva), starting at a
-recorded step's state. The magnets settle as AWA's notes describe (solenoids at once, quads and trims in about a
+e.g. a newer awa_tools' `awa_tools/db/package_data/yaml`) and the frame grabber's over Channel Access (lume-pva). It
+starts at one of:
+
+- **a recorded step** (DATA, `--run`, `--step`): the step's magnets (those it did not log carried from the day's
+  earlier files), klystrons and charge, the camera's exposure from its frames, and the calibration of the data's
+  delivery with its laser offset and gun tilt for the step;
+- **a state file** (`--state FILE.yaml`): every PV a client may set by name, the ICT's charge in C, and optionally the
+  calibration (`fit`, a file or a name in `fits/`), its launch (`launch`) and the camera's exposure (`exposure`, else
+  the defaults'). A PV left out is 0. `--write-state FILE.yaml` writes the starting state as one, each PV commented
+  with its device, and exits without serving: written from a step, it starts the same machine with no data;
+- **the twin's design** (neither): each magnet at the current that gives the twin's design knob (the trims at 0, the
+  solenoids and quads at their design fields), the linacs on, the design charge, the laser on the cathode's centre
+  and the gun straight, and no calibration (`--fit` adds one, its steering and misalignments as errors): the beam
+  centred on every screen.
+
+The magnets settle as AWA's notes describe (solenoids at once, quads and trims in about a
 second, the trims' readbacks a steady offset above), the mirrors take up their backlash, the screens' actuators take
 5 s in and 2.5 s out, and the camera takes a frame every 0.5 s of the twin's beam at the selected screen. The twin runs a
 new setting in 1-2 s at the default 500 macroparticles (longer with `--particles`); meanwhile the frames show its latest beam, and `TWIN:BEAM:CURRENT` says which a frame is, for a
@@ -267,7 +286,8 @@ client to wait on (awa_tools' `frame_ready_pv`). A client needs only the IOC's a
 
 The machine's behaviour is `awa_twin_apps/va/defaults.yaml`'s, each value with its unit and source: the magnets'
 settling times, the trims' readback offsets, the mirrors' speed and backlash, the screens' actuators, the frame
-period, the beam's and the charge's jitter, the starting magnets, and the misalignments. `--config FILE.yaml` overlays
+period, the beam's and the charge's jitter, the camera's exposure and the design's klystrons (where no data gives
+them), the starting magnets, and the misalignments. `--config FILE.yaml` overlays
 a file of only what changes; a key the defaults do not have, or a value of the wrong form, is an error. E.g. a slower
 quad, no trim readback offset, a trim's starting current, and a misaligned machine:
 
@@ -281,7 +301,7 @@ misalignments:
   SolL1: {dy_mm: -0.3, pitch_mrad: 0.5}
 ```
 
-`--set DEVICE=AMPS` overrides a starting magnet over both. The misalignments build the twin with elements moved and
+`--set DEVICE=AMPS` overrides a starting magnet over both (and over a state file's). The misalignments build the twin with elements moved and
 rotated from their places, `{element: {dx_mm, dy_mm, dz_mm, roll_mrad, pitch_mrad, yaw_mrad}}`, any left out 0, for
 testing a correction or a calibration against a machine with known errors: any element of the twin but the gun (its
 tilt and the laser's offset are knobs), `dz_mm` being an error in the drifts' lengths either side; checked on a quad, a
@@ -302,7 +322,8 @@ driving it with awa_tools as AWA's notebooks drive the machine, saved with their
 
 They run in awa_tools' environment: in an awa_tools checkout, `uv sync --extra tutorials`, then
 `.venv/bin/jupyter lab` from `notebooks/` (or `.venv/bin/jupyter nbconvert --execute`). `awa-virtual-accelerator`
-comes from the PATH or `AWA_VA_COMMAND`; the data from `AWA_DATA` (default 2026-12-03's). They take about 2, 15 and 10 minutes on any machine with 4 or more cores (the twin runs one setting at a time; most of the time is waiting for magnets and frames).
+comes from `AWA_VA_COMMAND`, the PATH, or this checkout's `.venv` (the install above). They need no data: they start from the state files in `notebooks/states/`,
+two steps of 2026-12-03's written with `--write-state` ("Virtual accelerator" above). They take about 2, 15 and 10 minutes on any machine with 4 or more cores (the twin runs one setting at a time; most of the time is waiting for magnets and frames).
 
 Two things a client needs that the machine's notebooks do not show:
 - `va_demo.wait_for_twin()`: the twin takes a second or more to run a setting, where the machine's beam follows its

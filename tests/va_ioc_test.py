@@ -42,6 +42,30 @@ def test_beams():
     pkunit.pkeq((3.0, True), (float(x.x_mm[0]), c))
 
 
+def test_design():
+    from awa_twin_apps import pv_map, twin
+    from awa_twin_apps.va import ioc
+    from pykern import pkunit
+
+    # a design with every magnet's knob on (the twin's own design leaves the trims at 0)
+    d = {k: 0.0 for k in twin.KNOBS}
+    d.update({twin.CHARGE_KNOB: 500.0, "SolM_current": 300.0, "SolL1_current": 2.0, "DQ4_K1": -3.0})
+    d.update({k: 0.1 for k in pv_map.RUN_TRIMS.values()})
+    f = {"scale": 0.27, "scales": {"DT1_strength_x": 0.3}, "offsets": {}}
+    s = ioc.design(d, f)
+    pkunit.pkeq((None, 500.0), (s["launch"], s["charge_pc"]))
+    pkunit.pkeq(ioc.load_config()["exposure"], s["exposure"])
+    # the machine's knobs at the design's currents are the design (every magnet awa_tools' YAML has)
+    k = ioc.Machine(ioc.YAML_DIR, None, s, fit_values=f).knobs()
+    n = {*pv_map.RUN_TRIMS.values(), *pv_map.RUN_QUADS.values()} | {f"{x}_current" for x in pv_map.RUN_SOLENOIDS.values()}
+    pkunit.pkok(len(n & set(k)) > 20, "the design's magnets are the machine's: {}", sorted(n & set(k)))
+    for x in n & set(k):
+        pkunit.pkok(abs(k[x] - d[x]) < 1e-9, "{}: {} != design {}", x, k[x], d[x])
+    # every linac on
+    pkunit.pkeq([], [x for x in k if x.endswith("_P_actual")])
+    pkunit.pkeq(500.0, k[twin.CHARGE_KNOB])
+
+
 def test_load_config():
     from pykern import pkunit
 
@@ -177,6 +201,56 @@ def test_machine():
     # reset: back to the starting step's
     m.reset()
     pkunit.pkeq(0.5, m.get(["AWA:Drive:XCZ1001:Ctrl"])["AWA:Drive:XCZ1001:Ctrl"])
+
+
+def test_state():
+    from awa_twin_apps import pv_map
+    from awa_twin_apps.va import ioc
+    from pykern import pkunit
+
+    d = pkunit.empty_work_dir()
+    c = ioc.load_config()
+    # settled at once, to compare the machine written with the one read (which starts settled)
+    c["settle_s"] = {k: 0.0 for k in c["settle_s"]}
+    m = ioc.Machine(
+        pkunit.data_dir(),
+        None,
+        {
+            "magnets": {"XCZ1001": 0.5},
+            "cavities": {"K4": {"amplitude": 14.0, "phase": 10.0}},
+            "charge_pc": 1800.0,
+            "exposure": {"level": 50.0, "noise": 2.0, "counts": 20000.0},
+            "launch": "dec3",
+        },
+        config=c,
+    )
+    # a client's changes: the trim, the YAG put in, the shutter closed
+    m.set({"AWA:Drive:XCZ1001:Ctrl": 1.25, "AWA:DO1:Ch00": 1.0, "Laser:Shutter:Ctrl": 0.0})
+    ioc.write_state(d.join("s.yaml"), m)
+    s = ioc.read_state(d.join("s.yaml"), c)
+    pkunit.pkeq(("dec3", None, 1800.0), (s["launch"], s["fit"], round(s["charge_pc"], 6)))
+    pkunit.pkeq(14.0, s["pvs"]["LLRF:K4:AmpRBV"])
+    pkunit.pkok(not any(p in s["pvs"] for p in ioc.FRAME_GRABBER_PVS.values()), "no frame grabber PVs")
+    pkunit.pkok("AWA:Drive:XCZ1001:RB" not in s["pvs"], "no readbacks")
+    # the machine from the file is the machine written, settled, the YAG in at once
+    n = ioc.Machine(pkunit.data_dir(), None, s, config=c)
+    pkunit.pkeq(m.state(), n.state())
+    pkunit.pkeq(m.knobs(), n.knobs())
+    pkunit.pkok(abs(n.get(["AWA:Drive:XCZ1001:RB"])["AWA:Drive:XCZ1001:RB"] - 1.25) < 0.2, "settled")
+    pkunit.pkok(n._actuators["AWA:DO1:Ch00"].inserted(), "the YAG in")
+    # a starting override (the configuration's, --set) is over the file's
+    s["magnets"]["XCZ1001"] = -0.5
+    pkunit.pkeq(-0.5, ioc.Machine(pkunit.data_dir(), None, s, config=c).get(["AWA:Drive:XCZ1001:Ctrl"])["AWA:Drive:XCZ1001:Ctrl"])
+    # a PV the machine does not serve, or a client cannot set, and a file without a charge or with another key
+    for p in ("NOT:A:PV", "AWA:Drive:XCZ1001:RB"):
+        with pkunit.pkexcept(ValueError):
+            ioc.Machine(pkunit.data_dir(), None, {**s, "pvs": {**s["pvs"], p: 1.0}}, config=c)
+    d.join("t.yaml").write("pvs: {AWA:Drive:XCZ1001:Ctrl: 1.0}\n")
+    with pkunit.pkexcept(ValueError):
+        ioc.read_state(d.join("t.yaml"))
+    d.join("t.yaml").write(f"pvs: {{{pv_map.CHARGE_PV}: 1.0e-9}}\nrun: x\n")
+    with pkunit.pkexcept(KeyError):
+        ioc.read_state(d.join("t.yaml"))
 
 
 def scipy_smooth(f):

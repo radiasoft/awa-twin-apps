@@ -5,7 +5,7 @@ Import this before `epics` or awa_tools: pyepics reads the client's settings (`E
 
 The notebooks run in awa_tools' environment (`uv sync --extra tutorials` in an awa_tools checkout); the virtual
 accelerator runs in awa_twin_apps' own, as a separate process (`AWA_VA_COMMAND`, else `awa-virtual-accelerator` on
-the PATH).
+the PATH, else in this checkout's `.venv`).
 
 :copyright: Copyright (c) 2026 RadiaSoft LLC.  All Rights Reserved.
 :license: http://www.apache.org/licenses/LICENSE-2.0.html
@@ -22,14 +22,13 @@ import time
 
 import numpy
 
-# the data of 2026-12-03 (README.md, "Data layout"); AWA_DATA for another copy
-DATA = pathlib.Path(
-    os.environ.get("AWA_DATA", "~/save/twain/awa-data/2026_12_03_BAX_Centering_and_Phase")
-).expanduser()
 # room for a frame (awa_twin_apps.va.ioc.MAX_ARRAY_BYTES)
 MAX_ARRAY_BYTES = "10000000"
 # the virtual accelerator's Channel Access port: not the machine's (5064), so a client here reaches only it
 PORT = int(os.environ.get("AWA_VA_PORT", "5084"))
+# the starting states the notebooks use, steps of 2026-12-03's data written as state files (`awa-virtual-accelerator
+# DATA --run RUN --write-state`; each file's first lines name its step), so the notebooks need no data
+STATES = pathlib.Path(__file__).resolve().parent / "states"
 # the longest a magnet takes to reach a new setpoint [s] (awa_twin_apps/va/defaults.yaml `settle_s`)
 SETTLE_S = 1.0
 # the virtual accelerator's own PVs (awa_twin_apps.va.ioc.DIAGNOSTIC_PVS)
@@ -54,17 +53,21 @@ os.environ.update(_CLIENT)
 
 
 class VirtualAccelerator:
-    """`awa-virtual-accelerator` started on `DATA`'s run `run` at step `step`, with `config` (its `--config`: the
-    starting magnets' overrides `{"start": {"magnets": {device: A}}}`, elements' `misalignments`, ...), serving on
-    `PORT` to this host only. Its log is `log`. Stop it with `stop()`, or use it in a `with`.
+    """`awa-virtual-accelerator` started from the state file `state` (`--state`: a name in `STATES`, or a path; None,
+    the twin's design), with `config` (its `--config`: the starting magnets' overrides `{"start": {"magnets": {device:
+    A}}}`, elements' `misalignments`, ...), serving on `PORT` to this host only. Its log is `log`. Stop it with
+    `stop()`, or use it in a `with`.
     """
 
-    def __init__(self, run, step=0, config=None, data=DATA, timeout=600):
+    def __init__(self, state=None, config=None, timeout=600):
         if _listening(PORT):
             raise RuntimeError(f"port {PORT} is in use: stop the virtual accelerator there first")
         d = pathlib.Path(tempfile.mkdtemp(prefix="awa-va-"))
         self.log = d / "va.log"
-        a = [_command(), str(data), "--run", run, "--step", str(step)]
+        a = [_command()]
+        if state is not None:
+            s = STATES / f"{state}.yaml"
+            a += ["--state", str(s if s.exists() else pathlib.Path(state))]
         if config:
             import yaml
 
@@ -248,10 +251,13 @@ def _command():
     c = os.environ.get("AWA_VA_COMMAND") or shutil.which("awa-virtual-accelerator")
     if c:
         return c
-    c = pathlib.Path("~/.pyenv/versions/py3/bin/awa-virtual-accelerator").expanduser()
+    # this checkout's own environment, as the README installs it
+    c = pathlib.Path(__file__).resolve().parents[1] / ".venv" / "bin" / "awa-virtual-accelerator"
     if c.exists():
         return str(c)
-    raise FileNotFoundError("awa-virtual-accelerator: set AWA_VA_COMMAND to its path")
+    raise FileNotFoundError(
+        "awa-virtual-accelerator: not on the PATH nor in this checkout's .venv; set AWA_VA_COMMAND to its path"
+    )
 
 
 def _listening(port):

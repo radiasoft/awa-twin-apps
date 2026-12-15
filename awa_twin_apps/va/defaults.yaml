@@ -39,11 +39,28 @@ jitter_mm:
   YAG4: [0.30, 0.0]
   YAG5: [0.76, 0.59]
 
-# The ICT's shot-to-shot charge spread, a fraction drawn uniformly either side of the starting step's charge
+# The ICT's shot-to-shot charge spread, a fraction drawn uniformly either side of the starting state's charge
 # (2026-11-19: 1.97 +- 0.34 nC over centering_DYG1_20261119_215101).
 charge_jitter: 0.17
 
-# The starting state's overrides of the starting step's: a magnet's setpoint [A] by device name (as `--set`), e.g.
+# The camera's exposure where no data gives one (a state file without one, the design): its level and noise [counts]
+# and a beam's total counts (2026-12-03's centering_DYG1_20261203_180734 step 0, as `ioc._exposure()` takes it).
+exposure:
+  level: 84.0
+  noise: 3.1
+  counts: 1850000.0
+
+# The design machine's klystrons (no data, no state file): their LLRF amplitude and phase as the same step read them,
+# so every linac is on (an amplitude under `pv_map.KLYSTRONS`' off_below is off; nothing else uses them).
+design:
+  cavities:
+    G4: {amplitude: 2560.0, phase: 96.3}
+    K2: {amplitude: 5600.0, phase: 101.7}
+    K3: {amplitude: 6460.0, phase: -173.0}
+    K4: {amplitude: 5920.0, phase: -109.8}
+
+# The starting state's overrides (of a data step's, a state file's or the design's): a magnet's setpoint [A] by device
+# name (as `--set`), e.g.
 #   magnets: {XCZ1001: 0.3}
 start:
   magnets: {}
