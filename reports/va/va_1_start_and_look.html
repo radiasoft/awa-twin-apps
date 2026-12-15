@@ -7836,7 +7836,7 @@ same YAML. This notebook starts it on a December state, reads the magnets, puts 
 </tbody>
 </table>
 <p><strong>Needs</strong>: awa_tools' environment (<code>uv sync --extra tutorials</code> in the awa_tools checkout) for this notebook, and
-<code>awa-virtual-accelerator</code> (awa_twin_apps) on the PATH or in <code>AWA_VA_COMMAND</code>; no data. The virtual accelerator
+<code>awa-virtual-accelerator</code> (awa_twin_apps: in <code>AWA_VA_COMMAND</code>, on the PATH, or in its checkout's <code>.venv</code>); no data. The virtual accelerator
 starts from a state file in <code>notebooks/states/</code>, every PV's value at a step of 2026-12-03's data (written by
 <code>awa-virtual-accelerator DATA --run RUN --write-state</code>); <code>VirtualAccelerator()</code> with no state starts the twin's
 design. The virtual accelerator serves on its own port (5084, <code>AWA_VA_PORT</code>) and to this

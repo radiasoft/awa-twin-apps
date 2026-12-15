@@ -5,7 +5,7 @@ Import this before `epics` or awa_tools: pyepics reads the client's settings (`E
 
 The notebooks run in awa_tools' environment (`uv sync --extra tutorials` in an awa_tools checkout); the virtual
 accelerator runs in awa_twin_apps' own, as a separate process (`AWA_VA_COMMAND`, else `awa-virtual-accelerator` on
-the PATH).
+the PATH, else in this checkout's `.venv`).
 
 :copyright: Copyright (c) 2026 RadiaSoft LLC.  All Rights Reserved.
 :license: http://www.apache.org/licenses/LICENSE-2.0.html
@@ -251,10 +251,13 @@ def _command():
     c = os.environ.get("AWA_VA_COMMAND") or shutil.which("awa-virtual-accelerator")
     if c:
         return c
-    c = pathlib.Path("~/.pyenv/versions/py3/bin/awa-virtual-accelerator").expanduser()
+    # this checkout's own environment, as the README installs it
+    c = pathlib.Path(__file__).resolve().parents[1] / ".venv" / "bin" / "awa-virtual-accelerator"
     if c.exists():
         return str(c)
-    raise FileNotFoundError("awa-virtual-accelerator: set AWA_VA_COMMAND to its path")
+    raise FileNotFoundError(
+        "awa-virtual-accelerator: not on the PATH nor in this checkout's .venv; set AWA_VA_COMMAND to its path"
+    )
 
 
 def _listening(port):

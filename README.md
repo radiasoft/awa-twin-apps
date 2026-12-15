@@ -322,7 +322,7 @@ driving it with awa_tools as AWA's notebooks drive the machine, saved with their
 
 They run in awa_tools' environment: in an awa_tools checkout, `uv sync --extra tutorials`, then
 `.venv/bin/jupyter lab` from `notebooks/` (or `.venv/bin/jupyter nbconvert --execute`). `awa-virtual-accelerator`
-comes from the PATH or `AWA_VA_COMMAND`. They need no data: they start from the state files in `notebooks/states/`,
+comes from `AWA_VA_COMMAND`, the PATH, or this checkout's `.venv` (the install above). They need no data: they start from the state files in `notebooks/states/`,
 two steps of 2026-12-03's written with `--write-state` ("Virtual accelerator" above). They take about 2, 15 and 10 minutes on any machine with 4 or more cores (the twin runs one setting at a time; most of the time is waiting for magnets and frames).
 
 Two things a client needs that the machine's notebooks do not show:
