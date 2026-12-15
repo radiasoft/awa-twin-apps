@@ -59,6 +59,21 @@ def test_datasets_runs():
     pkunit.pkeq([-1.0, 0.0, 1.0], [s.value for s in res["run_b (X scan)"]])
     # nothing varies in Y scan's own entries except its trim
     pkunit.pkeq([0.0, 2.0], [s.value for s in res["run_b (Y scan)"]])
+    # run files of the same stem (each BAX run's bax.h5) are named by their directories, but for the data's own
+    for n in ("rep0", "rep1"):
+        d.join(n, "run_b.h5").write_binary(d.join("run_b.h5").read_binary(), ensure=True)
+    pkunit.pkeq(
+        [
+            "rep0 (X scan)",
+            "rep0 (Y scan)",
+            "rep1 (X scan)",
+            "rep1 (Y scan)",
+            "run_a",
+            "run_b (X scan)",
+            "run_b (Y scan)",
+        ],
+        list(scans.datasets(d)),
+    )
 
 
 def test_read():

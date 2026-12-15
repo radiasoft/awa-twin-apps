@@ -1,5 +1,6 @@
-"""What the AWA data has wrong or leaves out that its files do not say (`hints.yaml`): turned cameras, trims driving
-another plane, the klystrons' linacs, which readbacks to trust, and the dates the backgrounds and frames are good from.
+"""What the AWA data has wrong or leaves out that its files do not say (`hints.yaml`): turned cameras and their
+calibrations, trims driving another plane, the klystrons' linacs, which readbacks to trust, quads and trims reversed, the scans that put their device back, and the dates the backgrounds
+and frames are good from.
 
 :copyright: Copyright (c) 2026 RadiaSoft LLC.  All Rights Reserved.
 :license: http://www.apache.org/licenses/LICENSE-2.0.html
@@ -10,6 +11,7 @@ from __future__ import annotations
 import datetime
 import functools
 import pathlib
+import re
 
 import yaml
 
@@ -20,6 +22,24 @@ PATH = pathlib.Path(__file__).with_name("hints.yaml")
 def background_trusted(saved: datetime.datetime, path=None) -> bool:
     """Whether a background saved at `saved` may be subtracted."""
     return saved.date() >= load(path)["backgrounds_trusted_from"]
+
+
+def camera_calibration(screen: str, resolution: float, path=None) -> dict | None:
+    """`screen`'s calibration {resolution, center, radius} where its file records `resolution`, if that is one the
+    hints correct (`camera_calibrations`), else None."""
+    c = load(path).get("camera_calibrations", {}).get(screen)
+    if c is None or abs(float(resolution) - c["recorded"]) > 1e-9:
+        return None
+    return {"resolution": float(c["resolution"]), "center": list(c["center"]), "radius": float(c["radius"])}
+
+
+def charge_scale(saved: datetime.datetime, path=None) -> float:
+    """The beam's charge over the ICT's reading for a step saved at `saved` (`charge_scales`, the span's holding it),
+    1 outside every span."""
+    for h in load(path)["charge_scales"].values():
+        if h["from"] <= saved <= h["to"]:
+            return float(h["scale"])
+    return 1.0
 
 
 def eex_p_mev(path=None) -> float:
@@ -43,9 +63,14 @@ def gun_solenoid_scale(path=None) -> float:
 
 
 def k2_scan(dataset: str, path=None) -> dict | None:
-    """The K2 scan's hints (`k2_scan`: crest_deg, eyg1_offset_mm, quads_off) if `dataset` is its, else None."""
+    """The K2 scan's hints (`k2_scan`: crest_deg, eyg1_offset_mm) if `dataset` is its, else None."""
     k = load(path)["k2_scan"]
     return k if dataset.startswith(k["datasets"]) else None
+
+
+def laser_spot(path=None) -> dict:
+    """The laser spot's shape (`laser_spot`): {scale_x, scale_y, thin, thin_deg}."""
+    return {k: float(v) for k, v in load(path)["laser_spot"].items() if k != "evidence"}
 
 
 def launch_group(saved: datetime.datetime, path=None) -> str | None:
@@ -54,6 +79,11 @@ def launch_group(saved: datetime.datetime, path=None) -> str | None:
         if g["from"] <= saved <= g["to"]:
             return n
     return None
+
+
+def linac_solenoid_scale(path=None) -> float:
+    """The linac solenoids' field per ampere over the twin's field map's (`linac_solenoids`)."""
+    return float(load(path)["linac_solenoids"]["scale"])
 
 
 def llrf_not_logged(g4_amplitude: float, path=None) -> list | None:
@@ -78,6 +108,37 @@ def load(path=None) -> dict:
         if c["rotation_deg"] % 90:
             raise ValueError(f"{s}: rotation_deg {c['rotation_deg']} is not a multiple of 90")
     return h
+
+
+def quad_sign(quad: str, path=None) -> float:
+    """The sign of the twin's quad `quad`'s (DQ1, ...) K1 per unit of its readback (`quad_signs`; +1 if it has none)."""
+    return float(load(path).get("quad_signs", {}).get(quad, {}).get("sign", 1))
+
+
+def restored_scan(dataset: str, path=None) -> bool:
+    """Whether the run file `dataset` puts the devices it varies back to their values before it when it ends
+    (`restored_scans`)."""
+    return bool(re.search(load(path)["restored_scans"]["pattern"], dataset))
+
+
+def state_not_logged(saved: datetime.datetime, path=None) -> dict:
+    """The twin's knobs a step saved at `saved` did not log, as the hints give them (`state_not_logged`, the span's
+    holding `saved`), or {} outside every span: the gun's solenoids' as logged times `gun_solenoid_scale()` (as
+    `pv_map.solenoid_current()` makes a logged one the twin's), the charge [pC] (an ICT reading) times
+    `charge_scale()` (as `pv_map.settings()` makes a logged one)."""
+    for h in load(path)["state_not_logged"].values():
+        if h["from"] <= saved <= h["to"]:
+            # POSIT: the gun's solenoids, `pv_map.GUN_SOLENOIDS` (pv_map imports this module)
+            s = {"SolBF_current": gun_solenoid_scale(path), "SolM_current": gun_solenoid_scale(path)}
+            s["charge_pC"] = charge_scale(saved, path)
+            return {k: float(v) * s.get(k, 1.0) for k, v in h["knobs"].items()}
+    return {}
+
+
+def steering_held(path=None) -> tuple:
+    """The trims (the twin's correctors: DT2, ...) whose steady steering the trims' calibration holds at 0
+    (`steering_held`)."""
+    return tuple(load(path)["steering_held"]["trims"])
 
 
 def trim_knob(device: str, default: str, path=None) -> str:

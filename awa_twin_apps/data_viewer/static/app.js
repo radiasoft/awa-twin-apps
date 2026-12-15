@@ -759,7 +759,7 @@ async function main() {
   const r = await api("/api/datasets");
   state.datasets = r.datasets;
   state.beamline = r.beamline;
-  for (const d of state.datasets) $("dataset").add(new Option(`${d.scan} (${d.steps})`, d.scan));
+  for (const d of state.datasets) $("dataset").add(new Option(`${d.title} (${d.steps})`, d.scan));
   if (state.datasets.length) {
     // the one in the address, else the dataset with the most steps (the first of equals)
     const init = readUrl();

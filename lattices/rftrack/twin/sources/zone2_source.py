@@ -790,17 +790,12 @@ def build_beamline():
             e.set_odeint_algorithm(spec.odeint_algorithm)
             e.set_odeint_epsabs(spec.odeint_epsabs)
             e.set_odeint_epsrel(spec.odeint_epsrel)
-        v.append(e)
-    # Element.set_offsets(), called on an already-appended element,
-    # silently has no effect (verified empirically) --
-    # Lattice.set_elements_offsets() is the reliable, bulk equivalent of
-    # Volume.add()'s per-element x/y/z/roll/pitch/yaw args, but it takes
-    # offsets in mm (not m) and rotations about x, y, z in that order (not
-    # roll, pitch, yaw). Its extra 4th column, always 1.0 here, is
-    # unrelated to any misalignment field.
-    v.set_elements_offsets(numpy.array(
-        [[1000 * s.dx, 1000 * s.dy, 1000 * s.dz, 1.0, s.rx, s.ry, s.rz] for s in ELEMENTS]
-    ))
+        # the element moved [m] and rotated [rad] (roll about z, pitch
+        # about x, yaw about y) about its center, as AWA's own zone 2
+        # (awa_beamlines/zone2.py) places its elements.
+        # Lattice.set_elements_offsets() takes the entrance's offset [mm]
+        # and the rotation as a quaternion (w, x, y, z), not angles.
+        v.append(e, spec.dx, spec.dy, spec.dz, spec.rz, spec.rx, spec.ry, "center")
     # nonzero: RF_Track prints tracking progress (e.g. "t = ... mm/c")
     # straight to stdout as track() advances, which is run.log's own
     # content with no further plumbing needed

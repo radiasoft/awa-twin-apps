@@ -1,6 +1,28 @@
 """awa_twin_apps.fit: the line fit"""
 
 
+def test_for_data():
+    """The newest calibration fitted on the data's delivery, matched by the directory's name; else the newest."""
+    import json
+
+    from pykern import pkunit
+
+    from awa_twin_apps import fit
+
+    d = pkunit.empty_work_dir()
+    for n, data in ((9, "/a/2026_11_19_X"), (10, "/b/2026_11_19_X"), (11, "/a/2026_12_03_Y"), (2, "/a/2026_12_03_Y")):
+        d.join(f"trim_calibration_{n}_source.json").write(json.dumps({"kind": "trims", "data": [data]}))
+    d.join("size_fit.json").write("{}")
+    pkunit.pkeq("trim_calibration_10_source.json", fit.for_data("/elsewhere/2026_11_19_X", d).name)
+    pkunit.pkeq("trim_calibration_11_source.json", fit.for_data("/x/2026_12_03_Y/", d).name)
+    pkunit.pkeq("trim_calibration_11_source.json", fit.for_data("/x/2027_01_01_Z", d).name)
+    with pkunit.pkexcept(FileNotFoundError):
+        fit.for_data("/x", pkunit.empty_work_dir())
+    # the repo's: each day its own
+    pkunit.pkeq("trim_calibration_24_source.json", fit.for_data("/x/2026_12_03_BAX_Centering_and_Phase").name)
+    pkunit.pkeq("trim_calibration_23_source.json", fit.for_data("/x/2026_11_19_CenteringAndDataCollection").name)
+
+
 def test_line():
     from pykern import pkunit
 
@@ -66,3 +88,26 @@ def test_load():
     p.write(json.dumps({"scales": {"a": {"value": 1.0, "error": 0.5}}, "offsets": {}}))
     with pkunit.pkexcept("no trim scale"):
         fit.load(p)
+
+
+def test_load_calibration():
+    import json
+
+    from pykern import pkunit
+
+    from awa_twin_apps import fit
+
+    p = pkunit.empty_work_dir().join("c.json")
+    c = {
+        "kind": "trims",
+        "per_a": {"DT1_strength_x": 0.24},
+        "offsets_mm": {"YAG5": [0.1, -0.2]},
+        "steering_T_mm": {"DT6_strength_y": 0.5},
+        "types": {"short": [0.244, 0.002]},
+    }
+    p.write(json.dumps(c))
+    r = fit.load(p)
+    pkunit.pkeq((0.244, {"YAG5": {"x": 0.1, "y": -0.2}}, {}), (r["scale"], r["offsets"], r["misalignments"]))
+    # a calibration's fitted offsets, as the twin's misalignments take them
+    p.write(json.dumps({**c, "misalign_mm": {"DQ1": [5.3, -7.9]}}))
+    pkunit.pkeq({"DQ1": {"dx_mm": 5.3, "dy_mm": -7.9}}, fit.load(p)["misalignments"])

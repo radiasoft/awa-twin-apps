@@ -1,12 +1,331 @@
 # The twin's calibrations
 
 Each JSON file is a calibration of the AWA twin fitted to recorded data, with its provenance; the twin viewer and the
-virtual accelerator read `trim_calibration_12_tied.json` by default (`fit.load()`). It replaces eleven earlier fits made
-with a retired per-trim module.
+virtual accelerator read, by default, the newest calibration fitted on the data's delivery (`fit.for_data()`: 24 for
+2026-12-03, 23 for 2026-11-19). Calibration 12 replaced eleven
+earlier fits made with a retired per-trim module; 13 replaces its launches with the source (the laser and the gun); 14 is
+13 without a bad step; 15 is 14 with the gun's solenoids on in the early centering runs; 16 is 15 with the gun's tilt
+from the beam's shape (`size_fit_gun_tilt.json`); 17 is 16 with the gun's tilt at 0 and DT2's steering held at 0;
+18 is the first fitted to the 2026-12-03 data, the gun at 50 deg past its zero crossing and DYG5 upright; 19 is the
+2026-11-19 data's on the same hints, for running that day (18 has no launch for its runs); 20 and 21 are 18 and 19
+refitted with DYG5 mounted in the back (44.5 mm across), the trims' readbacks where their setpoints were stale, and
+(20) without the BAX runs, which steer the laser; 22 and 23 are 20 and 21 refitted with the linac solenoids at 2.7x
+the field per ampere of their maps (`hints.yaml` `linac_solenoids`), the faint-beam guard and two DYG5 steps without
+beam marked untrusted, 23 for 2026-11-19; 24 is 22 with zone 2's quads DQ1-DQ7 offset (fitted, a 5 mm prior) and
+their scans in; 24 is the default (the twin's quads moved by its offsets).
+
+The data: `example-data2` (2026-11-19) and `example-data3` (2026-12-03) below are now
+`awa-data/2026_11_19_CenteringAndDataCollection` and `awa-data/2026_12_03_BAX_Centering_and_Phase` (2026-12-08; the
+calibrations' `data` keep the paths they were made from).
 
 | File | Fit | Data |
 |---|---|---|
+| [`trim_calibration_24_source.json`](trim_calibration_24_source.json) | as 22, DQ1-DQ7 offset (`--misalign DQ1 ... DQ7 --misalign-prior 5`), the QDZ2001-2007 scans on DYG5 in: DQ1-DQ3 (+5.3, -7.9), (+5.9, -7.7), (+5.0, -7.3) +- 1.1-1.3 mm, DQ4-DQ7 x within 0.5, y +3.4, +2.9, +1.3, +0.8 +- 1.0-1.2 mm; zone 2's steering under 0.2 T mm; short 0.244 +- 0.002, long 0.567 +- 0.008 T mm/A (2026-12-14) | `awa-data/2026_12_03_BAX_Centering_and_Phase` (2026-12-03), 433 steps, rms 0.97 mm (YAG1-YAG5 0.96, 0.45, 0.63, 0.57, 1.45) |
+| [`trim_calibration_23_source.json`](trim_calibration_23_source.json) | as 21, the linac solenoids at 2.7x (2026-12-14; they were at 1-4 A that day, so as 21): short 0.274 +- 0.002, long 0.572 +- 0.015 T mm/A: for the 2026-11-19 data (the default there, `fit.for_data()`) | `awa-data/2026_11_19_CenteringAndDataCollection` (2026-11-19), 246 steps, rms 1.04 mm (YAG1-YAG5 1.04, 1.17, 0.53, 0.55, 1.13) |
+| [`trim_calibration_22_source.json`](trim_calibration_22_source.json) | as 20, the linac solenoids at 2.7x (`hints.yaml` `linac_solenoids`), the faint-beam guard (`beam_image.untrust()`), DYG5's YCZ1001 21:15 and XCZ1003 21:09 last steps marked untrusted (no beam: `utils/fix_data.py --untrusted`): short 0.244 +- 0.002, long 0.567 +- 0.008 T mm/A (2026-12-14) | `awa-data/2026_12_03_BAX_Centering_and_Phase` (2026-12-03), 415 steps, rms 0.99 mm (YAG1-YAG5 0.96, 0.45, 0.63, 0.57, 1.55) |
+| [`trim_calibration_21_source.json`](trim_calibration_21_source.json) | as 19 (`--tied`, DT2's steering held, the gun's tilt 0), DYG5 at 44.5 mm across (`beam_image.SCREEN_ACROSS_MM`, 2026-12-11): short 0.274 +- 0.002, long 0.572 +- 0.015 T mm/A, the screens' offsets within 0.9 mm, a launch for each of its runs: for the 2026-11-19 data (`--fit` it there) | `awa-data/2026_11_19_CenteringAndDataCollection` (2026-11-19), 246 steps, rms 1.04 mm (YAG1-YAG5 1.04, 1.16, 0.53, 0.55, 1.13) |
+| [`trim_calibration_20_source.json`](trim_calibration_20_source.json) | as 18, DYG5 at 44.5 mm across, the trims' readbacks where a setpoint is stale (`pv_map.TRIM_STALE_A`), without the BAX runs (`calibrate.LASER_STEERED`: their evaluation steps move the laser's mirrors M1, M2, which the model does not have): short 0.243 +- 0.002, long 0.567 +- 0.008 T mm/A (2026-12-11) | `awa-data/2026_12_03_BAX_Centering_and_Phase` (2026-12-03), 398 steps, rms 1.02 mm (YAG1-YAG5 0.98, 0.45, 0.67, 0.57, 1.60) |
+| [`trim_calibration_19_source.json`](trim_calibration_19_source.json) | as 18 (`--tied`, DT2's steering held, the gun's tilt 0), on the hints of 2026-12-08 (18's, and DQ2 reversed); short 0.274 +- 0.002, long 0.643 +- 0.015 T mm/A, the screens' offsets within 0.9 mm, a launch for each of its 12 runs: for the 2026-11-19 data (`--fit` it there) | `awa-data/2026_11_19_CenteringAndDataCollection` (2026-11-19), 246 steps, rms 1.05 mm (YAG1-YAG5 1.04, 1.16, 0.53, 0.55, 1.27) |
+| [`trim_calibration_18_source.json`](trim_calibration_18_source.json) | as 17 (`--tied`, DT2's steering held, the gun's tilt 0), on the hints of 2026-12-07 (below): the gun 50 deg past its zero crossing, DYG5 upright, DT7's planes swapped, zone 2's and DT2's x signs, DT9, DT10 and DT12 in the model, a launch per run; refitted 2026-12-09 on the loader's fixes and the 20:48 launch group (below): short 0.238 +- 0.003, long 0.650 +- 0.015 T mm/A | `awa-data/2026_12_03_BAX_Centering_and_Phase` (2026-12-03), 417 steps (less solenoid scans' and those with a quad on before their screen), rms 1.64 mm (YAG1-YAG5 3.19, 0.79, 0.63, 0.70, 1.58); first made on `example-data3`, 405 steps, rms 1.66 |
+| [`trim_calibration_17_source.json`](trim_calibration_17_source.json) | as 16, the gun's tilt at 0 (`calibrate.py`'s default now) and DT2's steering held at 0 (`hints.yaml` `steering_held`, the default `--hold-steering`); the twin on the round laser spot, the gun's solenoids 1.018 | as 12, 246 steps, rms 0.856 mm |
+| [`trim_calibration_16_source.json`](trim_calibration_16_source.json) | as 15, the gun's tilt held at the size fit's (`--gun -0.011 -0.011`: pitch and yaw -0.011 mrad, about none), only the laser's offsets fitted for the source | as 12, 246 steps, rms 0.856 mm |
+| [`size_fit_gun_tilt.json`](size_fit_gun_tilt.json) | `fitting/sizes.py --code hybrid --measure core --tilt --free gun_pitch gun_yaw --evals 40`: the gun's tilt alone, the rest at the twin's (the 2026-12-01 size fit's) | the cores' sigmas and correlations of the 21:51-22:22 series on YAG1, YAG3, YAG5 (99 steps), 0.60 sigma rms |
+| [`trim_calibration_15_source.json`](trim_calibration_15_source.json) | as 14, the centering runs of 20:17-21:21 with the gun's solenoids on and 2 nC (`hints.yaml` `state_not_logged`; they were carried as off): one source response for every run; the gun's tilt pitch -0.20, yaw -0.03 mrad, the laser's offsets up to 1.4 mm from the center | as 12, 246 steps, rms 0.856 mm |
+| [`trim_calibration_14_source.json`](trim_calibration_14_source.json) | as 13, without centering DYG1 21:21's second step (marked untrusted): short 0.2704 +- 0.0015, long 0.636 +- 0.012 T mm/A, the gun's tilt pitch -0.10, yaw -0.03 mrad, the laser's offsets 0.0-0.77 mm | as 12, 246 steps, rms 0.855 mm |
+| [`trim_calibration_13_source.json`](trim_calibration_13_source.json) | as 12, the launches made from the source in their place: the laser's offset on the cathode per run (0.0-0.75 mm, one run 2.1 mm) and one tilt of the gun about the cathode (pitch -0.05, yaw -0.29 mrad), through the twin's response at each run's gun solenoids (`fitting/source.py`); 26 parameters for the 48 launches | as 12, rms 1.04 mm |
 | [`trim_calibration_12_tied.json`](trim_calibration_12_tied.json) | `fitting/calibrate.py --tied`: one kick per ampere per trim type (short 0.269 +- 0.002, long 0.636 +- 0.015 T mm/A), the hints' signs (DT6 x, y and DT8 x reversed), a centroid model through the linacs' field map from 0.55 m, a steady steering kick at each trim (0.39 T mm at most), the screens' offsets (1 mm at most), a launch per run (the 21:51-22:22 series one), least squares | the repaired `example-data2` (stale settings fixed by `utils/fix_data.py`, ambiguous steps left out), 247 trusted steps on YAG1-YAG5 (positions in the beam's frame: each camera's quarter turn and small angle taken back, `synthetic_camera.CAMERAS`; positions and trust with the frame's level taken off, `preprocess.POSITIONED`), YAG1 at 3.0099 m (AWA's), the gun at its fitted phase (8.32 MeV at 0.55 m), rms 1.04 mm |
+
+## `trim_calibration_24_source.json`: zone 2's quads offset (2026-12-14)
+
+Made by `awa-calibrate-trims DATA OUT --tied --misalign DQ1 DQ2 DQ3 DQ4 DQ5 DQ6 DQ7 --misalign-prior 5` (issue 7: the
+magnets' offsets in place of the steady steering). With the quads offset, `steady()` keeps the steps with a quad on
+before their screen: the QDZ2001-2007 scans on DYG5 (18 steps). The twin viewer and the virtual accelerator move the
+twin's quads by the offsets (`fit.load()`'s `misalignments`; the same sign in `fitting.trims` and `twin.Twin`: DQ4 at
+K1 6.4 moved (+2, +1) mm moves the beam on YAG5 (+5.73, -3.03) mm in both).
+
+- **The prior is 5 mm**, not `calibrate.MISALIGN_PRIOR_MM`'s 1: a scan measures K1 times the beam's offset in the
+  quad, and with 1 mm the offsets' part went to the steering (zone 2's to 1.2 T mm) and, with the quads' strength
+  free, to a scale of 3.7 the beam's sizes rule out. With 5 mm and the strength free it is 1.6 +- 0.4; the sizes on
+  DYG5 fit best at AWA's K1 (1x; 2x, 3.7x, 5x far worse): held at 1.
+- **The fit:** the quad scans to about 0.3 mm, all 433 steps 0.97 mm rms against 22's 0.99 over 415; zone 2's
+  steering under 0.2 T mm (with steering alone the scans miss by 2.6 mm). The steering left is at zone 1's end (DT6
+  y 0.51, DT3 y -0.29, DT4 0.22-0.25 T mm).
+- **DQ1-DQ3 alike** at about (+5.5, -7.6) mm (as 2026-12-09's (+7, -10) with a 5 mm prior): the beam's path through
+  them, or the three moved together; the data cannot tell. DQ4's and DQ5's y (+3.4, +2.9) are 2.5-2.8 sigma, DQ6-DQ7
+  about 1 sigma.
+
+## `trim_calibration_22_source.json` and `trim_calibration_23_source.json`: the linac solenoids at 2.7x (2026-12-14)
+
+Made by `awa-calibrate-trims DATA OUT --tied` on each day, after three changes:
+
+- **The linac solenoids give 2.7x the field per ampere** (7x the focusing, which goes as the field squared) over the twin's 500 A map (`hints.yaml` `linac_solenoids`,
+  `pv_map.solenoid_current()`): 2026-12-03's SLZ1002 and SLZ1003 scans (50-200 A on YAG3 and YAG5) by the beam's
+  positions (their steps' rms miss 1.51 mm at 1x, 0.87 at 2.5-3x; the solenoids' offsets, fitted, under 1 sigma) and
+  sizes (2.68). SLZ1003's 4-12 mm sweep of the beam is the off-centre beam focused that hard.
+- **The faint-beam guard** (`beam_image.untrust()`): a step whose light is too faint to be the beam has none.
+- **Two DYG5 steps without beam** marked untrusted by hand (`utils/fix_data.py --untrusted`): YCZ1001_DYG5 21:15 and
+  XCZ1003_DYG5 21:09, each scan's last step, show a streak and no spot (the guard let them in; YAG5 2.90 mm with them).
+
+2026-12-03: 415 steps (17 more than 20, the SLZ scans' among them), rms 0.99 mm against 20's 1.02, every screen as
+good or better. 2026-11-19 is unchanged (its linac solenoids were at 1-4 A).
+
+## `trim_calibration_20_source.json` and `trim_calibration_21_source.json`: DYG5 in back, no BAX (2026-12-11)
+
+Made by `awa-calibrate-trims DATA OUT --tied` on each day, after three changes:
+
+- **DYG5 is mounted in the back of its holder** (AWA's run notes, 2026-12-03): 44.5 mm across in its frame, not 50, so
+  its pixels are 0.89 of its files' (`beam_image.resolution()`). The long trims, fitted mostly on DYG5, fall 11-13%
+  and now agree across the days (0.567 and 0.572, against 0.650 and 0.643 in 18 and 19).
+- **A trim's readback where its setpoint is stale** (`pv_map._trim_a()`, off by over `TRIM_STALE_A`; a scan's restored
+  device only, `steps._restore()`): 2026-12-03's YCZ1001 logged -1 A from 17:40 to 18:07 with its readback at 0.04.
+- **No BAX runs** (`calibrate.LASER_STEERED`): BAX steers the beam on YAG1 by moving the laser's mirrors (M1, M2 by 0.1)
+  with MSol; with one launch per run they missed by 6-15 mm (18's YAG1 3.19 mm was 4 of them; the day's
+  preprocessing with the background's hole measured on the plain difference, 2026-12-11, let in 10 more). YAG1
+  falls from 3.19 to 0.98 mm, all from 1.64 to 1.02.
+
+Still open: the short trims' kick per ampere is 11% lower on 2026-12-03 (0.243 against 0.274); YAG5 misses most
+(1.60 mm on 2026-12-03). YAG1's trim scans miss by 2.5-3.8 mm at their +-1 A ends.
+
+## `trim_calibration_18_source.json`: the 2026-12-03 data (2026-12-07)
+
+Made by `awa-calibrate-trims DATA OUT --tied` on `example-data3` (2026-12-03), the day taken as the reference: AWA's
+gun phase rule (50 deg past the zero crossing, `hints.yaml` `gun_phase`), every trim scanned on every screen it reaches.
+What the day's data changed first (`hints.yaml`, `fitting/`):
+
+- **DYG5 is upright** (was 180): every zone 1 trim scanned on both DYG4 and DYG5 moves the beam the same way on both.
+- **DT7's planes are swapped** (XCZ2001 drives its y), as DT8's; **zone 2's signs** from each scan on DYG5 (DT8 y, DT9 x,
+  DT10 x, DT12 y reversed; DT8 x no longer); **DT2's x is reversed** (first scanned: -0.211 +- 0.008 T mm/A free).
+- **DT9, DT10 and DT12 are in the model** (`trims.TRIMS`): they are before YAG5 and the day moves them.
+- **A scan puts its trim back** (`hints.yaml` `restored_scans`, `steps.load()`): awa_tools' scans GUI restores the
+  scanned device when it ends; carried as left, later files' unlogged trims were wrong by up to 1 A.
+- **A launch per run** (no 2026-12-03 launch groups): a file logs only its own trim, and the others moved between files
+  unlogged (YAG5's center moved 12 mm at 21:03); each file's launch takes its unknown steering, so the fit is of the
+  slopes within the files. The launches' laser offsets (4.7, 3.3 mm rms, up to 19 mm) are not the laser's.
+- **No step with a quad on before its screen** (`calibrate.steady()`, `QUAD_K1_OFF`): the model has no quads' offsets
+  (the quad scans and DQ5 at 15 in the 20:48 centering steps missed by 4-10 mm).
+
+| | 18 (12-03) | joint (11-19 and 12-03) | 11-19 at 50 deg | 17 (11-19, the gun at 27.3) |
+|---|---|---|---|---|
+| steps | 405 | 651 | 246 | 246 |
+| short, long [T mm/A] | 0.238, 0.652 | 0.249, 0.660 | 0.274, 0.641 | 0.270, 0.636 |
+| rms [mm]: all | 1.66 (1.14 less BAX) | 11-19 1.30, 12-03 1.66 | 1.05 | 0.86 |
+| YAG1-YAG5 | 3.19, 0.79, 0.63, 0.70, 1.66 | 11-19 1.55, 1.29, 0.50, 1.00, 1.32 | 1.04, 1.16, 0.53, 0.56, 1.27 | 0.99, 0.76, 0.52, 0.55, 1.27 |
+
+Open: **the short trims' kick per ampere is 13% lower on 2026-12-03** than on 2026-11-19 (0.238 against 0.274 at the
+same gun phase); the long trims' agree within 2-3%. Fitted jointly, each screen's mean miss is within 0.7 mm on both
+days (no per-day screen offsets needed), but 11-19's rms grows from 1.05 to 1.30 mm. Likely the beam's energy at the
+short trims (DT1 and DT2 see only the gun's): a 13% stiffer beam on 2026-12-03, the twin's fields nominal; the gun's
+phase alone is 4%. To settle with AWA's LLRF calibration. YAG1's 3.19 mm is the 4 BAX steps (12 mm each: the beam where
+DT1's y at about -1 A puts it, not logged). YCZ1006 on DYG5 misses by 5 mm (DT6's y fits small, -0.11 free).
+
+## `trim_calibration_19_source.json`: the 2026-11-19 data on today's hints (2026-12-08)
+
+Made by `awa-calibrate-trims ~/save/twain/awa-data/2026_11_19_CenteringAndDataCollection OUT --tied`: calibration 17's
+data on 18's hints, so the twin (the gun at 50 deg, DYG5 upright, DT7 swapped, zone 2's signs, DQ2 reversed) runs that
+day with its own launches and kicks. 17 fitted it better (0.86 mm) but with the gun at 27.3 deg and the hints before
+2026-12-03, which the twin no longer runs. Run that day with it:
+
+```bash
+awa-twin-viewer ~/save/twain/awa-data/2026_11_19_CenteringAndDataCollection --port 8010 \
+    --fit awa_twin_apps/fits/trim_calibration_19_source.json
+```
+
+Both days together (not installed; `awa-calibrate-trims DATA... --tied --per-day short`, 2026-12-08): the short trims'
+kick per ampere is one per day, 0.2625 +- 0.003 on 2026-11-19 and 0.2378 +- 0.003 on 2026-12-03 (10% apart), the long
+shared (0.658); 11-19 1.18 mm rms, 12-03 1.81 (1.66 alone), all 1.60 (1.64 with one short gain). The screens' offsets
+reach 2.6 mm (YAG2) and 2.2 mm (YAG5) in x: something else (the screens' centres or the orbit) changed between the days
+too. Next: per-day offsets or steering.
+
+### The steering and the magnets' offsets (2026-12-08; nothing installed)
+
+**The steering is a real deflection, not the screens.** Calibration 18 with every trim's steering held at 0 fits about
+as well (1.72 mm rms with the screens' offsets held within 1 mm, 1.68 within 3), but only with the screens' offsets
+growing down the line: YAG2 2-3 mm, YAG4 6-8, YAG5 16-20 mm, where the cameras' centres agree with the screens' edges
+within about 1 mm. Something deflects the beam upstream; the steering stands in for it (kept).
+
+**The magnets' offsets** (`awa-calibrate-trims --misalign`, `trims.MISALIGNABLE`: the linac solenoids, the linacs,
+zone 2's quads; each an x, y offset the beam goes through, `calibrate.MISALIGN_PRIOR_MM`). An offset and the steering
+upstream of it act alike (the data see the beam's place in the element, not the element's): one of them must be held.
+
+- With all steering held, the offsets do not replace it: the screens still need 5-11 mm (2.52 mm rms). With the
+  steering free, the linacs' offsets go to 0 and the solenoids' (SolL2, SolL4) stay at their prior (+-1.8-2 mm): the
+  SLZ scans (3-4 steps each, a launch per file) do not measure them.
+- **DQ2's polarity is reversed** (`hints.yaml` `quad_signs`, `pv_map.quad_k1()`): on the quad scans against the twin,
+  DQ2 alone moves the beam the other way in both planes (x +4.0 mm against -11.0, y -16.9 against +1.9); its
+  neighbours agree. Fitted as logged, DQ1-DQ3's y offsets alternated (-5, +6, -4 mm).
+- **The quads' K1 from AWA's device YAML** (2026-12-09, `pv_map.quad_k1_per_unit()`; was 5 /m^2 per unit for every
+  quad, a guess): each quad's `counters_to_gradient` (`bact` times it the gradient in T/m: DQ1-DQ3 0.7873, DQ4-DQ7
+  0.893, DQ8-DQ10 0.96; in the YAML only, no awa_tools code reads it; to confirm with AWA) over the twin's rigidity (60
+  MeV/c), times AWA's `l_eff` over the twin's quad length (0.15 against 0.1016 m, 0.12 against 0.1684, 0.0845 against
+  0.0762): DQ1-DQ3 5.81, DQ4-DQ7 3.18, DQ8-DQ10 5.32 /m^2 per unit (1.16, 0.64, 1.06 times the guess). The quads are
+  on a bipolar supply's channels (`Bira3`), off with `ctrl` 0, and move the beam linearly and oddly in `bact`: an
+  electromagnet's current, not a rotating permanent magnet's angle.
+- **The quads' offsets** (DQ2 reversed, calibration 18's trims held, a 5 mm prior; 2026-12-09, AWA's K1, the loader's
+  fixes below): all seven quad scans fit to 0.23-0.57 mm, the screens' offsets within 1.6 mm, 1.61 mm rms. A scan
+  measures K1 times the beam's offset in the quad: with AWA's K1, DQ4-DQ7 sit within 2.3 mm of the axis, the beam's
+  path itself off it; with the guess they came out at +4 mm in x.
+
+  | [mm] | DQ1 | DQ2 | DQ3 | DQ4 | DQ5 | DQ6 | DQ7 |
+  |---|---|---|---|---|---|---|---|
+  | AWA's K1: x, y | +7.3, -10.1 | +8.2, -10.0 | +7.3, -9.7 | +1.6, +2.3 | +1.8, +1.9 | +1.0, +0.2 | +0.7, -0.1 |
+  | +- | 1.5 | 1.6 | 1.7 | 0.8 | 0.8 | 0.9 | 0.9 |
+  | the guess: x, y | +6.7, -11.8 | +7.6, -11.6 | +6.7, -11.2 | +4.4, +1.7 | +4.6, +1.3 | +4.0, 0.0 | +3.9, -0.4 |
+
+- **The beam's size agrees with AWA's K1 within about 30%**: the focusing does not depend on the beam's offset in the
+  quad. The quad scans' sizes on DYG5 (the cores) against the hybrid (`fitting/sizes.py`'s: RF-Track's gun, Cheetah
+  on, the synthetic camera, the same measure), every quad's K1 times g: DQ4-DQ7 fit at g 0.9-1.5 of AWA's (chi rms
+  5.25-5.53, 6.10 at 0.5, 6.03 at 2), and at 0.75-1.25 of the guess (0.64 of it is AWA's); e.g. at +2 A DQ4 measures
+  1.95 by 3.15 mm, the twin at AWA's 1.53 by 2.76, DQ7 1.38 by 2.86 against 1.46 by 3.29. The quads off, the twin's
+  beam on DYG5 (0.8-1.0 mm) is the camera's (0.75 by 1.15 just before the scans). DQ1-DQ3's scans (+-0.33 A) do not
+  tell g. The rest of the misses: the twin focuses the beam to 0.4 mm in the quads' plane, the camera never shows
+  under 1.0. DQ1-DQ3's 10 mm in y stands either way (their aperture is 15 mm): the beam's path, or a quad.
+- **Two loader bugs** made QDZ2005's scan miss by 5.5 mm (fixed 2026-12-09):
+  - a quad scan of the scans GUI puts its quad back, as its trim scans do (`hints.yaml` `restored_scans`,
+    `steps.load()`): DQ5 was carried at 3 A from its 20:33 scan into the 20:48 DYG5 centering steps, which do not log
+    the quads; there DT8 moves the beam as with DQ5 off (0.5 mm rms; at 3 A, 16 mm);
+  - a quad whose supply is off (`ctrl` 0) has no field, whatever its readback (`pv_map.settings()`): 2026-11-19's K2
+    scan read 1-6 A on DQ5-DQ7 and DQ9 with them off (it was the `k2_scan` hint's `quads_off`).
+
+  The 20:48 steps, 2h15 after the rest of their file and the beam moved between, have their own launch (`hints.yaml`
+  `launch_groups`). Calibration 18 refitted with them and installed (417 steps, AWA's K1): short 0.238, long 0.650 T
+  mm/A (0.652 before), rms 1.64 mm (1.66 before; YAG5 1.58); the screens' offsets within 0.03 mm of before. 19 is
+  unchanged.
+- Not to install the offsets until AWA confirms `counters_to_gradient`; a scan of a quad with the beam steered
+  elsewhere (a trim upstream at +-0.5 A) would separate its K1 from the beam's offset in it.
+
+## `trim_calibration_17_source.json`: DT2's steering held at 0 (2026-12-03)
+
+Made by `awa-calibrate-trims DATA OUT --tied` after `hints.yaml` gained `steering_held` ([DT2]) and the command's gun
+tilt default became 0 (no fit has found one). DT2 was never powered in the data, so its steering cannot be told from
+DT1's, DT3's and the source's: with it free (the same fit, `--hold-steering` with no trims) and held the rms is 0.8556
+mm either way, every screen within 0.001 mm. Its +0.076, -0.075 T mm goes to DT1 and DT3, and YAG1's and YAG2's
+offsets move 0.06 mm:
+
+| | DT1 x, y [T mm] | DT2 | DT3 | YAG1 offset [mm] | YAG2 offset |
+|---|---|---|---|---|---|
+| DT2 free | -0.039, +0.015 | +0.076, -0.075 | +0.001, -0.116 | +0.18, +0.08 | -0.12, +0.20 |
+| 17, DT2 held | -0.004, -0.020 | 0, 0 | +0.056, -0.171 | +0.24, +0.14 | -0.18, +0.15 |
+
+The rest is 16's within 0.02 T mm and 0.01 mm (DT4 and DT5 0.01-0.02 T mm), the kicks per ampere 0.2704 (short) and
+0.636 (long) T mm/A, the laser's offsets within 0.01 mm.
+
+## `trim_calibration_16_source.json`: the gun's tilt from the beam's shape (2026-12-02)
+
+The beam's centroids cannot tell the gun's tilt from the steering at DT1 and DT2: 15 put it at pitch -0.20 mrad where
+the priors made it cheapest, and holding it at any value within a few tenths of a mrad fits as well (16 against 15:
+the same rms to 0.0001 mm, the laser's offsets within 0.01 mm). Its shape can: the twin's round beam becomes an oval
+through a tilted gun, about 1.2-1.3 to 1 at 0.2 mrad, leaning +30 deg on every screen for a pitch (either sign) and
+-65 for a yaw. At 15's pitch the twin viewer's beam leaned the other way from the camera's (YAG2 22:04 step 2: +34 deg
+against -68, the cores over half the peak). `size_fit_gun_tilt.json` fits the gun's pitch and yaw (`sizes.py`'s new
+`gun_pitch`, `gun_yaw`, mrad about 0, prior 1 mrad) to the cores' sigmas and correlations of the late series, through
+the same synthetic camera and measure as the data:
+
+| the gun's tilt [mrad] | YAG1 core x / y [mm], rho | YAG3 | YAG5 | cost |
+|---|---|---|---|---|
+| the camera's | 1.79 / 1.83, +0.07 | 1.12 / 1.55, -0.05 | 1.99 / 2.17, -0.08 | |
+| none | 1.51 / 1.56, -0.03 | 1.38 / 1.36, -0.03 | 1.97 / 1.97, -0.01 | 11.4 |
+| yaw 0.2 | 1.11 / 1.25, -0.23 | 1.06 / 1.65, -0.28 | 1.42 / 2.50, -0.15 | 82 |
+| pitch 0.2 | 1.23 / 1.06, +0.18 | 1.64 / 1.22, +0.44 | 2.32 / 1.77, +0.45 | 242 |
+| fitted, pitch -0.011, yaw -0.011 | 1.53 / 1.55, +0.04 | 1.36 / 1.37, -0.04 | 1.90 / 1.93, -0.03 | 7.2 |
+
+So the gun is not tilted by as much as 0.05 mrad (the fit's cost is noisy at 2000 particles, 7-11 about its best;
+not converged in 40 evaluations, but every point past the 25th is within 0.021 mrad of none). The camera's beam is stretched
+but nearly upright (rho -0.08 to +0.07); a yaw would stretch YAG3 as the camera's (0.72) but lean every screen's beam
+-0.15 to -0.28 and shrink YAG1's. YAG3's vertical stretch (1.12 by 1.55, the twin round) is left: not a gun tilt; a
+laser spot taller than wide, or a skew or astigmatic focusing downstream, to look at.
+
+16 holds the tilt there (`calibrate.py --gun`), so only the laser's offsets are the source's parameters. Its laser
+offsets, steering and screens' offsets are 15's within 0.01 mm and 0.003 T mm; rms 0.856 mm.
+
+## `trim_calibration_15_source.json`: the early centering runs' gun solenoids on (2026-12-02)
+
+Made as 14 after `hints.yaml` gained `state_not_logged`. The five centering runs of 20:17-21:21 log only the trims they
+move: their gun solenoids were carried from 13:34, when they were off, and their ICT read 0 (their LLRF too,
+`llrf_not_logged`). They were on: at centering DYG1 20:41 step 2 the full twin's beam on YAG1 is 10.7 mm rms with them
+off, 1.4 mm at AWA_prep_data's setting (21:24, 552 and 399 A logged), the camera's 3.7 by 4.3 mm, and the fully logged
+21:51 run, at that setting, is 1.46 mm in the twin and 2.7 by 2.9 on the camera. So those steps take that setting and
+2 nC (the late runs' ICT, 1.9-2.2 nC), as the fit's steps (`fitting/steps.py`) and the twin viewer (`_hinted()`, with
+the LLRF hint the fit already took) both do now. The fit's only use of them is each run's source response, which is now
+the one setting's for every run.
+
+| | 15 (this file) | 14 |
+|---|---|---|
+| source responses | one (the solenoids on) | two (on, and off for 20:17-21:21) |
+| rms, all / YAG1 [mm] | 0.856 / 0.99 | 0.855 / 0.99 |
+| short / long trims [T mm/A] | 0.2704 / 0.6358 | the same |
+| the gun's tilt, pitch / yaw [mrad] | -0.20 / -0.03 | -0.10 / -0.03 |
+| the 20:17-21:21 runs' laser offsets, from the center [mm] | 0.4-1.4 (x -1.06 to 1.03, y -0.60 to 0.84) | 0.04-0.6 |
+
+The fit is the same: a run's laser offset has as much freedom either way; what changes is what it means, the
+solenoids now turning the early runs' offsets as they turn the later ones'. The screens' offsets and the steering are
+14's within 0.004 mm and 0.002 T mm; the other runs' laser offsets within 0.04 mm. The setting is the one logged
+nearest after, not a measurement (asked of AWA).
+
+## `trim_calibration_14_source.json`: 13 without a bad step (2026-12-02)
+
+Made as 13 after `utils/fix_data.py --untrusted` marked the second step of `centering_DYG1_20261119_212043`
+(entry `0001_20261119_212113`, YAG1) untrusted. Its beam moved against DT1's kick: DT1 x at -0.441 A (y 0.161) moved it
+7.0 mm to -x, where DT1's response at YAG1 moves it 6.9 mm to +x (-15.8 mm/A from the 26-step DYG1 scan at 20:41, fit
+within 0.2 mm, and run 211936 a minute before, 8.5 mm for 9.6 predicted). The frame shows the spot where it was
+measured; its setpoint and readback agree (-0.441, -0.374 A, every step's +0.067 A apart); no earlier setting put the
+beam there; and nothing logged explains a turn of the kick: the gun's solenoids are upstream of DT1, and SolL1, between
+DT1 and YAG1, reads 3.4-3.8 A whenever it is logged. The centering runs log only the trims they move: the solenoids,
+DT2 and the rest are carried from 13:34 (AWA to ask what changed at 21:21). That one step had made most of 13's gun
+tilt and its 2.1 mm laser offset, and 0.45 mm of YAG1's rms.
+
+| | 14 (this file) | 13 |
+|---|---|---|
+| steps | 246 | 247 |
+| rms, all [mm] | 0.855 | 1.040 |
+| YAG1 / YAG2 / YAG3 / YAG4 / YAG5 | 0.99 / 0.76 / 0.52 / 0.55 / 1.27 | 1.44 / 0.75 / 0.51 / 0.55 / 1.27 |
+| short / long trims [T mm/A] | 0.2704 +- 0.0015 / 0.6358 +- 0.0120 | 0.2695 +- 0.0018 / 0.6358 +- 0.0145 |
+| the gun's tilt, pitch / yaw [mrad] | -0.10 / -0.03 | -0.05 / -0.29 |
+| centering DYG1 21:20's laser offset [mm] | -0.05, -0.56 | -1.96, -0.83 |
+
+The other centering runs with the gun's solenoids off (before 21:40) take the gun's tilt with it: their laser
+offsets move 0.39-0.43 mm in x (and up to 0.06 in y); the rest within 0.03 mm. The screens' offsets and the steering
+are 13's within 0.005 mm and 0.004 T mm. The file's fields are 13's.
+
+## `trim_calibration_13_source.json`: the launch from the laser and the gun (2026-12-02)
+
+Made by `awa-calibrate-trims DATA OUT --tied` on the data of 12. The fit is 12's in every other part (the gains, the
+steering, the offsets and their priors). Its launches, the beam's x, y, x', y' at 0.55 m for each run (48 numbers,
+which the twin, starting at the cathode, took as kicks at DT1 and DT2, `launch_kicks`), are made instead from what is
+upstream of 0.55 m: the laser's offset on the cathode for each run (x, y) and one tilt of the gun about the cathode for
+all of them (pitch, yaw), 26 numbers, held within 2 mm and 2 mrad. A run's launch is its response matrix times them
+(`fitting/source.py`: the twin's central differences, 0.5 mm and 1 mrad, at the run's gun solenoids, linear within 2%;
+two settings in this data: the centering runs before 21:40 had SolBF and SolM off, -0.26 and 4.0 A, the rest 562 and
+406 A, where the solenoids turn a laser offset in x mostly into y). The twin takes them as its knobs `laser_x_mm`,
+`laser_y_mm`, `gun_pitch_mrad` and `gun_yaw_mrad` (`twin.LASER_OFFSET_KNOBS`, `GUN_TILT_KNOBS`; a tilt builds zone 1
+again), the file's `source` (`gun_mrad`, `laser_mm` per run, and each run's `response`); it has no `launch_kicks`.
+
+| | 13, the source (this file) | 12, a launch per run |
+|---|---|---|
+| fitted for the beam upstream of 0.55 m | 2 per run and 2 for all: 26 | 4 per run: 48 |
+| rms, all 247 steps [mm] | 1.0398 | 1.0400 |
+| YAG1 / YAG2 / YAG3 / YAG4 / YAG5 | 1.44 / 0.75 / 0.51 / 0.55 / 1.27 | 1.44 / 0.75 / 0.51 / 0.55 / 1.27 |
+| short / long trims [T mm/A] | 0.2695 +- 0.0018 / 0.6358 +- 0.0145 | the same |
+| the twin's beam at a step of each run and screen, 15 steps (1000 particles), rms miss [mm] | 1.99 | 1.90 (its launch kicks) |
+
+The gun's tilt is pitch -0.05, yaw -0.29 mrad; the laser's offsets [mm, x, y]:
+
+| run | laser | run | laser |
+|---|---|---|---|
+| centering DYG2 20:17 | 0.51, 0.53 | AWA_prep_data (Data) | 0.25, 0.11 |
+| centering DYG2 20:34 | 0.56, 0.45 | AWA_prep_data (Trim1_x scan) | -0.08, -0.57 |
+| centering DYG1 20:41 | 0.29, -0.54 | AWA_prep_data (YCZ1001 scan) | 0.73, -0.08 |
+| centering DYG1 21:19 | 0.43, 0.06 | AWA_prep_data_1 (YCZ1001 scan) | -0.25, 0.27 |
+| centering DYG1 21:20 | -1.96, -0.83 | AWA_prep_data_1 (XCZ1001 scan) | 0.02, -0.02 |
+| centering DYG1 21:43 | -0.75, 0.30 | the 21:51-22:22 series | 0.01, 0.26 |
+
+Not measurements: the data cannot tell the source from the steady steering at DT1 and DT2 (each moves the beam as a
+launch does), and the priors share the beam's launch out between them, so the source is the smallest that fits (a test
+of synthetic data, `tests/fitting_test.py`, recovers about half of a known gun tilt, the rest in the steering). The
+laser's place on the cathode in the VCC images would pin the offsets (`laser.py` centers the spot on its centroid now).
+The twin at each run's source and the response's prediction agree within about 0.1 mm and 0.2 mrad, but for the
+solenoid-off runs x and x' are 0.26 mm and 0.27 mrad lower in the twin, whatever the laser's offset: the gun tilt's
+response there to check. Centering DYG1 21:20 is missed by about 6 mm on YAG1 by the twin with either 12's launch or
+13's source (its launch was 3.4 mrad in 12): that run's data or settings to check.
 
 ## `trim_calibration_12_tied.json`: one kick per ampere per trim type (2026-11-29, refitted 2026-12-01 three times)
 

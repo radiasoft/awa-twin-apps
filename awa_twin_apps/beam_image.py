@@ -1,6 +1,7 @@
 """The AWA screens' beam images, measured: what the data viewers show and what the twin is to be calibrated on.
 
-A step (`read_step()`, with a screen's calibration corrected where its files carry another screen's, `CALIBRATIONS`)
+A step (`read_step()`, with a screen's calibration corrected where its files carry another screen's, `CALIBRATIONS`,
+and a back-mounted screen's pixel size, `resolution()`)
 is de-interlaced (`deinterlace()`) and cleaned (`cleaner()`: the file's background if it is free of the beam, else only
 the frame's level), its shots' beams found (`shot_positions()`) and the step's taken from the good ones (`step_median()`),
 and its good shots stacked and fitted with a Gaussian and halo (`improved()`). `dataset_table()` does every step of a
@@ -18,6 +19,8 @@ import math
 import warnings
 
 import numpy
+import scipy.ndimage
+import scipy.spatial
 
 from awa_twin_apps import hints, scans
 
@@ -82,6 +85,11 @@ INTERLACE_SHARE = 0.35
 # screen's glow, without the beam's halo; needs the beam to move); `dataset` the median of the dataset's frames
 # (needs the beam to move); `file` the file's own; `none` only the frame's median level
 BACKGROUNDS = ("auto", "away", "block", "dataset", "file", "none")
+# A background for measuring (`preprocess.MEASURED`), not one of the viewers' choices (`BACKGROUNDS`): the file's where
+# it is usable (free of the beam, trusted), else `away`. The file's is the dark current of its own moment; `away` is the
+# dataset's, and on 2026-12-03 the dark current's streaks change between steps (YAG1's trim scans: rms above 5% of the
+# peak 2.3-2.6 mm with the file's, 4-5 mm with `away`'s streaks); 2026-11-19's files' hold the beam, so it is `away`.
+FILE_OR_AWAY = "file_or_away"
 # `away` (`_away()`): a pixel is away from a frame's beam outside its footprint, which is the light about its peak
 # above a fraction of the peak over the frame's level (smoothed by `AWAY_SMOOTH_PX`) widened by `AWAY_MARGIN_PX`: the
 # fraction `AWAY_GLOW_FACTOR` times the frame's glow (the 90th percentile of the screen's light over the level, as a
@@ -100,10 +108,19 @@ AWAY_MARGIN_PX = 25
 AWAY_MIN_FRAMES = 5
 AWAY_SMOOTH_PX = 9
 AWAY_WIDTHS = 4.0
-# a file background holds the beam if, at the frame's peak, the frame less the background keeps less than
-# this fraction of the peak, or leaves a hole deeper than the second fraction of it
-BACKGROUND_KEEPS = 0.8
-BACKGROUND_HOLE = 0.3
+# a file background holds the beam (`_background_usable()`) if the frame less the background leaves a hole deeper
+# than this fraction of the beam it leaves (`_hole()`), keeps a peak under the second fraction of the frame's, or keeps
+# a beam whose part
+# above half its peak, smoothed with a box of the fourth's side [px] (the clean frame's edges are ragged), fills less
+# than the third fraction of its convex hull (or not its own centroid). Tried on 2026-11-19 (backgrounds holding the
+# beam: 8 of 87 pass) and 2026-12-03 (dark current behind the beam: 166 of 182 YAG2-5 steps pass; the YAG3 MSol scan's
+# 300 and 350 A steps, saturated in both, fail). The hole, on the plain difference since 2026-12-11: the steps with
+# backgrounds that do not hold the beam 0.03-0.22 (YAG1's trim scans 0.08-0.21), those that do 0.3-1.8 (the phasing
+# runs on EYG1, QDZ2001 on EYG1); the BAX runs' YAG1 0.1-1.4, the dark current's focused spot behind the beam
+BACKGROUND_HOLE = 0.25
+BACKGROUND_KEEPS = 0.1
+BACKGROUND_SMOOTH_PX = 9
+BACKGROUND_SOLIDITY = 0.7
 # a pixel is hot or dead if it is this many noise sigmas out of its 8 neighbors' range (and by this fraction of its
 # height over the frame's level) in at least this
 # fraction of the dataset's frames (at least `PIXEL_FRAMES` of them), at most `PIXEL_SAMPLE` read
@@ -133,6 +150,11 @@ DEFAULTS = ("auto", False)
 # off the screen (Trim1_x scan steps 1-5 and 23-25: 0.23-0.25) and the K2 scan's faint steps (0.05-0.47) are under it;
 # the faintest real beams are over it (K2 step 38 0.58, DYG4 0.5, XCZ1001's arc 0.67)
 FAINT_FRACTION = 0.4
+# ... and its light (peak times width squared) under this fraction of that percentile of its steps' light: a beam
+# spread wide carries the charge at a lower peak. 2026-12-03's centering_DYG1 180734: YAG1's broad steps 0.35-0.39 by
+# peak, 0.59-1.2 by light; the features where the beam is off the screen 0.40-0.41 by light (Trim1_x steps 2-3, a K2
+# phasing step on EYG1)
+FAINT_LIGHT_FRACTION = 0.5
 FAINT_PERCENTILE = 75
 FAINT_MIN_STEPS = 3
 # the flags of a step that make it not trusted: nothing to fit a model to (`no beam`, `no fit`, `diffuse`), or a
@@ -169,6 +191,12 @@ CALIBRATIONS = {
     },
 }
 CALIBRATION_MATCH_PX = 1.0
+# How far across [mm] each screen's YAG is in its camera's frame, the files' and awa_tools' calibrations 25 mm over the
+# screen's radius (`YAG_ACROSS_MM`, a YAG seen from the front): one mounted in the back of its holder is less (AWA,
+# 2026-11-30: 44.5 mm), so its pixels are smaller (`resolution()`). AWA's run notes of 2026-12-03: DYG1-DYG4 in front,
+# DYG5 in back; EYG1's not known.
+SCREEN_ACROSS_MM = {"DYG5": 44.5}
+YAG_ACROSS_MM = 50.0
 
 
 def clean_frame(
@@ -210,12 +238,15 @@ def cleaner(r: scans.StepData, mask, opts: tuple, static: dict) -> tuple:
     own blocks and the dataset's median take a broad or still beam for the background. `away` (`static["away"]`,
     `dataset_frames()`) is made without the beam, so it is the step's whatever its file holds; where the beam did not
     move away from a pixel often enough it is the frames' level there, and if it moved too little anywhere it is
-    `none` (`static["away_note"]` says why). `file_background` of the function says if the step had the choice."""
+    `none` (`static["away_note"]` says why). `FILE_OR_AWAY` is `file` where the step's file background is usable, else
+    `away`. `file_background` of the function says if the step had the choice."""
     bg, pixels = opts
     bad = static.get("bad") if pixels else None
     usable, why = False, "no file background"
     if r.background is not None:
         usable, why = _background_usable(r.images.mean(axis=0), r.background, mask)
+    if bg == FILE_OR_AWAY:
+        bg = "file" if usable else "away"
     if not usable and bg != "away":
         bg = "none"
     note = {
@@ -237,6 +268,8 @@ def cleaner(r: scans.StepData, mask, opts: tuple, static: dict) -> tuple:
                 "away_note", "the beam did not move away enough for `away`"
             )
     elif bg in ("auto", "file"):
+        # POSIT: the file's background is a raw camera frame, interlaced as the step's frames are; `dataset` and
+        # `away` are made of de-interlaced frames (`dataset_frames()`)
         sub, note = r.background, why
     elif bg == "dataset":
         if static.get("median") is not None and static["moved"]:
@@ -254,7 +287,10 @@ def cleaner(r: scans.StepData, mask, opts: tuple, static: dict) -> tuple:
         f = _fix_pixels(deinterlace(frame, mask), bad)
         if sub is None:
             return f
-        return f - (_fix_pixels(sub, bad) if bad is not None else sub)
+        # the file's background with the frame's dark lines filled as the frame's are: else they keep the dark current
+        # the frame's filled lines carry, and a comb of it is left
+        s = deinterlace(sub, mask, frame) if sub is r.background else sub
+        return f - (_fix_pixels(s, bad) if bad is not None else s)
 
     def _clean(frame):
         f = _prep(frame)
@@ -310,7 +346,7 @@ def dataset_table(steps: list, opts: tuple, static: dict, fits: bool, each=None)
     """The table of `Viewer.table()` for `steps`, cleaned as `opts` says (`cleaner()`), with the fits if `fits`;
     `each(index, r, mask, clean, imp)` is called with each step's data, mask, clean function and stack (`improved()`'s,
     None without `fits`), for a caller that keeps them (`preprocess`)."""
-    pvs, flags, found, n = {}, [], [], len(steps)
+    pvs, flags, found, cameras, n = {}, [], [], [], len(steps)
     for i, s in enumerate(steps):
         r = read_step(s)
         m = screen_mask(r.mean.shape, r.metadata)
@@ -325,6 +361,7 @@ def dataset_table(steps: list, opts: tuple, static: dict, fits: bool, each=None)
         v = {k: float(a.mean()) for k, a in r.readbacks.items()}
         flags.append(x + marks(r.metadata))
         found.append(y)
+        cameras.append(r.metadata.get("screen_name"))
         if p and "x" in p:
             v["beam x [mm]"], v["beam y [mm]"] = p["x"], p["y"]
             v["beam spread x [mm]"], v["beam spread y [mm]"] = p["std_mm"]
@@ -348,7 +385,7 @@ def dataset_table(steps: list, opts: tuple, static: dict, fits: bool, each=None)
         for k, x in v.items():
             pvs.setdefault(k, [None] * n)[i] = x
     res = [None if x is None else [x[0], x[1], x[2], x[4]] for x in found]
-    untrust(flags, found)
+    untrust(flags, found, cameras)
     # a step `untrust()` finds too faint to be the beam has none: its beam's columns go
     for i, x in enumerate(found):
         if x is None and res[i] is not None:
@@ -365,14 +402,18 @@ def dataset_table(steps: list, opts: tuple, static: dict, fits: bool, each=None)
         "time": [s.time for s in steps],
         "flags": flags,
         "found": res,
+        "cameras": cameras,
         "pvs": dict(sorted(pvs.items())),
     }
 
 
-def deinterlace(frame: numpy.ndarray, mask: numpy.ndarray | None) -> numpy.ndarray:
+def deinterlace(
+    frame: numpy.ndarray, mask: numpy.ndarray | None, like: numpy.ndarray | None = None
+) -> numpy.ndarray:
     """`frame` with the lines of its dark field replaced by the mean of their two neighbors (of the field with the beam)
-    if it is interlaced (`interlace()`), else `frame`."""
-    d = interlace(frame, mask)
+    if it is interlaced (`interlace()`), else `frame`; the field and whether it is interlaced are `like`'s if given (a
+    background filled as the frame it is taken from)."""
+    d = interlace(frame if like is None else like, mask)
     if d is None:
         return frame
     n = frame.shape[1]
@@ -552,8 +593,8 @@ def marks(metadata: dict) -> list:
 
 
 def read_step(step: scans.Step) -> scans.StepData:
-    """`scans.read(step)` with its screen's calibration replaced if `CALIBRATIONS` has one for the file's (the
-    metadata's `calibration_note` then says so), and without its background if the hints do not trust it
+    """`scans.read(step)` with its screen's calibration replaced if `CALIBRATIONS` has one for the file's, its pixel
+    size a back-mounted screen's (`resolution()`; the metadata's `calibration_note` says either), and without its background if the hints do not trust it
     (`hints.background_trusted()`: those of 2026-11-19 hold the beam; the metadata's `background_note` says so)."""
     r = scans.read(step)
     if r.background is not None and not hints.background_trusted(datetime.datetime.fromtimestamp(step.time)):
@@ -579,7 +620,27 @@ def read_step(step: scans.Step) -> scans.StepData:
             "resolution": c["resolution"],
             "calibration_note": c["note"],
         }
+    p = resolution(r.metadata)
+    if p != r.metadata.get("resolution"):
+        n = r.metadata.get("calibration_note")
+        r.metadata = {
+            **r.metadata,
+            "resolution": p,
+            "calibration_note": (n + "; " if n else "")
+            + f"mounted in the back: {SCREEN_ACROSS_MM[r.metadata['screen_name']]} mm across",
+        }
     return r
+
+
+def resolution(metadata: dict) -> float | None:
+    """The screen's pixel size [mm] of `metadata` (a step's or awa_tools' YAML's: `screen_name`, `radius` [px],
+    `resolution`): the given one, or for a screen mounted in the back (`SCREEN_ACROSS_MM`) the same scaled to its
+    width (the given one is a front-mounted YAG's, `YAG_ACROSS_MM` across)."""
+    p = metadata.get("resolution")
+    a = SCREEN_ACROSS_MM.get(metadata.get("screen_name"))
+    if a is None or p is None:
+        return p
+    return float(p) * a / YAG_ACROSS_MM
 
 
 def screen_mask(shape: tuple, metadata: dict) -> numpy.ndarray | None:
@@ -653,13 +714,17 @@ def step_median(positions: list, outliers: list) -> dict | None:
     return res
 
 
-def untrust(flags: list, found: list) -> None:
+def untrust(flags: list, found: list, cameras: list | None = None) -> None:
     """Adds `no beam`, `diffuse`, `no fit` and `jump` to the steps' `flags` (lists, in place). `found` has, for each step, None (no
-    beam) or (row, column, width [px], whether the beam was fitted (True if the fits were not made), peak [counts]).
+    beam) or (row, column, width [px], whether the beam was fitted (True if the fits were not made), peak [counts]);
+    `cameras` each step's camera (`screen_name`), if known: each test is of a camera's steps among themselves (a
+    centering run's are on several: on 2026-12-03 DYG3's and DYG5's saturated beams, peak 1023, made YAG1's broad
+    unsaturated one, peak 280, `no beam` by the run's percentile).
 
     `no beam` (in place of the step's flags, and its beam then None for the rest): its peak is under `FAINT_FRACTION` of
-    the `FAINT_PERCENTILE` of the steps' peaks (with `FAINT_MIN_STEPS` with a beam, at least), so it is something faint
-    where the beam is not, not the beam (the beam off the screen). `diffuse`: its width is over `DIFFUSE_RATIO` of the
+    the `FAINT_PERCENTILE` of the steps' peaks and its light (peak times width squared) under `FAINT_LIGHT_FRACTION` of
+    theirs (with `FAINT_MIN_STEPS` with a beam, at least), so it is something faint where the beam is not, not the beam
+    (the beam off the screen), nor the beam spread wide. `diffuse`: its width is over `DIFFUSE_RATIO` of the
     median of the steps' widths (with `FAINT_MIN_STEPS` with a beam, at least).
 
     `no fit`: a beam was found but no Gaussian could be fitted to it. `jump`: the beam is more than `JUMP_WIDTHS`
@@ -667,41 +732,14 @@ def untrust(flags: list, found: list) -> None:
     `JUMP_WIDTH_RATIO` of their median. Both are needed: a scan or a run moves the beam by a lot between steps, but
     a different, much narrower or wider thing than the beam of its neighbors is something else (a hot spot, a
     stray). A step without enough neighbors with a beam is not tested."""
-    pk = [f[4] for f in found if f]
-    if len(pk) >= FAINT_MIN_STEPS:
-        t = FAINT_FRACTION * numpy.percentile(pk, FAINT_PERCENTILE)
-        for i, f in enumerate(found):
-            if f and f[4] < t:
-                flags[i][:] = ["no beam"]
-                found[i] = None
-    wid = [f[2] for f in found if f]
-    if len(wid) >= FAINT_MIN_STEPS:
-        t = DIFFUSE_RATIO * numpy.median(wid)
-        for i, f in enumerate(found):
-            if f and f[2] > t:
-                flags[i].append("diffuse")
-    scale = JUMP_WIDTHS * (numpy.median(wid) if wid else 0.0)
-    for i, f in enumerate(found):
-        if f is None:
-            continue
-        if not f[3]:
-            flags[i].append("no fit")
-        near = [
-            found[j]
-            for j in range(
-                max(i - JUMP_NEIGHBORS, 0), min(i + JUMP_NEIGHBORS + 1, len(found))
-            )
-            if j != i and found[j]
-        ]
-        if len(near) < 2:
-            continue
-        d = math.hypot(
-            f[0] - numpy.median([q[0] for q in near]),
-            f[1] - numpy.median([q[1] for q in near]),
-        )
-        w = f[2] / numpy.median([q[2] for q in near])
-        if d > scale and not JUMP_WIDTH_RATIO[0] <= w <= JUMP_WIDTH_RATIO[1]:
-            flags[i].append("jump")
+    c = cameras or [None] * len(found)
+    for k in dict.fromkeys(c):
+        i = [j for j, x in enumerate(c) if x == k]
+        f = [found[j] for j in i]
+        # `flags`' lists are changed in place; `found`'s entries the test drops are put back
+        _untrust_camera([flags[j] for j in i], f)
+        for j, x in zip(i, f):
+            found[j] = x
 
 
 def _away(frames: list, positions: list, median: numpy.ndarray, masks: list | None = None) -> tuple:
@@ -743,19 +781,30 @@ def _away(frames: list, positions: list, median: numpy.ndarray, masks: list | No
 
 def _background_usable(raw: numpy.ndarray, background: numpy.ndarray, mask) -> tuple:
     """(whether the file's `background` is fit to subtract from `raw`, a note on it). It is not if it
-    holds the beam: both are cleaned (`clean_frame()`), and at the frame's peak the difference keeps less
-    than `BACKGROUND_KEEPS` of the peak, or the difference has a hole deeper than `BACKGROUND_HOLE` of it
-    (the beam of the background where the frame's has moved from)."""
+    holds the beam: both are cleaned (`clean_frame()`), and the difference's peak is under `BACKGROUND_KEEPS` of
+    the frame's (the background is the beam), it has a hole deeper than `BACKGROUND_HOLE` of the beam it leaves
+    (`_hole()`: the background's beam where the frame's has moved from), or what is left, smoothed with a `BACKGROUND_SMOOTH_PX`
+    box, is not a disk (`_disk()`: under
+    `BACKGROUND_SOLIDITY`, or hollow: the ring or crescent a beam in the background leaves). The frame's peak may be
+    the dark current's, in the background too (2026-12-03: a saturated hot spot), so it is not where the beam is
+    looked for."""
     cr, cb = clean_frame(raw, mask), clean_frame(background, mask)
     if mask is not None:
         cr, cb = numpy.where(mask, cr, 0.0), numpy.where(mask, cb, 0.0)
-    i = numpy.unravel_index(cr.argmax(), cr.shape)
     d = cr - cb
-    keeps, hole = d[i] / cr[i], -d.min() / cr[i]
+    keeps, hole = d.max() / cr.max(), _hole(raw, background, mask)
     if keeps < BACKGROUND_KEEPS or hole > BACKGROUND_HOLE:
         return (
             False,
             f"the file's background holds the beam (keeps {keeps:.0%} of the peak, hole {hole:.0%})",
+        )
+    s, c = _disk(_box(d, BACKGROUND_SMOOTH_PX))
+    if s < BACKGROUND_SOLIDITY or not c:
+        return (
+            False,
+            f"the file's background holds the beam (what is left is not a disk: solidity {s:.2f}"
+            + ("" if c else ", hollow")
+            + ")",
         )
     return True, "the file's background"
 
@@ -810,6 +859,19 @@ def _centroid(s: numpy.ndarray, i: int, j: int, t: float) -> tuple:
         sd = math.sqrt((w * ((rows - ci) ** 2 + (cols - cj) ** 2)).sum() / w.sum() / 2)
         h = min(max(WINDOW_SIGMAS * sd, MIN_WINDOW_PX), MAX_WINDOW_PX)
     return ci, cj, sd
+
+
+def _disk(image: numpy.ndarray) -> tuple:
+    """(solidity, whether it covers its centroid) of `image`'s part above half its peak that holds the peak: its
+    pixels over its convex hull's area, 1 for one too small to have a hull."""
+    m, _ = scipy.ndimage.label(image > 0.5 * image.max())
+    m = m == m[numpy.unravel_index(image.argmax(), image.shape)]
+    p = numpy.argwhere(m)
+    try:
+        s = min(1.0, len(p) / scipy.spatial.ConvexHull(p).volume)
+    except (scipy.spatial.QhullError, ValueError):
+        s = 1.0
+    return s, bool(m[tuple(numpy.round(p.mean(axis=0)).astype(int))])
 
 
 def _fix_pixels(frame: numpy.ndarray, bad: numpy.ndarray | None) -> numpy.ndarray:
@@ -1039,6 +1101,19 @@ def _gauss_start(
     )
 
 
+def _hole(raw: numpy.ndarray, background: numpy.ndarray, mask) -> float:
+    """The depth of the deepest hole the file's `background` leaves in `raw`, over the height of the beam it leaves:
+    both de-interlaced on `raw`'s field (`deinterlace()`), their difference smoothed with a `BACKGROUND_SMOOTH_PX` box
+    and its median level over the screen (`mask`) taken off. On the plain difference, not the frames cleaned of their
+    blocks' medians: a broad beam raises its blocks' medians and the clean frame dips beside it, a hole that is not
+    there (2026-12-03's YAG1 trim scans at MSol 444 A: 17-25% of the peak, against 8-14% here)."""
+    s = _box(deinterlace(raw, mask) - deinterlace(background, mask, raw), BACKGROUND_SMOOTH_PX)
+    s = s - numpy.median(s if mask is None else s[mask])
+    if mask is not None:
+        s = numpy.where(mask, s, 0.0)
+    return float(-s.min() / s.max()) if s.max() > 0 else math.inf
+
+
 def _levenberg(resid, p: numpy.ndarray, free: list) -> numpy.ndarray:
     """The parameters `p` (only those indexed by `free` change) that minimize the sum of squares of
     `resid(p)`, by Levenberg-Marquardt with a numerical Jacobian, `GAUSS_ITERATIONS` rounds at most.
@@ -1226,3 +1301,43 @@ def _shift(image: numpy.ndarray, dy: int, dx: int) -> numpy.ndarray:
         max(-dy, 0) : h + min(-dy, 0), max(-dx, 0) : w + min(-dx, 0)
     ]
     return out
+
+
+def _untrust_camera(flags: list, found: list) -> None:
+    """`untrust()`'s tests of one camera's steps."""
+    pk = [f[4] for f in found if f]
+    if len(pk) >= FAINT_MIN_STEPS:
+        t = FAINT_FRACTION * numpy.percentile(pk, FAINT_PERCENTILE)
+        u = FAINT_LIGHT_FRACTION * numpy.percentile([f[4] * f[2] ** 2 for f in found if f], FAINT_PERCENTILE)
+        for i, f in enumerate(found):
+            if f and f[4] < t and f[4] * f[2] ** 2 < u:
+                flags[i][:] = ["no beam"]
+                found[i] = None
+    wid = [f[2] for f in found if f]
+    if len(wid) >= FAINT_MIN_STEPS:
+        t = DIFFUSE_RATIO * numpy.median(wid)
+        for i, f in enumerate(found):
+            if f and f[2] > t:
+                flags[i].append("diffuse")
+    scale = JUMP_WIDTHS * (numpy.median(wid) if wid else 0.0)
+    for i, f in enumerate(found):
+        if f is None:
+            continue
+        if not f[3]:
+            flags[i].append("no fit")
+        near = [
+            found[j]
+            for j in range(
+                max(i - JUMP_NEIGHBORS, 0), min(i + JUMP_NEIGHBORS + 1, len(found))
+            )
+            if j != i and found[j]
+        ]
+        if len(near) < 2:
+            continue
+        d = math.hypot(
+            f[0] - numpy.median([q[0] for q in near]),
+            f[1] - numpy.median([q[1] for q in near]),
+        )
+        w = f[2] / numpy.median([q[2] for q in near])
+        if d > scale and not JUMP_WIDTH_RATIO[0] <= w <= JUMP_WIDTH_RATIO[1]:
+            flags[i].append("jump")

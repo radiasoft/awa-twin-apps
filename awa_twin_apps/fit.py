@@ -8,13 +8,34 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
 
 import numpy
 
+# The calibrations (`fitting/calibrate.py`'s), `trim_calibration_<number>_<kind>.json`: the larger the number, the newer.
+CALIBRATIONS = pathlib.Path(__file__).resolve().parent / "fits"
 # The most uncertain [T*mm/A] a trim's fitted scale may be to count in `load()`'s common scale.
 MAX_SCALE_ERROR = 0.05
 # The most uncertain, relative to itself, a trim's fitted scale may be to be used for that trim (`load()`'s `scales`).
 MAX_SCALE_RELATIVE_ERROR = 0.25
+
+
+def for_data(data, fits=CALIBRATIONS) -> pathlib.Path:
+    """The newest calibration in `fits` fitted on the delivery `data` (a data directory: a calibration's `data` holds
+    the directories it was fitted on, matched by name, so another machine's copy of the delivery matches), else the
+    newest of all."""
+    c = sorted(
+        (int(m.group(1)), p)
+        for p in pathlib.Path(fits).glob("trim_calibration_*.json")
+        if (m := re.fullmatch(r"trim_calibration_(\d+)_\w+\.json", p.name))
+    )
+    if not c:
+        raise FileNotFoundError(f"no trim_calibration_*.json in {fits}")
+    n = pathlib.Path(data).expanduser().resolve().name
+    for _, p in reversed(c):
+        if n in {pathlib.Path(d).name for d in json.loads(p.read_text()).get("data", [])}:
+            return p
+    return c[-1][1]
 
 
 def line(values, positions, limit: float | None = None) -> dict:
@@ -44,7 +65,7 @@ def line(values, positions, limit: float | None = None) -> dict:
 
 
 def load(path) -> dict:
-    """A fit file for the viewer: `{scale, scales, offsets, path}`, and `launch_kicks` and `steering` from a calibration
+    """A fit file for the viewer: `{scale, scales, offsets, path}`, and `source` and `steering` from a calibration
     (`fitting/calibrate.py`'s, `kind` trims: `_calibration()`); else a `trim_fit` file, as follows.
 
     `scale` [T*mm/A] is the mean of the fitted trim scales that are positive and determined (an error under
@@ -86,9 +107,11 @@ def load(path) -> dict:
 
 def _calibration(r: dict, path: pathlib.Path) -> dict:
     """A calibration file (`fitting/calibrate.py`) for the viewer: `scale` its short trims' kick per ampere (or the
-    nominal), `scales` every trim plane's (signed), `offsets` {screen: {x, y}}, `launch_kicks` {run: {knob: T mm}} (each
-    run's launch as DT1 and DT2 kicks, added to the step's), `steering` {knob: T mm} (each trim's steady kick, added to
-    every step's; none in an older file), `path`."""
+    nominal), `scales` every trim plane's (signed), `offsets` {screen: {x, y}}, `source` {run: {knob: value}} (each run's
+    laser offset and the gun's tilt, the twin's `LASER_OFFSET_KNOBS` and `GUN_TILT_KNOBS`; none in an older file),
+    `steering` {knob: T mm} (each trim's steady kick, added to every step's; none in an older file), `misalignments`
+    {element: {dx_mm, dy_mm}} (the fitted offsets, `misalign_mm`, as the twin's `misalignments` take them; {} for
+    none), `path`."""
     from awa_twin_apps import pv_map
 
     t = r.get("types", {}).get("short")
@@ -96,7 +119,19 @@ def _calibration(r: dict, path: pathlib.Path) -> dict:
         "scale": float(t[0]) if t else pv_map.TRIM_T_MM_PER_A,
         "scales": {k: float(v) for k, v in r["per_a"].items()},
         "offsets": {k: {"x": v[0], "y": v[1]} for k, v in r["offsets_mm"].items()},
-        "launch_kicks": r.get("launch_kicks", {}),
         "path": str(path),
+        "source": _source(r.get("source")),
         "steering": r.get("steering_T_mm", {}),
+        # POSIT: an offset moves the element the same way in `fitting.trims.TrimModel` and `twin.Twin` (DQ4 at K1 6.4
+        # by (+2, +1) mm moves the beam on YAG5 by (+5.73, -3.03) mm in both, 2026-12-14)
+        "misalignments": {e: {"dx_mm": float(v[0]), "dy_mm": float(v[1])} for e, v in r.get("misalign_mm", {}).items()},
     }
+
+
+def _source(s: dict | None) -> dict:
+    """A calibration's `source` as the twin's knobs for each run: {run: {laser_x_mm, laser_y_mm, gun_pitch_mrad,
+    gun_yaw_mrad}}; {} for none."""
+    if not s:
+        return {}
+    g = {"gun_pitch_mrad": s["gun_mrad"]["pitch"], "gun_yaw_mrad": s["gun_mrad"]["yaw"]}
+    return {r: {"laser_x_mm": v["x"], "laser_y_mm": v["y"], **g} for r, v in s["laser_mm"].items()}

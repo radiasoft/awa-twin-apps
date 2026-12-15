@@ -41,7 +41,7 @@ PARAMETERS = (
     ("l1_on", 1, "linac on (1) or off (0: `OFF_FIELD` of its field)"),
     ("l2_on", 1, ""),
     ("l3_on", 1, ""),
-    ("l4_on", 0, "K4 off (pv_map.LINACS_FROM)"),
+    ("l4_on", 0, "K4 off (pv_map.KLYSTRONS)"),
     ("l5_on", 1, ""),
     ("l6_on", 0, ""),
     ("i_bf", 551.9, "BFSol readback [A]"),
@@ -54,7 +54,7 @@ PARAMETERS = (
 )
 # an off linac's field, of its on one: OPAL's autophase stops at a cavity of no field (22 V/m)
 OFF_FIELD = 1.0e-6
-# the linacs' klystrons (pv_map.KLYSTRONS, LINACS_FROM "notes")
+# the linacs' klystrons (pv_map.KLYSTRONS)
 KLYSTRON = {"L1": "k2", "L2": "k2", "L3": "k3", "L4": "k4", "L5": "k3", "L6": "k4"}
 SCREENS = ("YAG1", "YAG2", "YAG3", "YAG4")
 

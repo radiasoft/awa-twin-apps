@@ -5,6 +5,55 @@
 """
 
 
+def test_default_dir():
+    """The store beside the data, `awa-data`'s `awa-preprocessed`; a store inside the data left out of its datasets"""
+    import pathlib
+    import shutil
+
+    from pykern import pkunit
+
+    from awa_twin_apps import preprocess, scans
+    from server_test import _write_run
+
+    w = pkunit.empty_work_dir()
+    d = pathlib.Path(w)
+    pkunit.pkeq(d / "awa-preprocessed", preprocess.default_dir(d / "awa-data"))
+    pkunit.pkeq(d / "exp-preprocessed", preprocess.default_dir(d / "exp"))
+    pkunit.pkeq(d / "data-preprocessed", preprocess.default_dir(d / "data"))
+    # a day's directory, `data`, in the shared one
+    r = pathlib.Path(_write_run(w.join("awa-data").ensure(dir=True)))
+    n = set(scans.datasets(d / "awa-data"))
+    # a day's store, made inside the shared directory, holding a copy of a run file
+    shutil.copytree(r, d / "awa-data" / "data-preprocessed")
+    pkunit.pkeq(n, set(scans.datasets(d / "awa-data")))
+
+
+def test_missing():
+    from awa_twin_apps import synthetic_camera as _sc
+
+    _sc.CAMERAS = {}
+    import os
+
+    from pykern import pkunit
+
+    from awa_twin_apps import preprocess, scans
+    from server_test import _write_run
+
+    d = _write_run(pkunit.empty_work_dir())
+    out = pkunit.work_dir().join("pre")
+    # the viewers refuse data not preprocessed, and say what to run
+    pkunit.pkre("3 of 3 datasets not preprocessed.*run `awa-preprocess .*` first", preprocess.missing(d, out))
+    preprocess._make(d, out, "run", False)
+    pkunit.pkre("2 of 3 datasets", preprocess.missing(d, out))
+    for n in scans.datasets(d):
+        preprocess._make(d, out, n, False)
+    pkunit.pkeq(None, preprocess.missing(d, out))
+    # the data changed: stale
+    t = scans.datasets(d)["run"][0].path.stat().st_mtime_ns + 10**9
+    os.utime(scans.datasets(d)["run"][0].path, ns=(t, t))
+    pkunit.pkre("not preprocessed or stale", preprocess.missing(d, out))
+
+
 def test_store():
     from awa_twin_apps import synthetic_camera as _sc
 

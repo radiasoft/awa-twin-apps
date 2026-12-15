@@ -123,11 +123,13 @@ bend to EYG1.</p>
 <p>A Channel Access IOC with AWA's PV names (awa_tools' Zone1 and Zone2 YAML and the frame grabber's) whose beam is the
 calibrated twin's. The devices behave as AWA's notes describe (the trims settle in about a second, the screens' actuators
 take 5 s in), and <code>TWIN:BEAM:CURRENT</code> tells a client when a frame shows the current setting, for production
-code to wait on. AWA's own beam centering (awa_tools) runs against it unmodified and brings the twin's beam on DYG3
-from 22 px off to 0.2-7.1 px in three runs (its best readings 1.1-3.4 px: DYG3's shot-to-shot jitter misleads it on
-one; one run stopped under its tolerance). <a href="../va/centering.html">The centering page</a>.</p>
+code to wait on. AWA's own beam centering (awa_tools) runs against it unmodified. Three demo notebooks
+(<code>notebooks/</code>, 2026-12-15, on 2026-12-03's state and calibration 24) show it:
+<a href="../va/va_1_start_and_look.html">starting it and steering</a>,
+<a href="../va/va_2_errors_and_centering.html">AWA's centering after solenoid and trim errors</a> on DYG1-DYG3, and
+<a href="../va/va_3_misaligned_quads.html">beam-based alignment of a misaligned quad</a> on DYG5.</p>
 <figure><img src="va_demo.png" alt="AWA's beam centering running against the twin">
-<figcaption>The centering page: three runs, and the median run's evaluations step by step.</figcaption></figure>
+<figcaption>AWA's centering on DYG3 against the twin (2026-12-01, calibration 12): three runs, the median run's evaluations step by step.</figcaption></figure>
 
 <h2>lume-applications</h2>
 <p>lume-applications is used in the trims' fit (<code>TorchModelWithTransforms</code>, <code>TorchAffineTransform</code>,

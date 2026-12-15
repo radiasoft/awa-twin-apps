@@ -37,6 +37,7 @@ from awa_twin_apps import scans
 from awa_twin_apps import synthetic_camera
 from awa_twin_apps import preprocess
 from awa_twin_apps import pv_map
+from awa_twin_apps import titles
 from awa_twin_apps import twin as awa_twin
 
 # the side, in pixels, of the blocks whose median is the clean frame's background
@@ -50,8 +51,9 @@ MAX_IMAGE_SIDE = 400
 BEAMS_KEPT = 16
 
 MODES = ("clean", "improved", "fit", "raw", "processed", "background")
-# the views of the improved stack: `fit` is the one the fits use (`preprocess.MEASURED`, kept by `awa-preprocess`), in
-# the camera's pixels at full resolution, masked as the fit masks it, whatever the page's options
+# the views of the improved stack: `fit` is the one the beam's position and trust are measured on
+# (`preprocess.POSITIONED`, as `awa-preprocess` measures them), in the camera's pixels at full resolution, masked,
+# whatever the page's options
 STACKED = ("improved", "fit")
 # the frames the improved image is shown in: the camera's pixels, or the beam's (x across, y up, mm: `_beam_frame()`)
 FRAMES = ("beam", "camera")
@@ -120,8 +122,9 @@ class Viewer:
         self._store = store or preprocess.Store(self._data_dir)
 
     def datasets(self) -> dict:
-        """The datasets, `{datasets: [{scan, steps, kind, screen, comment, setting, values, background}]}` (`background`
-        whether the file has a background frame), and
+        """The datasets, `{datasets: [{scan, title, steps, kind, screen, comment, setting, values, background}]}`
+        (`title` as every viewer's selector shows it, `titles.dataset()`; `background` whether the file has a background
+        frame), and
         the beamline's elements, `beamline`: `{name, kind, zone, z_m, width_m, pvs, camera}`, with
         `pvs` the table's names of the element's devices and `camera` the screen they are of.
         """
@@ -131,6 +134,7 @@ class Viewer:
             res.append(
                 {
                     "scan": n,
+                    "title": titles.dataset(n, s, self._store.dataset(n, s)["steps"])["title"] if s else n,
                     "steps": len(s),
                     "kind": "run" if s and s[0].entry else "scan",
                     "screen": r and r.metadata.get("screen_name"),
@@ -220,10 +224,11 @@ class Viewer:
         the improved view, its sizes there (`sizes`: `synthetic_camera.sizes()`) and the fit's center there
         (`fit_center`).
 
-        `mode` "fit" is the improved stack the fits use (`preprocess.Store.dataset()`'s, cleaned as
-        `preprocess.MEASURED`): `opts`, `mask`, `shot`, `frame` and `full` are not the page's to choose there, it is
-        the camera's pixels at full resolution, outside the screen masked as the fit masks it, the beam's position the
-        one the fits use (`preprocess.POSITIONED`'s).
+        `mode` "fit" is the improved stack the beam's position and trust are measured on (cleaned as
+        `preprocess.POSITIONED`, as `awa-preprocess` measures them): `opts`, `mask`, `shot`, `frame` and `full` are not
+        the page's to choose there, it is the camera's pixels at full resolution, outside the screen masked, the beam's
+        position the one the trims' fits use (`preprocess.Store.dataset()`'s), its Gaussian fit that stack's. (The size
+        fits' image is the stack cleaned as `preprocess.MEASURED`.)
 
         With `frame` "beam" the improved image (and its saturated pixels) is sent in the beam's frame (`_beam_frame()`:
         resampled for the eye; the fit and the numbers are the camera's pixels'), its grid in `axes` [mm]; `frame` in
@@ -237,7 +242,7 @@ class Viewer:
         if frame not in FRAMES:
             raise ValueError(f"unknown frame: {frame}")
         if mode == "fit":
-            opts, mask, shot, frame = preprocess.MEASURED, True, None, "camera"
+            opts, mask, shot, frame = preprocess.POSITIONED, True, None, "camera"
         s = self._steps(scan)
         b = self._beam(scan, index, opts, mode in STACKED)
         r, m, clean = b["r"], b["mask"], b["clean"]
@@ -254,7 +259,7 @@ class Viewer:
                 i, fit, position = imp["image"], imp["fit"], imp["position"]
                 sat = imp["saturated"]
                 if mode == "fit":
-                    # the position the fits use (`preprocess.POSITIONED`'s cleaning), not the stack's
+                    # the position the fits use, kept by `awa-preprocess` (the stack's, measured the same way)
                     x = self._kept(scan, index)
                     position = (x and x["step"].get("position")) or position
         else:
@@ -373,11 +378,12 @@ class Viewer:
         """Whether step `index` of `scan` is one to calibrate on, from its own fit, without the fits of every step:
         `{flags, trusted, fit}`, `flags` as the table's. `jump` needs the other steps' beams, which come from the table
         (`table()`, made without the fits if it has not been made with them): there a neighbor whose stack has no beam
-        still has one. A step cleaned as `preprocess.MEASURED` has the trust the fits use (`preprocess.Store.dataset()`:
+        still has one. A step cleaned as `preprocess.POSITIONED` has the trust the fits use (`preprocess.Store.dataset()`:
         its neighbors' with their fits)."""
-        k = self._kept(scan, index) if opts == preprocess.MEASURED else None
+        k = self._kept(scan, index) if opts == preprocess.POSITIONED else None
         if k is not None:
-            return {"flags": k["trust"]["flags"], "trusted": k["trust"]["trusted"], "fit": k["step"]["fit"]}
+            imp = self._beam(scan, index, opts, True)["improved"]
+            return {"flags": k["trust"]["flags"], "trusted": k["trust"]["trusted"], "fit": (imp or {}).get("fit")}
         t = self.table(scan, opts)
         imp = self._beam(scan, index, opts, True)["improved"]
         b = self._beam(scan, index, opts)
@@ -390,7 +396,7 @@ class Viewer:
         found[index] = x
         flags = [[] for _ in found]
         flags[index] = f + beam_image.marks(b["r"].metadata)
-        beam_image.untrust(flags, found)
+        beam_image.untrust(flags, found, t.get("cameras"))
         return {
             "flags": flags[index],
             "trusted": not any(y in beam_image.UNTRUSTED for y in flags[index]),
@@ -481,7 +487,7 @@ def api(viewer: Viewer, path: str, query: dict) -> bytes | None:
             v["trust"] = viewer.trust(
                 q["scan"][0],
                 int(q["step"][0]),
-                preprocess.MEASURED if v["mode"] == "fit" else _options(q),
+                preprocess.POSITIONED if v["mode"] == "fit" else _options(q),
             )
     elif path == "/api/table":
         v = viewer.table(q["scan"][0], _options(q), q.get("fits", ["0"])[0] == "1")
@@ -501,6 +507,9 @@ def main():
         + f"(default {awa_twin.TWIN_DIR}; none: no schematic)",
     )
     a = p.parse_args()
+    m = preprocess.missing(a.data)
+    if m:
+        p.error(m)
     global VIEWER
     try:
         VIEWER = Viewer(a.data, _beamline(a.twin_dir))

@@ -24,6 +24,10 @@ screens:
       trigger_mode: trigger  # free_run or trigger
       n_col: 640
       n_row: 480
+      n_bits: 10  # camera bit depth: saturated at 2**n_bits - 1
+      gain: null
+      orientation: null  # where the screen's top is in the raw image: up / down / left / right
+      filter: null  # e.g. ND1
       resolution: 0.12144309432333232
       center:
       - 319.914212224451
@@ -45,11 +49,15 @@ screens:
       trigger_mode: trigger
       n_col: 640
       n_row: 480
-      resolution: 0.12183296900641283
+      n_bits: 10  # camera bit depth: saturated at 2**n_bits - 1
+      gain: null
+      orientation: null  # where the screen's top is in the raw image: up / down / left / right
+      filter: null  # e.g. ND1
+      resolution: 0.1205315814
       center:
-      - 301.42396498194717
-      - 258.99886405512814
-      radius: 205.19897203427828
+      - 259.4541998
+      - 246.9337796
+      radius: 207.4145191
       sum_l_meters: 16.484
 
   DYG6:
@@ -66,6 +74,10 @@ screens:
       trigger_mode: trigger
       n_col: 640
       n_row: 480
+      n_bits: 10  # camera bit depth: saturated at 2**n_bits - 1
+      gain: null
+      orientation: null  # where the screen's top is in the raw image: up / down / left / right
+      filter: null  # e.g. ND1
       resolution: 0.12489831475678526
       center:
       - 329.28924906582466
@@ -87,12 +99,16 @@ screens:
       trigger_mode: trigger
       n_col: 640
       n_row: 480
-      resolution: 0.12489831475678526
+      n_bits: 10  # camera bit depth: saturated at 2**n_bits - 1
+      gain: null
+      orientation: null  # where the screen's top is in the raw image: up / down / left / right
+      filter: null  # e.g. ND1
+      resolution: 0.1048168007
       center:
-      - 329.28924906582466
-      - 247.35220321018724
-      radius: 200.16282884747125
-      sum_l_meters: 15
+      - 384.9989728
+      - 283.6288364
+      radius: 238.5113821
+      sum_l_meters: 15 # Placeholder
 
 
 charges:

@@ -3,10 +3,13 @@
 # Cameras installed turned: the degrees (a multiple of 90) the frame shows the beam's (x, y) turned by; (-y, x) for 90.
 cameras:
   DYG5:
-    rotation_deg: 180
+    rotation_deg: 0
     evidence: >-
-      2026-11-26: its frame's x follows the y trim of DT8 and its y the x trim (with trims below), and the twin's image
-      against it, by eye, is turned half round. The holder's light says upright: not settled.
+      Upright (2026-12-07; 180 from 2026-11-26, by eye against the twin's image): every zone 1 trim the 2026-12-03 data
+      scans on both DYG4 and DYG5 moves the beam the same way on both upright (DT2 y +16.2 and +21.6 mm/A, DT3 x -10.8
+      and -16.7, DT4 x -8.7 and -15.0, y +8.6 and +16.1, DT5 y +7.2 and +15.1), turned 180 the other way on DYG5, with
+      nothing between (the quads near 0) to turn it; AWA (2026-12-03): every camera is upright, the screen coming in
+      from the top; the holder's light said upright too. The 2026-11-19 data scanned no zone 1 trim on DYG5.
   EYG1:
     rotation_deg: -90
     evidence: >-
@@ -17,11 +20,19 @@ cameras:
 
 # Trims whose PV names the other plane, or kick the other way: the twin's corrector knob each one drives.
 trims:
+  XCZ2001:
+    twin: DT7_strength_y
+    evidence: >-
+      2026-12-03: on DYG5 the beam moves along y with XCZ2001's setpoint (16.9 mm/A) and along x with YCZ2001's (16.6);
+      on DYG4, 0.25 m past DT7, the same way (0.65, 0.60); nothing between DT7 and YAG5 turns the beam. As DT8's.
+  YCZ2001:
+    twin: DT7_strength_x
+    evidence: As XCZ2001.
   XCZ2002:
     twin: DT8_strength_y
     evidence: >-
-      On DYG5 the beam moves along the frame's y with XCZ2002's setpoint (DYG5 turned 180); nothing between DT8 and
-      YAG5 turns the beam (zone 2 has no solenoid, the quads were off).
+      On DYG5 the beam moves along the frame's y with XCZ2002's setpoint (2026-11-19, 2026-12-03: 13.7 mm/A, and x with
+      YCZ2002's, 13.4); nothing between DT8 and YAG5 turns the beam (zone 2 has no solenoid, the quads were off).
   YCZ2002:
     twin: DT8_strength_x
     evidence: As XCZ2002.
@@ -51,6 +62,12 @@ trim_types:
 # Trim planes that kick the other way from the twin's convention (a coil's polarity or its wiring, or a camera's
 # mirror): the sign of the twin knob's kick per ampere. Fitted, not confirmed by AWA.
 trim_signs:
+  DT2_strength_x:
+    sign: -1
+    evidence: >-
+      2026-12-03 (DT2 first scanned): XCZ1002 moves the beam +x on DYG1, DYG2 and DYG3 (5.2, 10.7, 12.0 mm/A) where
+      XCZ1001 (DT1) moves it -x (-13.7, -19.2, -19.6), nothing between them turning the beam; the trims' fit with each
+      gain free, a launch per run: -0.211 +- 0.008 T mm/A, DT2's y +0.261 +- 0.008 (2026-12-07). AWA: a coil's polarity.
   DT6_strength_x:
     sign: -1
     evidence: >-
@@ -60,14 +77,50 @@ trim_signs:
   DT6_strength_y:
     sign: -1
     evidence: As DT6_strength_x.
-  DT8_strength_x:
+  # Zone 2's (2026-12-07, DYG5 upright): the sign of the beam's motion on DYG5 per ampere of the 2026-12-03 scans
+  # (from the camera, upright, past nothing that turns the beam) against the twin's convention, a positive knob
+  # moving the beam to -x and to +y as zone 1's trims do (DT1 on DYG2, DT2 and DT3 on DYG4); DT7's and DT8's planes
+  # swapped (`trims`). The beam's mm/A on DYG5 and the sign: DT7 x -16.6 (+1), y +16.9 (+1); DT8 x -13.4 (+1), y
+  # -13.7 (-1); DT9 x +9.8 (-1), y +9.9 (+1); DT10 x +9.5 (-1), y +9.6 (+1); DT12 x -1.7 (+1), y -1.5 (-1). Before
+  # (DYG5 turned 180, 2026-11-26 to 12-07): DT8 x -1, y +1. To be confirmed by the trims' fit with each gain free,
+  # and AWA.
+  DT8_strength_y:
+    sign: -1
+    evidence: See above (zone 2's).
+  DT9_strength_x:
+    sign: -1
+    evidence: See above (zone 2's).
+  DT10_strength_x:
+    sign: -1
+    evidence: See above (zone 2's).
+  DT12_strength_y:
+    sign: -1
+    evidence: See above (zone 2's).
+
+# Quads that focus the other way from the twin's convention (a coil's polarity or wiring): the sign of the twin's K1 per
+# unit of the readback, by the twin's quad. Fitted, not confirmed by AWA.
+quad_signs:
+  DQ2:
     sign: -1
     evidence: >-
-      Every trims' fit since 2026-11-26 (fits/README.md), DYG5 turned 180 and DT8's planes swapped as above: -0.62 +-
-      0.03 T mm/A, y +0.63 +- 0.02. A coil's polarity, or DYG5's camera mirrored: AWA.
+      2026-12-03's quad scans on DYG5 (K1 -3.3 to +3.3, the beam on the screen, against the quick twin, calibration
+      18): DQ2 alone moves the beam the other way from the twin's in both planes (x +4.0 mm against -11.0, y -16.9
+      against +1.9), where DQ1, DQ3 and DQ4-DQ7 move it in x as the twin does (55-85% of it); DQ1's and DQ3's y the
+      same way as the twin's, DQ2's the other. The quads' offsets fitted with DQ2 as logged came out alternating in y
+      (DQ1 -5, DQ2 +6, DQ3 -4 mm): a sign taken for offsets (2026-12-08). AWA: its polarity.
 
-# The linacs each klystron feeds, used to switch a klystron's linacs off (its amplitude below off_below). AWA's notes;
-# awa_tools' YAML has K3 L3 L4 and K4 L5 L6. The K2 scan through EYG1 fits K4's two linacs off either way.
+# Trims whose steady steering the trims' calibration holds at 0 (`fitting/calibrate.py`'s --hold-steering default):
+# the data cannot tell it from its neighbours' and the source's.
+steering_held:
+  trims: [DT2]
+  evidence: >-
+    DT2 was never powered in the data. The calibration with its steering held at 0 (2026-12-03, as 16 with the gun's
+    tilt at 0) fits as well as with it free, 0.8556 mm rms either way: its +0.076, -0.075 T mm goes to DT1 (x -0.039 to
+    -0.004, y +0.015 to -0.020) and DT3 (x +0.001 to +0.056, y -0.116 to -0.171), YAG1's and YAG2's offsets 0.06 mm.
+
+# The linacs each klystron feeds, used to switch a klystron's linacs off (its amplitude below off_below). AWA's notes
+# and awa_tools' YAML (since its update of 2026-12-07; before, K3 L3 L4 and K4 L5 L6, which the K2 scan through EYG1 fit
+# as well).
 klystrons:
   G4: {linacs: [Gun], off_below: 100.0}
   K2: {linacs: [L1, L2], off_below: 100.0}
@@ -83,6 +136,51 @@ llrf_not_logged:
     G4, K2, K3 read 0-7 together, with the beam on DYG1/DYG2; every run from 21:43 logs G4 2570-2590, K2 5680-5700,
     K3 6475, K4 13-17. The DT1 centering runs fitted 3-4 mm rms worse with their linacs taken as off.
 
+# The settings steps did not log, by span: a step saved from a span's `from` to its `to` takes its knobs in place of the
+# carried or logged ones: the gun's solenoids as logged [A] (scaled as a logged one is, `gun_solenoids`), the charge
+# [pC]. Times are local, as the files' entries.
+state_not_logged:
+  2026-11-19 20:00-21:24:
+    from: 2026-11-19T20:00:00
+    to: 2026-11-19T21:24:00
+    knobs:
+      SolBF_current: 551.9
+      SolM_current: 399.3
+      charge_pC: 2000.0
+    evidence: >-
+      The centering runs before AWA_prep_data's second file (20:17-21:21) log only the trims they move, so their gun
+      solenoids are carried from 13:34, when they were off, and their ICT reads 0 (as their LLRF, `llrf_not_logged`).
+      The full twin (2000 particles) at centering DYG1 20:41 step 2, its linacs on (`llrf_not_logged`) and 2 nC: the
+      gun's solenoids off give a beam of 10.7 mm rms on YAG1, at AWA_prep_data's setting (21:24, the first file to log
+      them on, 552 and 399 A) 1.4 mm; the camera's is 3.7 by 4.3 mm, and at the fully logged 21:51 run (the same
+      setting, 1.9 nC) the twin's 1.46 mm against the camera's 2.7 by 2.9. So the solenoids were on, near the later
+      setting (not known better: the twin's size is half the camera's even where everything is logged). The charge as at
+      21:51-22:22 (ICT 1.9-2.2 nC). Asked of AWA (2026-12-02).
+  2026-12-03 BAX rep0:
+    from: 2026-12-03T16:19:00
+    to: 2026-12-03T16:38:00
+    knobs:
+      SolBF_current: 551.7
+    evidence: >-
+      bax_G_grid_full_rep0 (16:19:09-16:37:30), the day's first file, logs only MSol of the magnets, and no earlier step
+      logs the bucking solenoid to carry. BFSol as at the next file, XCZ1001_DYG1 16:40, the first to log it (551.68 A
+      read back; 551.68 at 16:43), and as every later BAX run carries; not logged, so assumed.
+
+# The beam's charge over ICT1's reading, by when a step was saved (`pv_map.settings()` runs the logged charge times it;
+# 1 outside every span). AWA does not know how accurate the ICT is (2026-12-11).
+charge_scales:
+  2026-12-03:
+    from: 2026-12-03T00:00:00
+    to: 2026-12-03T23:59:59
+    scale: 1.8
+    evidence: >-
+      The beam's sizes on 2026-12-03 against the hybrid with the source at the twin's nominal (the round 1.875 mm spot,
+      its pulse and thermal emittance), the ICT's charge times 1-2.5 (2026-12-14): YAG1's trim-scan steps fit best at
+      2.04 +- 0.07, the trim scans' anchors on YAG3 and YAG5 at 1.65 and 1.62, YAG3 at MSol 406 A at 1.54; together
+      1.80 +- 0.05. At the ICT's the twin's beams are half the camera's on every screen (0.4-0.6). The SLZ and QDZ
+      scans do not tell it: their waists stay 3x too narrow at any charge. The source fit that held the charge at the
+      ICT's took a smaller spot (0.84 by 0.53) and a shorter pulse (0.73) in its place. 2026-11-19 not refitted.
+
 # Runs at one state upstream of the hybrids' first handover (the laser's spot, the gun and its solenoids), which a fit
 # gives one launch; any other run gets its own. Times are local, as the files' entries.
 launch_groups:
@@ -93,42 +191,54 @@ launch_groups:
       The late centering series (DYG1 21:51 to DYG5 22:22), taken as one state throughout this project
       (lattices/state_2026-11-19.yaml). Fitted with a launch per run, the two DYG4 runs' launches took up DT6's effect
       (its gain went to 0.02); with one launch for the series DT6's x gain is -0.31 and every screen fits as well.
+  2026-12-03 20:48-20:51:
+    from: 2026-12-03T20:48:00
+    to: 2026-12-03T20:52:00
+    evidence: >-
+      The DYG5 centering steps appended to centering_DYG1_20261203_180734 2h15 after its other steps, the beam moved
+      unlogged between (as through 20:51-21:03): with the file's one launch, calibration 18 refitted (2026-12-09) missed
+      on YAG5 by 2.9 mm rms (1.7 without them) and the short trims' gain fell 6%.
+  # Not 2026-12-03 (each run its own launch): its scan files log only the trim they scan, and the others moved between
+  # files unlogged: on DYG5 the beam's x at the scans' center was -1.8 mm through the zone 2 scans (20:51-21:02) and
+  # +10 from 21:03 with no logged change; tied as 16:37-16:50, 17:40-17:50 and 18:00-21:45, the trims' fit of the day
+  # missed by 4.7 mm rms with each gain free (2026-12-07).
 
 # The K2 phase scan through the EEX branch (AWA_K2_Scan, 2026-11-19 23:00): K2's LLRF phase readback against L1's and
 # L2's crest (the twin's L1_phid, L2_phid are the readback less it; other runs' readbacks have another reference, so
-# only this scan's are used), EYG1's offset [mm] (the twin's frame, the camera turned back), and zone 2's quads off:
-# their readbacks swing to K1 13-29 /m^2 through the scan while the beam on EYG1 holds still, so they are not fields.
+# only this scan's are used) and EYG1's offset [mm] (the twin's frame, the camera turned back). Its quads' readbacks
+# swing to 1-6 A with their supplies off (`ctrl` 0, `pv_map.settings()`).
 k2_scan:
   datasets: AWA_K2_Scan
-  crest_deg: 251.4
-  eyg1_offset_mm: [1.2, -3.4]
-  quads_off: true
+  crest_deg: 245.7
+  eyg1_offset_mm: [0.94, -1.33]
   evidence: >-
-    Refitted 2026-12-01 with the gun at its fitted phase (21.2 deg before its crest), the EEX dipole at 44.6 MeV/c and
-    the trims' calibration refitted for it: the quick twin (the viewer's) at every 4th trusted step (20) with K2's crest
-    from 217 to 277 deg, EYG1's offset the mean miss at each; the x misses about it 2.25 mm rms at 247.1, 1.37 at 249.1,
-    0.80 at 251.1, 1.15 at 253.1, 2.87 at 257.1 (a parabola's least at 251.4), y 2.94 at any (unexplained). With
-    the gun 1.5 past its crest (2026-11-29): crest 247.1 +- 0.6 deg from each step's centroid through the field-map
-    linacs, the EEX dipole tied to the crest beam, 0.79 mm rms in the bend plane; with K2's field free 1.30 +- 0.17
-    times nominal, 0.57 mm: K2 is kept nominal until AWA's LLRF calibration. The gun's phase moves the bunch's arrival
-    at L1 and L2, so the twin's crest against K2's readback moved 4.3 deg. The offset refitted 2026-12-01 with the
-    trims' calibration's steady steering (fits/README.md): the mean miss over every 2nd trusted step (40) at 251.4,
-    1.2, -3.4 mm (15.4, -12.1 with the screens' offsets in place of the steering: the steering moves the beam onto
-    EYG1 as it does onto YAG4 and YAG5), x 0.94 mm rms about it, y 3.21.
+    Refitted 2026-12-07 with EYG1's own calibration (`camera_calibrations`: the positions 0.839 of what the files'
+    gave), the gun at its operating phase (1.5 past its crest, `gun_phase`), the EEX dipole at 44.95 MeV/c and the
+    trims' calibration 17 (fitted with the gun 21.2 before its crest): the quick twin (the viewer's) at every 4th
+    trusted step (20) with K2's crest from 241 to 257 deg, EYG1's offset the mean miss at each; the x misses about it
+    2.46 mm rms at 241, 1.67 at 243, 1.14 at 245, 1.21 at 247, 1.81 at 249, 2.59 at 251 (a parabola's least at
+    245.7), y 3.98 at any (unexplained). The offset at 245.7 over every 2nd trusted step (39): 0.94, -1.33 mm, x 1.48
+    mm rms about it, y 3.72. Before (2026-12-01, the gun 21.2 before its crest, EYG1 at DYG6's calibration, the dipole
+    at 44.6): crest 251.4, offset 1.2, -3.4 mm, x 0.94 mm rms, y 3.21; on 2026-11-29, the gun 1.5 past its crest:
+    crest 247.1 +- 0.6 deg, with K2's field free 1.30 +- 0.17 times nominal: K2 is kept nominal until AWA's LLRF
+    calibration. The gun's phase moves the bunch's arrival at L1 and L2, so the twin's crest against K2's readback
+    moves with it.
 
 # The gun's operating phase: how many degrees past its zero crossing (where the beam's charge starts) the gun runs, off
 # the energy crest. A code runs its gun at its own zero crossing plus this (the twin's: `twin.GUN_ZERO_CROSSING_DEG`).
 gun_phase:
-  from_zero_crossing_deg: 27.3
+  from_zero_crossing_deg: 50.0
   evidence: >-
-    The beam sizes' fit of 2026-12-01 (fitting/sizes.py, the cores and tilts of YAG1, YAG3 and YAG5, the 2026-11-19
-    21:51-22:22 runs): the gun 21.2 deg before its crest, 27.3 past the twin's zero crossing, fits 0.67 sigma rms with
-    the gun's field and the linac solenoids nominal and makes YAG3's waist, which no fit near the crest did (1.6
-    sigma); with them free too, 20.5-21.2 deg before (0.61 sigma at 4000 particles). AWA's notes for RadiaSoft (updated
-    2026-11-30) say 50: "we usually find the zero crossing and add 50. So we don't accelerate it on peak, but
-    off-crest to get a better emittance"; 50 past the twin's zero crossing is 1.5 past its crest, and 50 before the
-    fitted phase gives no charge. How AWA finds its zero crossing is asked of AWA. All other phases are relative to the
-    gun's (K1).
+    AWA's rule (the notes for RadiaSoft, updated 2026-11-30, and 2026-12-03's run notes): the zero crossing is where
+    ICT1's charge starts as the gun's phase is scanned, and the gun runs 50 past it, "off-crest to get a better
+    emittance". AWA's scan (awa-phase-scan.png, G4 0-360 deg in 10s): no charge at 40, 1.1 nC at 50, the peak 5.6 near
+    115, none by 165-170; the 2026-12-03 runs log G4 at 95.2, its start plus 50. The twin's own scan (2026-12-07, zone
+    1 to 0.55 m, 500 particles): the charge from -47 to about 74 (half each edge), 1 nC and 5 nC alike, a window as
+    wide as AWA's (121 against about 118 deg): the twin's gun is the real one's, so AWA's 50 is the twin's 50, 1.5 past
+    its crest (the start lined up; the end, about 6 past). Replaces 27.3 (21.2 before the crest), the beam sizes' fit
+    of 2026-12-01 (the 2026-11-19 cores, 0.67 sigma, YAG3's waist), which the 2026-12-03 solenoid scans cannot tell
+    from 50 (the phase trades with the gun's field: 3.2 sigma rms with the field 1.17, 3.4 at 50 with 1.01). All other
+    phases are relative to the gun's (K1).
 
 # The gun's solenoids' (SolBF, SolM) field per ampere against the twin's field maps': a logged current is run as this
 # times it (`pv_map.settings()`).
@@ -136,16 +246,52 @@ gun_solenoids:
   scale: 1.018
   evidence: >-
     The beam sizes' fit of 2026-12-01 (as gun_phase), the gun at its fitted phase, the solenoids' ratio kept: 1.018,
-    with the laser spot (lattices/README.md). A fit near the crest gave 1.06-1.14.
+    with the round laser spot (lattices/README.md); refitted 2026-12-03 (the hybrid, the cores and tilts): 1.018 again,
+    0.59 sigma, or 1.005 with the pulse's length free (6.2 ps, 0.56 sigma: within the fit's noise, not installed). With
+    the spot's shape D (`laser_spot`) 1.003, 1.22 sigma. A fit near the crest gave 1.06-1.14.
+
+# The linac solenoids' (SolL1, SolL2, SolL4: SLZ1001-SLZ1003, DS4-DS6) field per ampere against the twin's field map's
+# (`sol_linac_500A`, 0.49 T at 500 A): a logged current is run as this times it (`pv_map.settings()`).
+linac_solenoids:
+  scale: 2.7
+  evidence: >-
+    The 2026-12-03 SLZ1002 and SLZ1003 scans (50-200 A, YAG3 and YAG5; 2026-12-14). The beam's positions: calibration
+    20's trims refitted with the currents scaled, the SLZ steps' rms miss 1.51 mm at 1, 1.17 at 1.5, 0.94 at 2, 0.870 at
+    2.5, 0.868 at 2.7, 0.876 at 3, 0.90 at 3.5, 0.92 at 4; SLZ1003's 4-12 mm sweep is the off-centre beam focused that
+    hard (the solenoids' offsets, fitted, under 1 mm and 1 sigma). The beam's sizes (the hybrid, the source fitted with
+    it): 2.68; 50 A of SLZ1002 moves the waist from past YAG5 onto YAG3, which 150-200 A did in the twin. The data's
+    waists stay 3x the twin's (YAG3 1.1-1.3 vs 0.4 mm). Asked of AWA (top-5 #5): the maps' normalization against the
+    logged readback.
+
+# The laser spot's shape on the cathode, the twin's nominal `twin.LASER_SHAPE_KNOBS` (`laser_` and these names): the
+# round spot (lattices/README.md) stretched by scale_x, scale_y, and thinned on one side, thin of a round spot's
+# particles taken from the side toward thin_deg (from +x toward +y), more toward its edge.
+laser_spot:
+  scale_x: 1.0
+  scale_y: 1.0
+  thin: 0.0
+  thin_deg: 149.5
+  evidence: >-
+    Round (2026-12-03): the round spot fits the beam's sizes best, 0.59-0.62 sigma against shape D's 1.22 (below), so
+    the twin is back on it; shape D is the knobs at scale_x 0.971, scale_y 1.081, thin 0.199, thin_deg 149.5 (the twin
+    viewer's edits). Shape D (2026-12-03): the beans the cameras show (YAG1's dense top and tail below, YAG5's dense bottom spreading up)
+    are made by a spot thinned on its upper left. A gun tilted 0.19 mrad made them in the twin while it lost the
+    particles behind the tilted cathode (fixed: `twin._on_cathode()`); the spot thinned by what it lost reproduces those
+    beams. The beam sizes' fit (fitting/sizes.py, the hybrid, the cores and tilts of YAG1, YAG3 and YAG5, the 21:51-22:22
+    runs) with the thinning free: spot 0.971 by 1.081, thinned 1.046 of 0.19, the gun's solenoids 0.985 (`gun_solenoids`)
+    and the charge 1.073 of the ICT's (not installed: the logged charge is kept), 1.22 sigma rms, against 0.62 for the
+    round spot (0.59 with the gun's tilt free); YAG3 and YAG5 come out 0.6-0.7 mm too tall. The gun's tilt does not help
+    it (a grid of +-0.3 mrad: the least at 0). The shapes hold on every screen whatever the trims' steering (DT1, DT3,
+    DT8): not an aperture after DT1. Installed to test in the twin, then taken out for the round spot.
 
 # EEX dipole 1's field (DPZ2001's current is logged but not calibrated): the momentum [MeV/c] it bends by its design
 # angle, which the twin runs an EYG1 dataset with unless it is edited.
 eex_dipole:
-  p_mev: 44.6
+  p_mev: 44.95
   evidence: >-
     Set, by assumption, to bend the beam at K2's crest onto EYG1, as the operators would: the twin's beam at YAG5 on
-    2026-11-19 (K4's linacs off, the gun at its fitted phase, 2 nC, 2000 particles) is 44.06 MeV kinetic, 44.57 MeV/c
-    (44.97 with the gun 1.5 past its crest, which set 44.9 before). The K2 scan's positions on EYG1 cannot fit it: any
+    2026-11-19 (K4's linacs off, the gun at its operating phase, 1.5 past its crest, `gun_phase`, 2 nC, 2000 particles)
+    is 44.95 MeV/c (2026-12-07; 44.57 with the gun 21.2 before its crest, which set 44.6 before). The K2 scan's positions on EYG1 cannot fit it: any
     momentum from 50 to 75 MeV/c fits with an offset at EYG1 from +129 to -40 mm (fits/README.md). Zone 2's design
     momentum, 60 MeV/c, puts the twin's beam 50-120 mm off EYG1.
 
@@ -155,6 +301,35 @@ readbacks:
 
 # Devices a run file does not log keep their value from the latest earlier step that did, in any file of the data.
 carry_unlogged: true
+
+# Run files (by name) whose varied devices go back, when the file ends, to their value before it: awa_tools' scans GUI
+# puts the scanned device back to its start value (`restore`, on by default, not recorded in the file; always after a
+# failure). Its files are named for the device and the screen.
+restored_scans:
+  pattern: '^([XY]CZ|QDZ)\d{4}_[DE]YG\d_'
+  evidence: >-
+    awa_tools' scripts/gui/tabs/scans/workers.py (restore: bool = True). 2026-12-03: YCZ1001_DYG2_20261203_164940
+    ended at -1 A on DT1's y (the beam at -21 mm on DYG2); the DYG2 scans after it, which do not log DT1, have the beam
+    at -2 to -4 mm, where -1 A (19 mm/A) would put it near -19: DT1 had gone back. Carried as left, the trims' fit of
+    the day missed by 5-7 mm rms. The centering runs (beam_centering.py) leave the trims where they centered the beam.
+    The quads' scans too (2026-12-09): QDZ2005_EYG1_20261203_203303 ended at 3 A; the centering steps of 20:48 on DYG5,
+    which do not log the quads, move the beam with DT8 as with DQ5 off (0.5 mm rms; at 3 A, 16 mm), its field under 5%
+    of 3 A's.
+
+# Cameras' calibrations a run file records wrongly: a screen's to use where its file records `recorded` as its
+# resolution [mm per pixel]: the resolution, the screen's circle's center [pixels] (as the file's) and radius [pixels].
+camera_calibrations:
+  EYG1:
+    recorded: 0.12489831475678526
+    resolution: 0.1048168007
+    center: [384.9989728, 283.6288364]
+    radius: 238.5113821
+    evidence: >-
+      The 2026-11-19 run files record DYG6's calibration for EYG1 (0.1249 mm per pixel, the same circle: a placeholder
+      in awa_tools' YAML of 2026-11-20); AWA's update of awa_tools (2026-12-07) and the 2026-12-03 files from 19:39 on
+      give EYG1's own, 0.1048, so the 2026-11-19 positions on EYG1 were 19% too far from the center. The camera did not
+      move between: the screen's ring is at the same pixels in AWA_K2_Scan (2026-11-19) and K2_EYG1_20261203_193953,
+      and the new circle follows it where DYG6's does not.
 
 # Backgrounds saved before this date are not used: those of 2026-11-19 hold the beam (read before the shutter closed).
 backgrounds_trusted_from: 2026-11-20
