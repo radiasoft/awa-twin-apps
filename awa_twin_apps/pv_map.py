@@ -13,6 +13,7 @@ camera is turned is in `CAMERA_ROTATIONS_DEG`. The layout follows slaclab/virtua
 
 from __future__ import annotations
 
+import datetime
 import functools
 import pathlib
 
@@ -231,7 +232,8 @@ def settings(step_data) -> dict:
     (its readback `bact` where the setpoint is stale, `_trim_a()`), and the quads' K1 of their readback `bact` (`quad_k1()`, `RUN_QUADS`; 0 where their supply's `ctrl` is 0, off), and
     the linacs of a klystron that is off (its logged LLRF amplitude under its `off_below`, K2-K4 of `KLYSTRONS`, their
     linacs) at no power, `<linac>_P_actual` 0, and the charge [pC] from ICT1 (`RUN_CHARGE`, to the nearest
-    `RUN_CHARGE_STEP_PC`, at least that). Not mapped: the dipole (the twin has none) and
+    `RUN_CHARGE_STEP_PC`, at least that). Either file's charge is the ICT's times `hints.charge_scale()` at the step's
+    time. Not mapped: the dipole (the twin has none) and
     the klystrons that are on (their LLRF amplitude and phase are not calibrated to the twin's field and autophased
     phase: the linacs run at their nominal ones). Each solenoid's current is `solenoid_current()`'s."""
     res = {
@@ -263,10 +265,10 @@ def settings(step_data) -> dict:
     if CHARGE_PV in step_data.readbacks:
         # rounded, so the conversion's rounding error is not shown (5e-10 C is 500 pC)
         res[awa_twin.CHARGE_KNOB] = round(
-            float(step_data.readbacks[CHARGE_PV].mean()) * CHARGE_PC_PER_UNIT, 6
+            float(step_data.readbacks[CHARGE_PV].mean()) * CHARGE_PC_PER_UNIT * _charge_scale(step_data), 6
         )
     if RUN_CHARGE in step_data.readbacks:
-        q = float(step_data.readbacks[RUN_CHARGE].mean()) * CHARGE_PC_PER_UNIT
+        q = float(step_data.readbacks[RUN_CHARGE].mean()) * CHARGE_PC_PER_UNIT * _charge_scale(step_data)
         res[awa_twin.CHARGE_KNOB] = (
             max(1, round(q / RUN_CHARGE_STEP_PC)) * RUN_CHARGE_STEP_PC
         )
@@ -286,6 +288,11 @@ def solenoid_scale(solenoid: str) -> float:
     if solenoid in LINAC_SOLENOIDS:
         return hints.linac_solenoid_scale()
     return 1.0
+
+
+def _charge_scale(step_data) -> float:
+    """The hints' scale of the ICT's charge (`hints.charge_scale()`) at `step_data`'s step's time."""
+    return hints.charge_scale(datetime.datetime.fromtimestamp(step_data.step.time))
 
 
 def _trim_a(setpoint: float, readback) -> float:

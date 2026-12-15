@@ -189,8 +189,9 @@ def zone2_model(misalignments=None):
     hands it a bunch. Its script's own `BUNCH` distribution (a saved
     snapshot of zone1's output) is unused; its design momentum is the
     rigidity each `<quad>_K1` converts with, as the script builds them.
-    Its elements misaligned by `misalignments` (`build_chain()`'s; a
-    Lattice's offsets, RF-Track's `set_elements_offsets()`).
+    Its elements misaligned by `misalignments` (`build_chain()`'s; each
+    moved and rotated about its center as it is appended,
+    `Lattice.append()`).
     """
     m = _load_generated_module("zone2_source") if misalignments else ZONE2_MODULE
     _misalign(m, misalignments)

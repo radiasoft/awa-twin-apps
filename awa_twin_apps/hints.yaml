@@ -166,6 +166,21 @@ state_not_logged:
       logs the bucking solenoid to carry. BFSol as at the next file, XCZ1001_DYG1 16:40, the first to log it (551.68 A
       read back; 551.68 at 16:43), and as every later BAX run carries; not logged, so assumed.
 
+# The beam's charge over ICT1's reading, by when a step was saved (`pv_map.settings()` runs the logged charge times it;
+# 1 outside every span). AWA does not know how accurate the ICT is (2026-12-11).
+charge_scales:
+  2026-12-03:
+    from: 2026-12-03T00:00:00
+    to: 2026-12-03T23:59:59
+    scale: 1.8
+    evidence: >-
+      The beam's sizes on 2026-12-03 against the hybrid with the source at the twin's nominal (the round 1.875 mm spot,
+      its pulse and thermal emittance), the ICT's charge times 1-2.5 (2026-12-14): YAG1's trim-scan steps fit best at
+      2.04 +- 0.07, the trim scans' anchors on YAG3 and YAG5 at 1.65 and 1.62, YAG3 at MSol 406 A at 1.54; together
+      1.80 +- 0.05. At the ICT's the twin's beams are half the camera's on every screen (0.4-0.6). The SLZ and QDZ
+      scans do not tell it: their waists stay 3x too narrow at any charge. The source fit that held the charge at the
+      ICT's took a smaller spot (0.84 by 0.53) and a shorter pulse (0.73) in its place. 2026-11-19 not refitted.
+
 # Runs at one state upstream of the hybrids' first handover (the laser's spot, the gun and its solenoids), which a fit
 # gives one launch; any other run gets its own. Times are local, as the files' entries.
 launch_groups:

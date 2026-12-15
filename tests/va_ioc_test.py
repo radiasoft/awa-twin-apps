@@ -124,6 +124,8 @@ def test_machine():
     for n in ioc.FRAME_GRABBER_PVS.values():
         pkunit.pkok(n in v, "{} is served", n)
     pkunit.pkok("XXXX" not in v, "a placeholder is not served")
+    # lume-pva's Runner asks for every variable with the dict of them
+    pkunit.pkeq(set(v), set(m.get(v)))
     # the starting state: the trim's kick its current times its own scale, K4 (amplitude 14) off
     k = m.knobs()
     pkunit.pkeq(0.15, round(k["DT1_strength_x"], 9))

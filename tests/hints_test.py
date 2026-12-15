@@ -7,6 +7,9 @@
 
 def test_hints():
     import datetime
+    import types
+
+    import numpy
 
     from awa_twin_apps import hints, pv_map
     from pykern import pkunit
@@ -32,6 +35,14 @@ def test_hints():
         hints.state_not_logged(datetime.datetime(2026, 12, 3, 16, 30)),
     )
     pkunit.pkeq({}, hints.state_not_logged(datetime.datetime(2026, 12, 3, 16, 52)))
+    # the beam's charge over the ICT's: 2026-12-03's fitted, else the ICT's
+    pkunit.pkeq(1.8, hints.charge_scale(datetime.datetime(2026, 12, 3, 21)))
+    pkunit.pkeq(1.0, hints.charge_scale(datetime.datetime(2026, 11, 19, 22)))
+    s = types.SimpleNamespace(
+        readbacks={pv_map.RUN_CHARGE: numpy.array([1.0e-9])},
+        step=types.SimpleNamespace(time=datetime.datetime(2026, 12, 3, 21).timestamp()),
+    )
+    pkunit.pkeq(1800.0, pv_map.settings(s)["charge_pC"])
     pkunit.pkeq(None, hints.llrf_not_logged(2580.0))
     # EYG1's calibration in the 2026-11-19 files (DYG6's) corrected; its own, and another screen's, kept
     pkunit.pkeq(0.1048168007, hints.camera_calibration("EYG1", 0.12489831475678526)["resolution"])
@@ -64,10 +75,6 @@ def test_hints():
     pkunit.pkok(not hints.restored_scan("AWA_prep_data_1 (XCZ1001 scan)"), "2026-11-19 scan")
     pkunit.pkok(hints.restored_scan("QDZ2005_EYG1_20261203_203303"), "GUI quad scan")
     # a quad whose supply is off (ctrl 0) has no field, whatever it reads back
-    import types
-
-    import numpy
-
     def _k1(ctrl):
         r = {"magnets/QDZ2005/bact": numpy.array([2.68]), "magnets/QDZ2005/ctrl": numpy.array([ctrl])}
         return pv_map.settings(types.SimpleNamespace(readbacks=r))["DQ5_K1"]

@@ -37,6 +37,7 @@ source's) those trims' steering is held at 0; the command holds the hints' (`hin
 
 Usage: awa-calibrate-trims DATA... OUT.json [--method lsq|adam|nm] [--steps N] [--tied [--per-day TYPE ...]]
     [--particles N] [--gun PITCH YAW | --fit-gun] [--hold-steering TRIM ...] [--misalign ELEMENT ...]
+    [--misalign-prior MM]
 
 :copyright: Copyright (c) 2026 RadiaSoft LLC.  All Rights Reserved.
 :license: http://www.apache.org/licenses/LICENSE-2.0.html
@@ -64,8 +65,10 @@ from awa_twin_apps.fitting import source as fit_source, steps as fit_steps, trim
 GAIN_PRIOR = 0.5
 GUN_PRIOR_MRAD = 2.0
 LASER_PRIOR_MM = 2.0
-# The prior's width on an element's offset [mm] (`--misalign`): the linac solenoids', linacs' and quads' surveyed
-# alignment is not known to us; a millimetre is a common tolerance.
+# The prior's width on an element's offset [mm] (`--misalign`; `--misalign-prior` sets another): the linac solenoids',
+# linacs' and quads' surveyed alignment is not known to us; a millimetre is a common tolerance. The quad scans measure
+# K1 times the beam's offset in a quad, and DQ1-DQ3's is 5-6 mm (2026-12-14): held to 1 mm, the offsets' part goes to
+# the steering and the quads' strength.
 MISALIGN_PRIOR_MM = 1.0
 # Runs (their files' names' starts) that steer the laser on the cathode, which the trims' model has no way to: BAX's
 # evaluation steps move the laser's mirrors M1, M2 (by 0.1 each, 2026-12-03) with MSol, the beam on YAG1 6-15 mm from
@@ -91,17 +94,19 @@ def fit(
     hold_steering: tuple = (),
     misaligned: tuple = (),
     per_day: tuple = (),
+    misalign_prior_mm: float = MISALIGN_PRIOR_MM,
 ) -> tuple:
     """(the calibration, a summary) of `steps` (`steps.load()`'s) by `method`, with one gain per trim type if `tied`
     (one per day for the types `per_day`),
     each run's launch from the source if `response` (`source.responses()` of `runs()`; else no launch), the gun's tilt
     held at `gun` (pitch, yaw [mrad]) if given, the steering of the trims `hold_steering` held at 0, the elements
-    `misaligned` (`trims.MISALIGNABLE`) offset, their offsets fitted (`misalign_mm`); the calibration
+    `misaligned` (`trims.MISALIGNABLE`) offset, their offsets fitted (`misalign_mm`, each with a prior of
+    `misalign_prior_mm`); the calibration
     is `trims.parameters()` with `fitted` (the trim planes fitted), `per_a_sigma` (each fitted gain's standard error)
     and, if `tied`, `types` {type: [kick per ampere, its standard error]} (a `per_day` type's the latest day's) and
     `days` {type: {day: [kick per ampere, its standard error]}} for the `per_day` types; the summary {method, tied,
     source, seconds, rms_mm (each screen's and all, and each day's), steps, gun_fixed (`gun`, or None), steering_held
-    (`hold_steering`), misaligned, per_day}.
+    (`hold_steering`), misaligned, misalign_prior_mm, per_day}.
 
     Raises:
         ValueError: `tied` with `adam`, or `per_day` not `tied`
@@ -110,7 +115,7 @@ def fit(
         raise ValueError("a tied fit is by lsq or nm (calibrate_model sets the inputs once)")
     if per_day and not tied:
         raise ValueError("per_day is a tied fit's")
-    p = _Problem(steps, tied, response, gun, hold_steering, misaligned, per_day)
+    p = _Problem(steps, tied, response, gun, hold_steering, misaligned, per_day, misalign_prior_mm)
     t0 = time.time()
     {"lsq": _lsq, "adam": _adam, "nm": _nm}[method](p, max_steps)
     with torch.no_grad():
@@ -125,6 +130,7 @@ def fit(
         "seconds": round(time.time() - t0, 1),
         "steering_held": list(hold_steering),
         "misaligned": list(misaligned),
+        "misalign_prior_mm": misalign_prior_mm,
         "per_day": list(per_day),
         "steps": len(steps),
         "rms_mm": {
@@ -188,6 +194,13 @@ def main():
         metavar="ELEMENT",
         help="fit these elements' offsets (x, y): linac solenoids, linacs, zone 2's quads (%(choices)s)",
     )
+    a.add_argument(
+        "--misalign-prior",
+        type=float,
+        default=MISALIGN_PRIOR_MM,
+        metavar="MM",
+        help="the prior's width on each --misalign offset [mm] (default %(default)s)",
+    )
     o = a.parse_args()
     if o.per_day and not o.tied:
         a.error("--per-day needs --tied")
@@ -207,6 +220,7 @@ def main():
         tuple(o.hold_steering),
         tuple(o.misalign),
         tuple(o.per_day),
+        o.misalign_prior,
     )
     o.out.write_text(
         json.dumps(
@@ -217,7 +231,7 @@ def main():
                 "model": f"fitting.trims.TrimModel from {trims.HANDOVER}, the launch from the source"
                 + ("" if o.gun is None else f", the gun's tilt held at {o.gun[0]}, {o.gun[1]} mrad")
                 + ("" if not o.hold_steering else f", steering held at 0 at {', '.join(o.hold_steering)}")
-                + ("" if not o.misalign else f", offset {', '.join(o.misalign)}")
+                + ("" if not o.misalign else f", offset {', '.join(o.misalign)} (prior {o.misalign_prior} mm)")
                 + ("" if not o.per_day else f", a kick per ampere per day for {', '.join(o.per_day)}"),
                 **c,
                 "summary": summary,
@@ -269,6 +283,7 @@ class _Problem:
         hold_steering: tuple = (),
         misaligned: tuple = (),
         per_day: tuple = (),
+        misalign_prior_mm: float = MISALIGN_PRIOR_MM,
     ):
         r = runs(steps)
         self.x = trims.inputs(steps, r)
@@ -276,6 +291,7 @@ class _Problem:
         knobs = [n for n in trims.INPUTS if "_strength_" in n]
         self.free = [n for n in knobs if float(self.x[n].max() - self.x[n].min()) >= MIN_RANGE_A]
         self.tied = tied
+        self.misalign_prior_mm = misalign_prior_mm
         # each knob's (type, its kick per ampere or None, its sign)
         self.kind = {n: (*hints.trim_type(n.split("_")[0]), hints.trim_sign(n)) for n in knobs}
         start = {n: s * (k or pv_map.TRIM_T_MM_PER_A) for n, (_, k, s) in self.kind.items()}
@@ -370,7 +386,7 @@ class _Problem:
         """The priors' residuals: each fitted gain's (or type's) magnitude's against its type's (`GAIN_PRIOR`; none for
         a type whose kick is not known), each offset's (`OFFSET_PRIOR_MM`), each steering
         kick's not held (`STEERING_PRIOR_T_MM`), and with a source response each laser offset's (`LASER_PRIOR_MM`) and the gun's
-        tilt's (`GUN_PRIOR_MRAD`; none if it is held), each misaligned element's offset's (`MISALIGN_PRIOR_MM`)."""
+        tilt's (`GUN_PRIOR_MRAD`; none if it is held), each misaligned element's offset's (`misalign_prior_mm`)."""
         if self.tied:
             g = [(self.factors[i].abs() / k - 1) / GAIN_PRIOR for i, t in enumerate(self.label_types)
                  if (k := self._type_kick(t))]
@@ -383,7 +399,7 @@ class _Problem:
         if m.response is not None and not self.gun_fixed:
             l.append(m.gun / GUN_PRIOR_MRAD)
         s = [torch.stack(self.steering) / STEERING_PRIOR_T_MM] if self.steering else []
-        a = [m.misalign.reshape(-1) / MISALIGN_PRIOR_MM]
+        a = [m.misalign.reshape(-1) / self.misalign_prior_mm]
         return torch.cat([*([torch.stack(g)] if g else []), o, *l, *s, *a])
 
     def _type_kick(self, t: str):

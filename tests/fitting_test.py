@@ -169,6 +169,14 @@ def test_calibrate_misalign():
         pkunit.pkok(numpy.allclose(c["misalign_mm"][e], v, atol=0.1), "{} {} != {}", e, c["misalign_mm"][e], v)
     pkunit.pkok(abs(c["types"]["short"][0] / 0.27 - 1) < 0.05, f"short {c['types']['short']}")
     pkunit.pkeq(set(truth), set(c["misalign_sigma_mm"]))
+    pkunit.pkeq(calibrate.MISALIGN_PRIOR_MM, summary["misalign_prior_mm"])
+    # a wider prior: the offsets as well found, and its width in the summary
+    c, summary = calibrate.fit(
+        steps, "lsq", tied=True, hold_steering=trims.TRIMS, misaligned=tuple(truth), misalign_prior_mm=5.0
+    )
+    for e, v in truth.items():
+        pkunit.pkok(numpy.allclose(c["misalign_mm"][e], v, atol=0.1), "{} {} != {}", e, c["misalign_mm"][e], v)
+    pkunit.pkeq(5.0, summary["misalign_prior_mm"])
 
 
 def test_calibrate_per_day():

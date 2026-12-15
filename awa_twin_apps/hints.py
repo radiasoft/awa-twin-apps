@@ -33,6 +33,15 @@ def camera_calibration(screen: str, resolution: float, path=None) -> dict | None
     return {"resolution": float(c["resolution"]), "center": list(c["center"]), "radius": float(c["radius"])}
 
 
+def charge_scale(saved: datetime.datetime, path=None) -> float:
+    """The beam's charge over the ICT's reading for a step saved at `saved` (`charge_scales`, the span's holding it),
+    1 outside every span."""
+    for h in load(path)["charge_scales"].values():
+        if h["from"] <= saved <= h["to"]:
+            return float(h["scale"])
+    return 1.0
+
+
 def eex_p_mev(path=None) -> float:
     """The momentum [MeV/c] EEX dipole 1 bends by its design angle (`eex_dipole`)."""
     return float(load(path)["eex_dipole"]["p_mev"])
@@ -115,12 +124,14 @@ def restored_scan(dataset: str, path=None) -> bool:
 def state_not_logged(saved: datetime.datetime, path=None) -> dict:
     """The twin's knobs a step saved at `saved` did not log, as the hints give them (`state_not_logged`, the span's
     holding `saved`), or {} outside every span: the gun's solenoids' as logged times `gun_solenoid_scale()` (as
-    `pv_map.solenoid_current()` makes a logged one the twin's), the charge [pC]."""
+    `pv_map.solenoid_current()` makes a logged one the twin's), the charge [pC] (an ICT reading) times
+    `charge_scale()` (as `pv_map.settings()` makes a logged one)."""
     for h in load(path)["state_not_logged"].values():
         if h["from"] <= saved <= h["to"]:
-            s = gun_solenoid_scale(path)
             # POSIT: the gun's solenoids, `pv_map.GUN_SOLENOIDS` (pv_map imports this module)
-            return {k: float(v) * (s if k in ("SolBF_current", "SolM_current") else 1.0) for k, v in h["knobs"].items()}
+            s = {"SolBF_current": gun_solenoid_scale(path), "SolM_current": gun_solenoid_scale(path)}
+            s["charge_pC"] = charge_scale(saved, path)
+            return {k: float(v) * s.get(k, 1.0) for k, v in h["knobs"].items()}
     return {}
 
 

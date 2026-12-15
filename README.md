@@ -27,8 +27,10 @@ Reports, each as a page and a PDF to share:
   [reports/calibration/report.html](reports/calibration/report.html) ([PDF](reports/calibration/report.pdf));
 - the lattice codes compared: [reports/lattice/report.html](reports/lattice/report.html)
   ([PDF](reports/lattice/report.pdf));
-- AWA's beam centering (awa_tools) run against the twin through the virtual accelerator:
-  [reports/va/centering.html](reports/va/centering.html) ([PDF](reports/va/centering.pdf)).
+- the virtual accelerator driven by awa_tools, the demo notebooks (`notebooks/`, "Demo notebooks" below) as run:
+  [starting it and steering](reports/va/va_1_start_and_look.html),
+  [AWA's centering after errors](reports/va/va_2_errors_and_centering.html),
+  [beam-based alignment of a misaligned quad](reports/va/va_3_misaligned_quads.html).
 
 ## For the team: running the apps and fits
 
@@ -59,19 +61,20 @@ Install once ([Install](#install), below). Then:
 
    ```bash
    awa-twin-viewer DEC
-   awa-twin-viewer NOV --fit awa_twin_apps/fits/trim_calibration_23_source.json
+   awa-twin-viewer NOV
    ```
 
    It starts in a minute or two (it builds a quick twin); pick the standard or slow twin (Twin) for more macroparticles
-   on the step on view. With the wrong day's calibration the twin's beam starts on the axis (no launch for that day's
-   runs) and misses by millimetres.
+   on the step on view. Each picks its day's newest calibration (`fit.for_data()`; it prints which). With the wrong
+   day's (`--fit`) the twin's beam starts on the axis (no launch for that day's runs) and misses by millimetres.
 6. **Calibrate the trims**: `awa-calibrate-trims DATA my_calibration.json --tied` (a few minutes: the source's responses
    are the twin's); then `--fit my_calibration.json` in the twin viewer or the virtual accelerator.
 7. **Compare the lattice codes**: `awa-lattice-report OUT` (needs OPAL and Impact-T; about 10 minutes), then open
    `OUT/report.html`.
-8. **Run AWA's tools against the twin**: `awa-virtual-accelerator NOV --fit
-   awa_twin_apps/fits/trim_calibration_23_source.json` (its default starting run is 2026-11-19's), then point awa_tools
-   at it (`EPICS_CA_ADDR_LIST`, `EPICS_CA_MAX_ARRAY_BYTES` at least 10 MB) and run, e.g., the beam centering.
+8. **Run AWA's tools against the twin**: `awa-virtual-accelerator NOV` (its default starting run is 2026-11-19's, its
+   calibration the data's newest, 23), then point awa_tools
+   at it (`EPICS_CA_ADDR_LIST`, `EPICS_CA_MAX_ARRAY_BYTES` at least 10 MB) and run, e.g., the beam centering; or run
+   the demo notebooks (`notebooks/`, "Demo notebooks" below), which start one themselves.
 
 Every program takes `--port` (the viewers) or `--help`. The size fit (`awa-calibrate-sizes`) set the twin's gun
 phase, gun solenoid scale and laser spot (`awa_twin_apps/hints.yaml`, `lattices/README.md`); it is to be rerun when AWA
@@ -98,12 +101,12 @@ awa-preprocess $DEC --jobs 6
 awa-image-viewer $D --port 8002
 awa-data-viewer $D --port 8008
 
-# the twin, one day at a time, each with its day's calibration (fits/README.md)
-awa-twin-viewer $DEC --port 8010      # calibration 22, the default
-awa-twin-viewer $NOV --port 8010 --fit awa_twin_apps/fits/trim_calibration_23_source.json
+# the twin, one day at a time, each with its day's newest calibration (fits/README.md; --fit for another)
+awa-twin-viewer $DEC --port 8010      # calibration 24
+awa-twin-viewer $NOV --port 8010      # calibration 23
 
-# the virtual accelerator (its default starting run is 2026-11-19's), the 3D gun optional
-awa-virtual-accelerator $NOV --fit awa_twin_apps/fits/trim_calibration_23_source.json \
+# the virtual accelerator (its default starting run is 2026-11-19's; the calibration the data's, 23), the 3D gun optional
+awa-virtual-accelerator $NOV \
     [--field-maps-3d ~/save/twain/field_maps_3d]
 
 # tests (all, and the K2 scan on the November data)
@@ -155,7 +158,8 @@ frames analysed by `beam_image.py` (de-interlacing, cleaning, finding and fittin
 `awa_twin_apps/hints.yaml` (read by `hints.py`) holds what the data has wrong or leaves out that its files do not say,
 each with its evidence: turned cameras, trims that drive the other plane or kick the other way, the trims' types and
 kicks per ampere, the klystrons' linacs, when the LLRF readbacks were not logged, which backgrounds are not trusted,
-the runs that share a launch, the K2 scan's crest and quads, the EEX dipole's momentum.
+the runs that share a launch, the K2 scan's crest and quads, the EEX dipole's momentum, the beam's charge over the
+ICT's reading (`charge_scales`: 1.8 on 2026-12-03, from the beam's sizes).
 
 Before fitting, check and repair the data (the originals are not kept: back them up first):
 
@@ -189,9 +193,11 @@ awa-twin-viewer DATA [--port N] [--twin-dir DIR] [--fit FILE] [--aperture-mm MM]
 - The **data viewer** (default port 8060) adds every logged value, those that changed highlighted, a chart of the ones
   picked, and the beamline drawn from the twin's sources.
 - The **twin viewer** (default port 8070) runs the twin at each step's settings: the trims at the calibration's kicks
-  per ampere (`--fit`, default `awa_twin_apps/fits/trim_calibration_22_source.json`), each run's laser offset on the
-  cathode and the gun's tilt (the twin's `laser_x_mm`, `laser_y_mm`, `gun_pitch_mrad`, `gun_yaw_mrad`), the screens'
-  fitted offsets added; the hints' knobs where the logged ones are wrong (the K2 scan's L1 and L2
+  per ampere (`--fit`, default the newest calibration fitted on the data's delivery, `fit.for_data()`: 24 for 2026-12-03, 23
+  for 2026-11-19), each run's laser offset on the
+  cathode and the gun's tilt (the twin's `laser_x_mm`, `laser_y_mm`, `gun_pitch_mrad`, `gun_yaw_mrad`), the
+  elements the calibration offsets (zone 2's quads DQ1-DQ7 in 24) moved by its offsets, the screens' fitted offsets
+  added; the hints' knobs where the logged ones are wrong (the K2 scan's L1 and L2
   phases and zone 2's quads, the EEX dipole). It starts with a quick twin (500 macroparticles, coarse space charge) and
   runs the step on view with the full one when "quick" is unchecked. The K2 scan's dataset goes through the EEX bend to
   EYG1, drawn in the beamline when it is selected.
@@ -255,7 +261,7 @@ e.g. a newer awa_tools' `awa_tools/db/package_data/yaml`) and the frame grabber'
 recorded step's state. The magnets settle as AWA's notes describe (solenoids at once, quads and trims in about a
 second, the trims' readbacks a steady offset above), the mirrors take up their backlash, the screens' actuators take
 5 s in and 2.5 s out, and the camera takes a frame every 0.5 s of the twin's beam at the selected screen. The twin runs a
-new setting in 5-30 s; meanwhile the frames show its latest beam, and `TWIN:BEAM:CURRENT` says which a frame is, for a
+new setting in 1-2 s at the default 500 macroparticles (longer with `--particles`); meanwhile the frames show its latest beam, and `TWIN:BEAM:CURRENT` says which a frame is, for a
 client to wait on (awa_tools' `frame_ready_pv`). A client needs only the IOC's address (`EPICS_CA_ADDR_LIST`) and
 `EPICS_CA_MAX_ARRAY_BYTES` of at least 10 MB.
 
@@ -279,8 +285,31 @@ misalignments:
 rotated from their places, `{element: {dx_mm, dy_mm, dz_mm, roll_mrad, pitch_mrad, yaw_mrad}}`, any left out 0, for
 testing a correction or a calibration against a machine with known errors: any element of the twin but the gun (its
 tilt and the laser's offset are knobs), `dz_mm` being an error in the drifts' lengths either side; checked on a quad, a
-linac solenoid and a linac. Zone 1's are rotated about their entrance (RF-Track's Volume), zone 2's as RF-Track's
-Lattice offsets them.
+linac solenoid and a linac. Zone 1's are rotated about their entrance (RF-Track's Volume), zone 2's about their
+centre (RF-Track's `Lattice.append()`, as AWA's own zone 2 places its elements).
+
+### Demo notebooks
+
+`notebooks/` has three, each starting its own virtual accelerator (on port 5084, this host only; `va_demo.py`) and
+driving it with awa_tools as AWA's notebooks drive the machine, saved with their outputs (as HTML in `reports/va/`,
+`jupyter nbconvert --to html --output-dir reports/va notebooks/va_*.ipynb` after a run):
+
+| Notebook | What it shows |
+|---|---|
+| `va_1_start_and_look.ipynb` | start on a 2026-12-03 state; the magnets; a screen in, its frame, a trim stepped, the screen out |
+| `va_2_errors_and_centering.ipynb` | zone 1 solenoids moved off the axis and trims off zero, then AWA's `center_beam_on_screen()` on DYG1-DYG3 |
+| `va_3_misaligned_quads.ipynb` | QDZ2004-QDZ2007 moved off the axis, quad scans on DYG5, beam-based alignment of QDZ2004 with XCZ/YCZ2001 |
+
+They run in awa_tools' environment: in an awa_tools checkout, `uv sync --extra tutorials`, then
+`.venv/bin/jupyter lab` from `notebooks/` (or `.venv/bin/jupyter nbconvert --execute`). `awa-virtual-accelerator`
+comes from the PATH or `AWA_VA_COMMAND`; the data from `AWA_DATA` (default 2026-12-03's). They take about 2, 15 and 10 minutes on any machine with 4 or more cores (the twin runs one setting at a time; most of the time is waiting for magnets and frames).
+
+Two things a client needs that the machine's notebooks do not show:
+- `va_demo.wait_for_twin()`: the twin takes a second or more to run a setting, where the machine's beam follows its
+  magnets within a frame, so awa_tools' frame reads are held until a frame shows the current beam;
+- a background (`va_demo.background()`, AWA's `take_background()` with the drive laser's shutter closed): without
+  one the camera's level over the YAG pulls awa_tools' centroid toward the YAG's centre, a 3.6 mm move reading as
+  1 mm.
 
 ## Tests
 

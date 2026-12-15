@@ -22,8 +22,8 @@ The machine:
   pulled; nothing reads back where it is (`_Actuator`).
 - **The beam:** the twin's (`Beams`, around a `twin_process.Pool` of `awa_twin.Twin`), at the machine's state
   (`Machine.knobs()`):
-  - each trim kicks with its output current times its kick per ampere from the calibration (`fit.load()`: the twin
-    viewer's default, `trim_calibration_22_source.json`), the laser's offset and the gun's tilt are the calibration's
+  - each trim kicks with its output current times its kick per ampere from the calibration (`fit.load()`: by default
+    the newest calibration of the data's delivery, `fit.for_data()`, as the twin viewer's), the laser's offset and the gun's tilt are the calibration's
     for the starting run (`source`, by its launch group, `hints.launch_group()`), and every trim has the
     calibration's steady steering added (`steering`);
   - the solenoids and quads are as `pv_map.settings()` maps a run file's;
@@ -31,8 +31,9 @@ The machine:
   - the EEX dipole bends the hints' momentum (`hints.eex_p_mev()`; DPZ2001's current is not calibrated);
   - the charge is the starting step's (`start()`);
   - every other knob is as the twin was built;
-  - the elements misaligned by the configuration's `misalignments` (`awa_twin.Twin`'s), if any: a machine with errors
-    a client's correction or a calibration should find.
+  - the elements misaligned by the calibration's fitted offsets (`fit.load()`'s `misalignments`) and the
+    configuration's `misalignments` (`awa_twin.Twin`'s; an element's replaces the calibration's), if any: a machine
+    with errors a client's correction or a calibration should find.
 - **The frame grabber** (`AWANIFG:ImgData`) shows the screen that `AWACamSw:NIFG:Source` selects, one frame every
   `frame_period_s` (`Machine.capture()`):
   - the twin's macroparticles at that screen, moved by the fit's offset and by one shot's jitter (`jitter_mm`);
@@ -40,8 +41,9 @@ The machine:
   - at a data step's counts, level and noise (`synthetic_camera.exposure()`), clipped to the camera's 10 bits;
   - no beam with the shutter closed or the screen out.
 
-  A new setting takes the twin 5-30 s. Until it has run, the frames show the latest beam the twin ran at the screen,
-  so they lag the magnets by the twin's run, where the machine's lag by under a frame. `TWIN:BEAM:CURRENT`
+  A new setting takes the twin 1-2 s at the default 500 macroparticles (`--particles`, longer with more). Until it
+  has run, the frames show the latest beam the twin ran at the screen, so they lag the magnets by the twin's run,
+  where the machine's lag by under a frame. `TWIN:BEAM:CURRENT`
   (`DIAGNOSTIC_PVS`) says which a frame is.
 - **The ICT** (`AWAVXI11ICT:Ch1`): the charge in C, with `charge_jitter`, while the shutter is open.
 - **Every other PV** keeps what is written.
@@ -185,6 +187,12 @@ class Machine(LUMEModel):
         # the starting run's source: the calibration's laser offset and gun tilt (its launch group's, else its run's)
         g = start.get("time") and hints.launch_group(datetime.datetime.fromtimestamp(start["time"]))
         self._source = ((fit_values or {}).get("source") or {}).get(g or start.get("run"), {})
+        if fit_values and not self._source:
+            pkdlog(
+                "{} has no launch for {}: the laser's offset and the gun's tilt nominal",
+                fit_values.get("path", "the fit"),
+                g or start.get("run"),
+            )
         self.reset()
 
     def capture(self) -> bool:
@@ -209,6 +217,11 @@ class Machine(LUMEModel):
             self.frames += 1
             self._diagnostics = {"current": float(c), "frames": float(self.frames), "x_mm": t[0], "y_mm": t[1]}
         return True
+
+    def get(self, names) -> dict:
+        """`LUMEModel.get()` of `names`, any iterable of names: lume-pva's Runner (0.2.1.dev3) asks for
+        `supported_variables` itself, a dict, which lume-base's `get()` refuses (it takes a list only)."""
+        return super().get(list(names))
 
     def knobs(self) -> dict:
         """The twin's knobs for the magnets' outputs now and the klystrons' amplitudes: {variable: value}."""
@@ -465,7 +478,9 @@ def main():
         help="a directory of 3D field maps (utils/field_maps_3d.py's): the gun from AWA's 3D map (default the 1D map)",
     )
     p.add_argument(
-        "--fit", default=str(_default_fit()), help="a calibration or `trim_fit` JSON file (default %(default)s)"
+        "--fit",
+        help="a calibration or `trim_fit` JSON file (default the newest calibration of the data's delivery, "
+        + "fit.for_data())",
     )
     p.add_argument("--particles", type=int, default=500, help="the twin's macroparticles (default %(default)s)")
     p.add_argument(
@@ -501,7 +516,10 @@ def main():
     for x in a.set:
         d, v = x.split("=", 1)
         s["magnets"][d] = float(v)
-    m = c["misalignments"]
+    f = fit.load(a.fit or fit.for_data(a.data))
+    pkdlog("calibration: {}", f["path"])
+    # the calibration's fitted offsets, then the configuration's (a machine with errors), which replace an element's
+    m = {**(f.get("misalignments") or {}), **c["misalignments"]}
     if m:
         pkdlog("misaligned: {}", m)
     pkdlog("building the twin (a minute or more)")
@@ -516,7 +534,7 @@ def main():
         },
         spare=False,
     )
-    serve(Machine(a.yaml_dir, Beams(t), s, fit_values=fit.load(a.fit), seed=a.seed, config=c))
+    serve(Machine(a.yaml_dir, Beams(t), s, fit_values=f, seed=a.seed, config=c))
 
 
 def serve(machine: Machine) -> None:
@@ -655,10 +673,6 @@ def _carried(datasets: dict, time: float) -> dict:
                 for k, v in _magnets(scans.read(s)).items():
                     h.setdefault(k, []).append((s.time, v))
     return {k: max(v)[1] for k, v in h.items()}
-
-
-def _default_fit() -> pathlib.Path:
-    return pathlib.Path(__file__).resolve().parent.parent / "fits" / "trim_calibration_22_source.json"
 
 
 def _exposure(steps: list) -> dict:

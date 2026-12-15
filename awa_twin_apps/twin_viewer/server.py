@@ -68,10 +68,6 @@ BIN_SCOTT = 3.5
 # the twin a request runs if it does not say (`MODES`)
 DEFAULT_MODE = "quick"
 DEFAULT_PORT = 8070
-# The fit the viewer starts with.
-FIT = (
-    pathlib.Path(__file__).resolve().parent.parent / "fits" / "trim_calibration_22_source.json"
-)
 # The twin's variables an edit may set (a trim's: its setpoint's kick, `KICK_PARTS`).
 EDIT_KNOBS = tuple(awa_twin.KNOBS)
 # The parts of a trim's kick an edit may set besides its setpoint's (`<knob>.<part>`, e.g. `DT1_strength_x.steering`):
@@ -567,9 +563,9 @@ def main():
     )
     p.add_argument(
         "--fit",
-        default=str(FIT),
         help="a calibration file (fits/; or an old `trim_fit` file): the trim kick per ampere every step is run with and each "
-        "screen's offset, added to the twin's position (default %(default)s; 'none' for neither)",
+        "screen's offset, added to the twin's position (default the newest calibration of the data's delivery, "
+        "fit.for_data(); 'none' for neither)",
     )
     p.add_argument("--particles", type=int, default=PARTICLES, help="the standard twin's (default %(default)s)")
     p.add_argument(
@@ -618,6 +614,12 @@ def main():
         flush=True,
     )
     global VIEWER
+    if a.fit is None:
+        a.fit = str(fit.for_data(a.data))
+        print(f"calibration: {a.fit}", flush=True)
+    f = None if a.fit == "none" else fit.load(a.fit)
+    # the calibration's fitted offsets, the twin's elements moved by them (every twin of the viewer's)
+    m = (f or {}).get("misalignments") or {}
 
     def _builder(name, particles):
         def _build():
@@ -629,6 +631,7 @@ def main():
                     "threads": a.threads,
                     "aperture_mm": a.aperture_mm,
                     "field_maps_3d": a.field_maps_3d,
+                    "misalignments": m,
                 }
             )
 
@@ -640,7 +643,7 @@ def main():
         a.data,
         # built when first asked for if there is a quick twin to start with (the slow one always)
         standard if not a.no_quick else standard(),
-        fit_values=None if a.fit == "none" else fit.load(a.fit),
+        fit_values=f,
         quick=(
             None
             if a.no_quick
@@ -652,6 +655,7 @@ def main():
                     "aperture_mm": a.aperture_mm,
                     "field_maps_3d": a.field_maps_3d,
                     "space_charge": QUICK_SPACE_CHARGE,
+                    "misalignments": m,
                 }
             )
         ),
@@ -687,11 +691,13 @@ def _carried(history: list, time: float) -> float | None:
 
 
 def _charge(measured: dict) -> float | None:
-    """The beam charge [pC] a step logged (the mean of its shots), or None."""
+    """The beam charge [pC] a step logged (the mean of its shots) times the hints' scale of the ICT's
+    (`hints.charge_scale()`, as the twin runs it), or None."""
     q = measured["logged"].get(
         pv_map.CHARGE_PV, measured["logged"].get(pv_map.RUN_CHARGE)
     )
-    return None if q is None else round(q * pv_map.CHARGE_PC_PER_UNIT, 6)
+    s = hints.charge_scale(datetime.datetime.fromtimestamp(measured["time"]))
+    return None if q is None else round(q * pv_map.CHARGE_PC_PER_UNIT * s, 6)
 
 
 def _clean(value):
@@ -816,12 +822,15 @@ def _kick_part(key: str) -> bool:
     return p in KICK_PARTS and k in EDIT_KNOBS and "_strength_" in k
 
 
-def _logged(knob: str, value: float | None) -> float | None:
-    """The logged value of `knob`, whose twin value is `value` (`pv_map.settings()`'s): a solenoid's current with
-    its calibration (`pv_map.solenoid_current()`) taken back out, a trim's setpoint [A] (its kick at
+def _logged(knob: str, value: float | None, saved: datetime.datetime) -> float | None:
+    """The logged value of `knob`, whose twin value is `value` (`pv_map.settings()`'s) at a step saved at `saved`: a
+    solenoid's current with its calibration (`pv_map.solenoid_current()`) taken back out, the charge the ICT's (the
+    hints' scale, `hints.charge_scale()`, taken back out), a trim's setpoint [A] (its kick at
     `pv_map.TRIM_T_MM_PER_A`)."""
     if value is None:
         return value
+    if knob == awa_twin.CHARGE_KNOB:
+        return value / hints.charge_scale(saved)
     if "_strength_" in knob:
         return value / pv_map.TRIM_T_MM_PER_A
     if not knob.endswith("_current"):
@@ -1144,7 +1153,7 @@ def _settings(
             "key": k,
             "device": devices.get(k),
             "unit": unit,
-            "logged": _logged(k, m["currents"].get(k, carried.get(k))),
+            "logged": _logged(k, m["currents"].get(k, carried.get(k)), datetime.datetime.fromtimestamp(m["time"])),
             "logged_from": "previous" if k in carried and k not in m["currents"] else None,
             "logged_unit": "A" if k in trims["gains"] else unit,
             "twin": ran.get(k, defaults[k]) if k in trims["parts"] else edits.get(k, ran.get(k, defaults[k])),
