@@ -382,7 +382,7 @@ def test_http():
         with urllib.request.urlopen(u + "/") as r:
             pkunit.pkeq(200, r.status)
             pkunit.pkre("text/html", r.headers["Content-Type"])
-            pkunit.pkre("AWA twin viewer", r.read().decode())
+            pkunit.pkre("AWA Virtual Accelerator", r.read().decode())
         with urllib.request.urlopen(u + "/app.js") as r:
             pkunit.pkre("javascript", r.headers["Content-Type"])
         pkunit.pkeq(404, _get("/../server.py")[0])

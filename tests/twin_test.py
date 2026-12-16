@@ -355,6 +355,8 @@ def test_twin_run():
     pkunit.pkeq(("corrector", "screen"), (k["DT8"], k["YAG5"]))
     pkunit.pkok(z["YAG4"] < z["DT8"] < z["YAG5"], "{}", z)
     pkunit.pkok(all(x["width_m"] > 0 for x in e), "{}", e)
+    # a field map where its field is, as the layout places it (L1's at 1.18 m, its file starts at 0.58)
+    pkunit.pkok(abs(z["L1"] - 1.18) < 1e-3, "{}", z)
     d = t.defaults()
     pkunit.pkeq(list(twin.KNOBS), list(d))
     pkunit.pkeq(

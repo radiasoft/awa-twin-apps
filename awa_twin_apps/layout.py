@@ -5,6 +5,10 @@
 kind=..., ...)`. They are read here as syntax trees (nothing is run, so RF-Track is not needed):
 only the keyword arguments that are literals are kept.
 
+A field map's (the gun's, a linac's, a solenoid's) `elemedge` is where its file starts, which is
+0.3-0.75 m before its field (the files include long fringes): it is placed and drawn where its
+field is (`_field()`), as RF-Track's tracking places it.
+
 :copyright: Copyright (c) 2026 RadiaSoft LLC.  All Rights Reserved.
 :license: http://www.apache.org/licenses/LICENSE-2.0.html
 """
@@ -14,8 +18,10 @@ from __future__ import annotations
 import ast
 import pathlib
 
-# The element's drawn width [m] where the source gives none (a field map's length is in its file).
+# The element's drawn width [m] where the source gives none and it has no field map (`_field()`)
 WIDTHS = {"cavity": 0.3, "screen": 0.05, "solenoid": 0.15}
+# A field map's drawn extent: where its on-axis field is over this fraction of its peak (`_field()`)
+FIELD_FRACTION = 0.05
 # The source's `kind` to the schematic's; drifts are left out.
 _KINDS = {
     "cavity_fieldmap": "cavity",
@@ -33,7 +39,8 @@ def elements(twin_dir: pathlib.Path) -> list:
 
     Zone 1's `elemedge` is the position from the cathode [m]. Zone 2's is from its start, which is
     zone 1's YAG4 (POSIT: the generated zone 2 script begins with the drift from YAG4 to DT8, and
-    the twin chains the zones at the YAG4 screen).
+    the twin chains the zones at the YAG4 screen). A field map's `z_m` is its field's centre and
+    `width_m` its field's extent (`_field()`); any other element's `z_m` is its `elemedge`.
 
     Raises:
         ValueError: a source file is missing or has no `ELEMENTS`, or zone 1 has no YAG4
@@ -46,6 +53,25 @@ def elements(twin_dir: pathlib.Path) -> list:
     for e in two:
         e["z_m"] += start
     return sorted(one + two, key=lambda e: e["z_m"])
+
+
+def _field(path: pathlib.Path) -> tuple:
+    """(the centre [m] from the map's start, the extent [m]) of the field of the field map at `path` (two columns, s
+    and the on-axis field): where its magnitude is over `FIELD_FRACTION` of its peak. The centre of SolM's is its
+    field's peak, of a linac's the centre of its cells.
+
+    Raises:
+        ValueError: no file at `path`
+    """
+    import numpy
+
+    if not path.is_file():
+        raise ValueError(f"no field map: {path}")
+    t = numpy.loadtxt(path)
+    s = t[:, 0] - t[0, 0]
+    b = numpy.abs(t[:, 1])
+    s = s[b > FIELD_FRACTION * b.max()]
+    return float((s.min() + s.max()) / 2), float(s.max() - s.min())
 
 
 def _read(path: pathlib.Path, zone: int) -> list:
@@ -65,16 +91,14 @@ def _read(path: pathlib.Path, zone: int) -> list:
     for c in n.value.elts:
         s = {k.arg: ast.literal_eval(k.value) for k in c.keywords if _literal(k.value)}
         k = _KINDS.get(s.get("kind"))
-        if k:
-            res.append(
-                {
-                    "name": s["name"],
-                    "kind": k,
-                    "zone": zone,
-                    "z_m": float(s["elemedge"]),
-                    "width_m": WIDTHS.get(k) or float(s["l"]),
-                }
-            )
+        if not k:
+            continue
+        z = float(s["elemedge"])
+        if "file" in s:
+            c, w = _field(path.parent / f"{path.stem.removesuffix('_source')}_lib" / s["file"])
+            res.append({"name": s["name"], "kind": k, "zone": zone, "z_m": z + c, "width_m": w})
+        else:
+            res.append({"name": s["name"], "kind": k, "zone": zone, "z_m": z, "width_m": WIDTHS.get(k) or float(s["l"])})
     return res
 
 
