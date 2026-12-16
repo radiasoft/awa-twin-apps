@@ -298,6 +298,10 @@ function drawTables(r) {
     + `${key in state.edits ? ' class="edited"' : ""}`
     + ` aria-label="${escapeHtml(label)}"><span class="unit">${escapeHtml(unit)}</span>`
     + `${part ? `<span class="part muted">${escapeHtml(part)}</span>` : ""}</span>`;
+  // when the step was taken, and whose launch (laser offset, gun tilt) the twin ran it with: a run's own, or a
+  // group's of `hints.yaml` (steps appended to a file later, after the beam moved unlogged)
+  $("step-time").textContent = `Step taken ${r.time}; the laser offset and gun tilt are `
+    + (r.launch ? `the ${r.launch} launch group's (hints.yaml)` : "its run's (the calibration's)");
   $("settings").tBodies[0].innerHTML = r.settings.map((e, i) => {
     // a trim's kick is its parts, each edited on its own, and their sum
     const input = !e.editable ? '<span class="muted">not used by the twin</span>'

@@ -104,6 +104,7 @@ def _step(group: h5py.Group, step: dict, dry_run: bool) -> str:
     """Repairs or marks one entry (`group`) for its `step` of `check_data.check()`; returns what was done."""
     if "stale?" in step["flags"]:
         if not dry_run:
+            # POSIT: starts with beam_image.STALE_REASON
             group.attrs["untrusted"] = "stale? (check_data: its two settings put the beam too near each other to tell)"
             group.attrs["adjusted_by"] = BY
         return "untrusted (stale?)"

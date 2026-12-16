@@ -43,6 +43,14 @@ def test_calibrate_synthetic():
         # within 5%: the priors hold the offsets toward 0 and the gains a little toward the nominal
         pkunit.pkok(abs(c["per_a"][k] / v - 1) < 0.05, f"{k} {c['per_a'][k]} against {v}")
     pkunit.pkok(summary["rms_mm"]["all"] < 0.3, f"rms {summary['rms_mm']}")
+    # each step's miss, and a step 5 mm off (a frame that is not the beam) the worst
+    pkunit.pkeq(len(steps), len(summary["misses_mm"]))
+    steps[7]["position_mm"] = (steps[7]["position_mm"][0] + 5.0, steps[7]["position_mm"][1])
+    _, summary = calibrate.fit(steps, "lsq")
+    w = summary["worst"]
+    pkunit.pkeq(("step 7", steps[7]["screen"]), (w[0]["step"], w[0]["screen"]))
+    pkunit.pkeq(sorted((x["mm"] for x in w), reverse=True), [x["mm"] for x in w])
+    pkunit.pkeq(min(calibrate.WORST_STEPS, len(steps)), len(w))
 
 
 def test_calibrate_tied():

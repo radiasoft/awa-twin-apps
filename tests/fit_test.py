@@ -19,7 +19,7 @@ def test_for_data():
     with pkunit.pkexcept(FileNotFoundError):
         fit.for_data("/x", pkunit.empty_work_dir())
     # the repo's: each day its own
-    pkunit.pkeq("trim_calibration_24_source.json", fit.for_data("/x/2026_12_03_BAX_Centering_and_Phase").name)
+    pkunit.pkeq("trim_calibration_25_source.json", fit.for_data("/x/2026_12_03_BAX_Centering_and_Phase").name)
     pkunit.pkeq("trim_calibration_23_source.json", fit.for_data("/x/2026_11_19_CenteringAndDataCollection").name)
 
 

@@ -157,10 +157,13 @@ FAINT_FRACTION = 0.4
 FAINT_LIGHT_FRACTION = 0.5
 FAINT_PERCENTILE = 75
 FAINT_MIN_STEPS = 3
-# the flags of a step that make it not trusted: nothing to fit a model to (`no beam`, `no fit`, `diffuse`), or a
-# measurement that is not the beam (`edge`, `jump`). `saturated` and `outliers` do not: the first only
-# bounds the size and the second shots were left out of the step's median.
-UNTRUSTED = ("diffuse", "edge", "jump", "no beam", "no fit", "stale?")
+# the flags of a step that make it not trusted: nothing to fit a model to (`no beam`, `no fit`, `diffuse`), a
+# measurement that is not the beam (`edge`, `jump`), or one its file marks untrusted (`marks()`: `marked`, `stale?`).
+# `saturated` and `outliers` do not: the first only bounds the size and the second shots were left out of the step's
+# median.
+UNTRUSTED = ("diffuse", "edge", "jump", "marked", "no beam", "no fit", "stale?")
+# POSIT: utils/fix_data.py's reason for a step check_data could not tell stale starts with this (`marks()`)
+STALE_REASON = "stale?"
 # a step jumps if its beam is this many median widths from the median of its neighbors' (this many on each
 # side) and its width is out of this range of theirs
 JUMP_NEIGHBORS = 2
@@ -587,9 +590,13 @@ def interlace(frame: numpy.ndarray, mask: numpy.ndarray | None) -> dict | None:
 
 
 def marks(metadata: dict) -> list:
-    """The flags a step's file marks it with (`read_step()`'s metadata): `stale?` where utils/fix_data.py left it out
-    (its frame may show the setting before, too near to tell)."""
-    return ["stale?"] if metadata.get("untrusted") else []
+    """The flags a step's file marks it with (`read_step()`'s metadata `untrusted`, utils/fix_data.py's reason): `stale?`
+    where it left the step out as check_data could not tell (its frame may show the setting before, too near to tell),
+    `marked` where it was marked by hand (`fix_data.py --untrusted`: its reason says why)."""
+    u = metadata.get("untrusted")
+    if not u:
+        return []
+    return ["stale?"] if str(u).startswith(STALE_REASON) else ["marked"]
 
 
 def read_step(step: scans.Step) -> scans.StepData:

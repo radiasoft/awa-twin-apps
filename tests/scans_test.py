@@ -145,6 +145,25 @@ def test_read_without_background():
     numpy.testing.assert_array_equal(r.mean, r.images.mean(axis=0))
 
 
+def test_run_values_phase_noise():
+    import numpy
+    from pykern import pkunit
+    from awa_twin_apps import scans
+
+    def a(phase, trim=None):
+        r = {"cavities/G4/phase": numpy.array([phase]), "cavities/G4/amplitude": numpy.array([2560.0])}
+        if trim is not None:
+            r["magnets/XCZ1003/bctrl"] = numpy.array([trim])
+        return r
+
+    # a phase drifting 1.1 deg, the trims each logged in some entries only (an optimizer run): no setting
+    pkunit.pkeq((None, [0.0, 1.0, 2.0]), scans._run_values([a(96.0), a(96.6, 0.1), a(97.1)]))
+    # a phase scan
+    pkunit.pkeq("cavities/G4/phase", scans._run_values([a(80.0), a(100.0), a(120.0)])[0])
+    # a trim in every entry comes first
+    pkunit.pkeq("magnets/XCZ1003/bctrl", scans._run_values([a(80.0, 0.0), a(100.0, 0.5)])[0])
+
+
 def test_sample_data():
     """The AWA sample data, if `$AWA_DATA` names it."""
     import os

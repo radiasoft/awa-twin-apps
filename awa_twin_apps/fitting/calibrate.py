@@ -82,6 +82,9 @@ OFFSET_PRIOR_MM = 1.0
 # YAG5 steps at 20:48, missed by 4-10 mm on DYG5); off, their readbacks read within 0.03.
 QUAD_K1_OFF = 0.05
 STEERING_PRIOR_T_MM = 0.3
+# The steps with the largest misses the summary lists (`worst`): the ones to look at for a frame that is not the beam
+# (a streak, a stale frame) or a jitter, which pull a least-squares fit by their squares
+WORST_STEPS = 10
 
 
 def fit(
@@ -106,7 +109,9 @@ def fit(
     and, if `tied`, `types` {type: [kick per ampere, its standard error]} (a `per_day` type's the latest day's) and
     `days` {type: {day: [kick per ampere, its standard error]}} for the `per_day` types; the summary {method, tied,
     source, seconds, rms_mm (each screen's and all, and each day's), steps, gun_fixed (`gun`, or None), steering_held
-    (`hold_steering`), misaligned, misalign_prior_mm, per_day}.
+    (`hold_steering`), misaligned, misalign_prior_mm, per_day, misses_mm (each step's miss, the twin's position less the
+    camera's [mm] (x, y), by `_label()`), worst (the `WORST_STEPS` largest misses, largest first: {step, screen,
+    miss_mm (x, y), mm (its length)})}.
 
     Raises:
         ValueError: `tied` with `adam`, or `per_day` not `tied`
@@ -122,6 +127,7 @@ def fit(
         r = p.residuals().numpy()[: 2 * len(steps)].reshape(-1, 2)
     scr = numpy.array([s["screen"] for s in steps])
     d = numpy.array([_day(s) for s in steps]) if per_day else None
+    n = numpy.hypot(r[:, 0], r[:, 1])
     summary = {
         "method": method,
         "tied": tied,
@@ -138,6 +144,11 @@ def fit(
             **({} if d is None else {x: float(numpy.sqrt((r[d == x] ** 2).sum(axis=1).mean())) for x in p.days}),
             "all": float(numpy.sqrt((r**2).sum(axis=1).mean())),
         },
+        "misses_mm": {_label(i, s): [float(v) for v in r[i]] for i, s in enumerate(steps)},
+        "worst": [
+            {"step": _label(i, steps[i]), "screen": steps[i]["screen"], "miss_mm": [float(v) for v in r[i]], "mm": float(n[i])}
+            for i in numpy.argsort(-n)[:WORST_STEPS]
+        ],
     }
     return p.calibration(), summary
 
@@ -239,7 +250,8 @@ def main():
             indent=1,
         )
     )
-    print(json.dumps(summary, indent=1))
+    # every step's miss is in the file, too many to print
+    print(json.dumps({k: v for k, v in summary.items() if k != "misses_mm"}, indent=1))
     print(f"wrote {o.out}")
 
 
@@ -442,6 +454,12 @@ def _jacobian(r: torch.Tensor, params: list) -> numpy.ndarray:
     """d`r`/d`params` (a batched backward pass of every residual), (len(r), parameters)."""
     g = torch.autograd.grad(r, params, grad_outputs=torch.eye(len(r), dtype=torch.float64), is_grads_batched=True)
     return torch.cat([a.reshape(len(r), -1) for a in g], dim=1).detach().numpy()
+
+
+def _label(index: int, step: dict) -> str:
+    """`step`'s name in a summary: its dataset and index ("XCZ1001_DYG1_20261203_164044 #4"), else its `index` among
+    the fitted steps (a step made by hand has no dataset)."""
+    return f"{step['scan']} #{step['index']}" if "scan" in step else f"step {index}"
 
 
 def _lsq(p: _Problem, max_steps):

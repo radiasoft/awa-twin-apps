@@ -119,6 +119,17 @@ def test_outliers():
     pkunit.pkeq([False, False], beam_image._outliers([_p(100, 100), _p(200, 100)]))
 
 
+def test_marks():
+    from pykern import pkunit
+
+    from awa_twin_apps import beam_image
+
+    pkunit.pkeq([], beam_image.marks({}))
+    pkunit.pkeq(["stale?"], beam_image.marks({"untrusted": "stale? (check_data: too near to tell)"}))
+    pkunit.pkeq(["marked"], beam_image.marks({"untrusted": "no beam on the frame (a streak, by eye 2026-12-14)"}))
+    pkunit.pkok("marked" in beam_image.UNTRUSTED, "marked is not untrusted")
+
+
 def test_median_and_flags():
     import types
 

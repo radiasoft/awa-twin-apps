@@ -41,6 +41,9 @@ def test_step():
     pkunit.pkeq(1, len(t.calls))
     pkunit.pkeq(200.0, r["value"])
     pkunit.pkeq("SolM", r["scanned"])
+    # when the step was saved, and no launch group outside every hint's span
+    pkunit.pkre(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$", r["time"])
+    pkunit.pkeq(None, r["launch"])
     # the measured image is a 60 x 80 gaussian of sigma 6 (x) and 9 (y) pixels at 0.1 mm
     pkunit.pkok(abs(r["measured"]["rms_x_mm"] / 0.6 - 1) < 0.03, "{}", r["measured"])
     pkunit.pkok(abs(r["measured"]["rms_y_mm"] / 0.9 - 1) < 0.03, "{}", r["measured"])
@@ -382,7 +385,7 @@ def test_http():
         with urllib.request.urlopen(u + "/") as r:
             pkunit.pkeq(200, r.status)
             pkunit.pkre("text/html", r.headers["Content-Type"])
-            pkunit.pkre("AWA Virtual Accelerator", r.read().decode())
+            pkunit.pkre("AWA Twin Viewer", r.read().decode())
         with urllib.request.urlopen(u + "/app.js") as r:
             pkunit.pkre("javascript", r.headers["Content-Type"])
         pkunit.pkeq(404, _get("/../server.py")[0])

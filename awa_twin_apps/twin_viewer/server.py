@@ -1,15 +1,17 @@
 """AWA twin viewer: step through a recorded AWA scan and see the twin's prediction beside the data.
 
 Run `awa-twin-viewer [data directory] [--twin-dir DIR] [--port N]` and open
-http://127.0.0.1:8070. The data directory is required. The twin is
+http://127.0.0.1:8070 (`DEFAULT_PORT`). The data directory is required. The twin is
 the repository's copy of `lume-rftrack`'s `examples/awa-zone-twin` (`awa_twin_apps.twin.TWIN_DIR`) as `awa_twin_apps.twin`
 runs it (zones 1 and 2, and the EEX branch's EYG1): each step's logged settings, the calibration's trims, source (its
-run's laser offset, the gun's tilt) and steering, the rest nominal (the gun at its fitted phase).
+run's laser offset, the gun's tilt) and steering, the rest nominal (the gun at `hints.yaml`'s phase, 50 deg past its
+zero crossing).
 
-Each dataset (`scans.datasets()`) is a scan of a YAG1 solenoid; its steps are the scan's setpoints.
-For a step, the twin is run with the step's logged solenoid currents, and its beam at YAG1 is
-returned beside the camera's image: both are centered on their own beam, at the camera's pixel
-size, with their rms sizes. A step is simulated when it is asked for, and cached.
+Each dataset (`scans.datasets()`) is a scan (a solenoid, trim, quad or cavity phase varied) or a run of steps on one
+screen; its steps are the scan's setpoints. For a step, the twin is run with the step's logged settings
+(`pv_map.settings()`), and its beam at the step's screen is returned beside the camera's image, centered on their own
+beams or on the whole screen, at the camera's pixel size, with their rms sizes. A step is simulated when it is asked
+for, and cached.
 
 A step can be run with edits (`/api/step?...&edits={"SolM_current": 260, "Gun_phid": 5}`): values
 that replace what the twin runs with. The keys are the twin's knobs (`twin.KNOBS`: the cathode
@@ -18,8 +20,8 @@ setpoint's kick), the other part of a trim's kick (`DT1_strength_x.steering`: `K
 the trims' kick per ampere (`trim_T_mm_per_A`) and the camera's pixel size (`pixel_mm`), which scales the measured
 image only. An edited solenoid current
 replaces the logged one at every step, so editing the scanned solenoid makes every step the same;
-a knob not edited is at its nominal value, or the logged one (the solenoid currents and the
-charge). Any other key is refused.
+a knob not edited is at its nominal value, or the logged one (`pv_map.settings()`: the solenoid currents, trims,
+quads, charge, and the linacs of a klystron that is off). Any other key is refused.
 
 A request's `mode` (`MODES`) picks the twin that runs it, each cached apart: `quick` (the page's and the API's default,
 `DEFAULT_MODE`: `QUICK_PARTICLES` macroparticles, `QUICK_SPACE_CHARGE`, a look at a setting in about 20 s), `standard`
@@ -822,15 +824,17 @@ def _kick_part(key: str) -> bool:
     return p in KICK_PARTS and k in EDIT_KNOBS and "_strength_" in k
 
 
-def _logged(knob: str, value: float | None, saved: datetime.datetime) -> float | None:
-    """The logged value of `knob`, whose twin value is `value` (`pv_map.settings()`'s) at a step saved at `saved`: a
-    solenoid's current with its calibration (`pv_map.solenoid_current()`) taken back out, the charge the ICT's (the
-    hints' scale, `hints.charge_scale()`, taken back out), a trim's setpoint [A] (its kick at
-    `pv_map.TRIM_T_MM_PER_A`)."""
+def _logged(knob: str, value: float | None, measured: dict) -> float | None:
+    """The logged value of `knob`, whose twin value is `value` (`pv_map.settings()`'s) at the step `measured`: a
+    solenoid's current with its calibration (`pv_map.solenoid_current()`) taken back out, the charge the ICT's [pC]
+    (its reading, not rounded as the twin's is; where the step logged none, `value` with the hints' scale,
+    `hints.charge_scale()`, taken back out), a trim's setpoint [A] (its kick at `pv_map.TRIM_T_MM_PER_A`)."""
     if value is None:
         return value
     if knob == awa_twin.CHARGE_KNOB:
-        return value / hints.charge_scale(saved)
+        q = _charge(measured)
+        s = hints.charge_scale(datetime.datetime.fromtimestamp(measured["time"]))
+        return (value if q is None else q) / s
     if "_strength_" in knob:
         return value / pv_map.TRIM_T_MM_PER_A
     if not knob.endswith("_current"):
@@ -955,7 +959,9 @@ def _result(
     """The step's measured image and numbers, the twin's with the step's currents, its run's `source` (the twin's laser
     offset and gun tilt knobs, `Viewer._source()`), the calibration's steering (`fit_values`' `steering`, added to every
     trim's), the `hinted` knobs in place of what it logged (`Viewer._hinted()`) and
-    `edits`, its image in bins of at most `bin_pixels` of the shown image's (`_bins()`), and the settings table."""
+    `edits`, its image in bins of at most `bin_pixels` of the shown image's (`_bins()`), and the settings table, with
+    the step's `time` (when it was saved, ISO, local) and `launch` (the launch group whose `source` it ran with,
+    `hints.launch_group()`, None if its run's own)."""
     m = _image(d["steps"][index])
     # POSIT: a run file's steps may be on several screens (a centering run's): the step's camera is its own
     # (`preprocess.measure()`'s `twin_screen`), as the trims' fit takes it (`fitting.steps`)
@@ -1046,8 +1052,11 @@ def _result(
             },
         }
         frame = "beam"
+    t = datetime.datetime.fromtimestamp(m["time"])
     return {
         "value": m["value"],
+        "time": t.isoformat(sep=" ", timespec="seconds"),
+        "launch": hints.launch_group(t),
         "scanned": d["scanned"],
         "shots": m["shots"],
         "display_pixel_mm": pixel * k,
@@ -1139,6 +1148,13 @@ def _settings(
     def _note(k, note):
         if k in hinted:
             note = "; ".join(x for x in (note, "the hints' (hints.yaml), in place of the logged") if x)
+        if k == awa_twin.CHARGE_KNOB:
+            s = hints.charge_scale(datetime.datetime.fromtimestamp(m["time"]))
+            note = "; ".join(
+                x for x in (note, f"x {s:g} (hints.yaml)" if s != 1.0 else "", f"to the nearest {pv_map.RUN_CHARGE_STEP_PC:g} pC") if x
+            )
+        if k.endswith("_current") and (s := pv_map.solenoid_scale(k.removesuffix("_current"))) != 1.0:
+            note = "; ".join(x for x in (note, f"the logged current x {s:g} (hints.yaml)") if x)
         if k in trims["gains"]:
             g = trims["gains"][k]
             note = "; ".join(x for x in (note, f"setpoint kick: {g[0]:.3f} T*mm/A ({g[1]}) x the setpoint") if x)
@@ -1153,7 +1169,7 @@ def _settings(
             "key": k,
             "device": devices.get(k),
             "unit": unit,
-            "logged": _logged(k, m["currents"].get(k, carried.get(k)), datetime.datetime.fromtimestamp(m["time"])),
+            "logged": _logged(k, m["currents"].get(k, carried.get(k)), m),
             "logged_from": "previous" if k in carried and k not in m["currents"] else None,
             "logged_unit": "A" if k in trims["gains"] else unit,
             "twin": ran.get(k, defaults[k]) if k in trims["parts"] else edits.get(k, ran.get(k, defaults[k])),
@@ -1270,7 +1286,7 @@ def _unused_note(key: str) -> str:
     """Why the twin does not use a logged entry, where it is not plain: a klystron's LLRF readbacks (the linacs'
     amplitudes are used, to turn them off: they are not unused)."""
     p = key.split("/")
-    if len(p) != 3 or p[0] != "cavities" or p[1] not in pv_map.KLYSTRONS:
+    if len(p) != 3 or p[0] != "cavities" or p[1] not in pv_map.KLYSTRONS or p[2] not in ("amplitude", "phase"):
         return ""
     return "not calibrated to the twin's " + ("phase" if p[2] == "phase" else "field")
 

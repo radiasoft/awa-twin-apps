@@ -56,7 +56,11 @@ def _run_scanned(step: scans.Step) -> str | None:
         return pv_map.RUN_CAVITIES.get(d)
     if d in pv_map.RUN_SOLENOIDS:
         return pv_map.RUN_SOLENOIDS[d]
-    return pv_map.RUN_TRIMS[d].split("_")[0] if d in pv_map.RUN_TRIMS else None
+    # a trim's knob is `<trim>_strength_<plane>`, a quad's `<quad>_K1`: the element is before the first "_"
+    for m in (pv_map.RUN_TRIMS, pv_map.RUN_QUADS):
+        if d in m:
+            return m[d].split("_")[0]
+    return None
 
 
 def _scanned(steps: list) -> str:

@@ -102,7 +102,7 @@ awa-image-viewer $D --port 8002
 awa-data-viewer $D --port 8008
 
 # the twin, one day at a time, each with its day's newest calibration (fits/README.md; --fit for another)
-awa-twin-viewer $DEC --port 8010      # calibration 24
+awa-twin-viewer $DEC --port 8010      # calibration 25
 awa-twin-viewer $NOV --port 8010      # calibration 23
 
 # the virtual accelerator (its default starting run is 2026-11-19's; the calibration the data's, 23), the 3D gun optional

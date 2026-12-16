@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AWA Virtual Accelerator</title>
+<title>AWA Twin Viewer</title>
 <link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
 </head>
 <body>
 <header>
-  <h1>AWA Virtual Accelerator</h1>
+  <h1>AWA Twin Viewer</h1>
   <span id="status" role="status"></span>
 </header>
 <main>
   <section class="synoptic" aria-label="Beamline synoptic">
-    <h2>Beamline <span class="muted">(zones 1 and 2, to scale; the scanned solenoid is outlined; below an element are the twin's solenoid currents and any knob you have edited)</span></h2>
+    <h2>Beamline <span class="muted">(zones 1 and 2, to scale; the scanned element (a solenoid, trim, quad or cavity) is outlined, the camera's screen dashed; below an element are the twin's solenoid currents and any knob you have edited)</span></h2>
     <ul class="legend muted" aria-label="Element kinds">
       <li><i class="swatch cavity"></i>cavity</li>
       <li><i class="swatch solenoid"></i>solenoid</li>
@@ -54,12 +54,13 @@
   </section>
 
   <section id="curve-section" aria-label="Beam position against the scanned setting" hidden>
-    <h2>Position against the setting <span class="muted">(measured from the YAG's center, the twin's from its axis; the twin's points fill in as it is run)</span></h2>
+    <h2>Position against the setting <span class="muted">(measured from the YAG's center, the twin's from its axis plus the screen's fitted offset; the twin's points fill in as it is run)</span></h2>
     <div class="plot" id="plot-curve"></div>
   </section>
 
   <section class="settings" aria-label="Settings">
     <h2>Settings <span class="muted">(edit a value the twin ran with and press Enter to rerun it; edits stay as you move through steps and datasets)</span></h2>
+    <p class="muted" id="step-time"></p>
     <table id="settings"><thead><tr><th>Setting</th><th>Logged</th><th>Twin ran with</th><th></th></tr></thead><tbody></tbody></table>
   </section>
 </main>
