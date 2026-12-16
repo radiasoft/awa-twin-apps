@@ -434,9 +434,6 @@ async function init() {
   $("mode").value = state.mode;
   $("mode").addEventListener("change", () => { state.mode = $("mode").value; loadStep(); });
   state.edits = u.edits;
-  $("source").textContent = `Twin: the AWA twin (lattices/rftrack/twin, zones 1 and 2) at each step's logged settings and the calibration's`
-    + ` trims, source (the run's laser offset, the gun's tilt) and steering, the rest nominal (the gun at its fitted phase)`
-    + `${v.particles ? `, ${v.particles} macroparticles` : ""}. Data: ${v.data}`;
   // a dataset whose camera has no twin screen is listed but not selectable (EYG1's is the EEX branch, `twin._eex()`)
   $("dataset").innerHTML = v.datasets
     .map((d) => `<option value="${escapeHtml(d.scan)}"${d.screen ? "" : " disabled"}>${escapeHtml(d.title)} (${d.steps})${d.screen ? "" : " (no twin screen)"}</option>`)

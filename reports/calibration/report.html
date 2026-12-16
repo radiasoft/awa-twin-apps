@@ -43,7 +43,8 @@ runs (<code>example-data2</code>). Sources: <code>awa_twin_apps/pv_map.py</code>
 
 <figure><img src="beamline.png" alt="The beamline with each element colored by how the twin uses its recording">
 <figcaption>Each element of the twin's beamline (zones 1 and 2, and EYG1 in the EEX branch) colored by how the twin
-uses its recorded setting. The tables below give each one's numbers and evidence.</figcaption></figure>
+uses its recorded setting. A field map (the gun, the linacs, the solenoids) is drawn over its field (where it is over
+5% of its peak). The tables below give each one's numbers and evidence.</figcaption></figure>
 
 <h2><span class="chip" style="background:var(--asis)"></span>Recorded, used as logged</h2>
 <p>The logged value goes into the twin with no fitted change (a unit conversion at most).</p>
@@ -110,8 +111,7 @@ peak), a screen's its plane, a zone 1 trim's its entrance (its kick is put at it
 and awa_tools' YAML are kept for comparison only (<code>make_zone1.py</code> builds OPAL or Impact-T at either);
 neither is known to be authoritative, and AWA has not said which is right.</p>
 <figure><img src="positions.png" alt="Each element's position in awa_tools' YAML and AWA's OPAL lattice less the twin's">
-<figcaption>How far the other sources put each element from where the twin does. Labelled: the differences of 5 cm or
-more against the YAML.</figcaption></figure>
+<figcaption>How far the other sources put each element from where the twin does, each element labelled.</figcaption></figure>
 <div class="scroll"><table>
 <tr><th>Element</th><th>Kind</th><th>Twin (RF-Track) [m]</th><th>OPAL [m]</th><th>YAML [m]</th><th>OPAL &minus; twin [cm]</th><th>YAML &minus; twin [cm]</th><th>Notes</th></tr>
 <tr class="big"><td>SolM</td><td>solenoid</td><td class="num">0.302</td><td class="num">0.310</td><td class="num">0.246</td><td class="num">+0.8</td><td class="num">-5.6</td><td>its field's peak in RF-Track and OPAL; the YAML's meaning not stated</td></tr>

@@ -218,7 +218,8 @@ _KINDS = {
     "Static_Magnetic_FieldMap_1d": "solenoid",
 }
 # The drawn width [m] of a cavity, solenoid or screen (a field map's length includes its fringe
-# field); every other kind is drawn at the element's length.
+# field: `Twin.elements()` draws the twin's own at its field's extent); every other kind is drawn at the element's
+# length.
 _WIDTHS = {"cavity": 0.3, "screen": 0.05, "solenoid": 0.15}
 
 
@@ -352,10 +353,17 @@ class Twin:
 
     def elements(self) -> list:
         """The drawn elements of both zones' beamlines (see `elements()`), in order of position: zone 2's (a Lattice,
-        whose elements are not placed) at their positions from the cathode (`positions()`)."""
+        whose elements are not placed) at their positions from the cathode (`positions()`), and a field map (a cavity,
+        a solenoid) where its field is, as `layout.elements()` places it (RF-Track's placement is its file's start,
+        0.3-0.75 m before its field)."""
         p = self.positions()
+        f = {e["name"]: e for e in layout.elements(self._path) if e["kind"] in ("cavity", "solenoid")}
         two = [{**e, "z_m": p[e["name"]]} for e in elements(self._zone2.simulator.beamline) if e["name"] in p]
-        return sorted(elements(self._zone1.simulator.beamline) + two, key=lambda x: x["z_m"])
+        one = [
+            {**e, "z_m": f[e["name"]]["z_m"], "width_m": f[e["name"]]["width_m"]} if e["name"] in f else e
+            for e in elements(self._zone1.simulator.beamline)
+        ]
+        return sorted(one + two, key=lambda x: x["z_m"])
 
     def handover(self, values: dict, z_m: float) -> tuple:
         """(the beam at `z_m` [m] from the cathode as `codes.beam.Particles`: each macroparticle's x, y [m], momenta
