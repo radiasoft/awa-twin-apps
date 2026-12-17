@@ -95,10 +95,22 @@ def _read(path: pathlib.Path, zone: int) -> list:
             continue
         z = float(s["elemedge"])
         if "file" in s:
-            c, w = _field(path.parent / f"{path.stem.removesuffix('_source')}_lib" / s["file"])
-            res.append({"name": s["name"], "kind": k, "zone": zone, "z_m": z + c, "width_m": w})
+            c, w = _field(
+                path.parent / f"{path.stem.removesuffix('_source')}_lib" / s["file"]
+            )
+            res.append(
+                {"name": s["name"], "kind": k, "zone": zone, "z_m": z + c, "width_m": w}
+            )
         else:
-            res.append({"name": s["name"], "kind": k, "zone": zone, "z_m": z, "width_m": WIDTHS.get(k) or float(s["l"])})
+            res.append(
+                {
+                    "name": s["name"],
+                    "kind": k,
+                    "zone": zone,
+                    "z_m": z,
+                    "width_m": WIDTHS.get(k) or float(s["l"]),
+                }
+            )
     return res
 
 

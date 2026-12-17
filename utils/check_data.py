@@ -81,7 +81,9 @@ def report(checked: dict) -> str:
     return "\n".join(out)
 
 
-def stale_labels(current: numpy.ndarray, before: numpy.ndarray, position: numpy.ndarray) -> tuple:
+def stale_labels(
+    current: numpy.ndarray, before: numpy.ndarray, position: numpy.ndarray
+) -> tuple:
     """(stale, ambiguous), booleans per step, of steps with trims `current` (steps, trims), the setting before
     `before` (the same shape) and the beam's `position` (steps, 2) [mm].
 
@@ -93,7 +95,9 @@ def stale_labels(current: numpy.ndarray, before: numpy.ndarray, position: numpy.
     c, b = numpy.hstack([current, one]), numpy.hstack([before, one])
     stale = numpy.zeros(len(current), bool)
     for _ in range(LABEL_ROUNDS):
-        k = numpy.linalg.lstsq(numpy.where(stale[:, None], b, c), position, rcond=None)[0]
+        k = numpy.linalg.lstsq(numpy.where(stale[:, None], b, c), position, rcond=None)[
+            0
+        ]
         ec = numpy.hypot(*(position - c @ k).T)
         eb = numpy.hypot(*(position - b @ k).T)
         moved = numpy.hypot(*((c - b) @ k).T)
@@ -128,16 +132,25 @@ def _dataset(name: str, steps: list, store: preprocess.Store) -> dict:
         r = beam_image.read_step(s)
         m = beam_image.screen_mask(r.mean.shape, r.metadata)
         f = list(trust[i]["flags"]) if trust else []
-        if r.background is not None and not beam_image._background_usable(r.images.mean(axis=0), r.background, m)[0]:
+        if (
+            r.background is not None
+            and not beam_image._background_usable(
+                r.images.mean(axis=0), r.background, m
+            )[0]
+        ):
             f.append("background holds beam")
         if any(numpy.array_equal(r.images[0], x) for x in r.images[1:]) or (
             last is not None and numpy.array_equal(r.images[0], last)
         ):
             f.append("repeated frame")
         last = r.images[-1]
-        if "saturated" not in f and (
-            (r.images >= beam_image.SATURATED_COUNTS).sum(axis=(1, 2)) > beam_image.SATURATED_PIXELS
-        ).any():
+        if (
+            "saturated" not in f
+            and (
+                (r.images >= beam_image.SATURATED_COUNTS).sum(axis=(1, 2))
+                > beam_image.SATURATED_PIXELS
+            ).any()
+        ):
             f.append("saturated")
         interlaced += bool(beam_image.interlace(r.images.mean(axis=0), m))
         p = t["steps"][i]["position_mm"]
@@ -165,12 +178,15 @@ def _dataset(name: str, steps: list, store: preprocess.Store) -> dict:
 
 def _groups(checked: dict) -> list:
     """The run files' steps to label together: those of the same screen and trims (the ones a file varies), files
-    no more than `GROUP_GAP_S` apart, in time order; each (the trims varied, the steps)."""
+    no more than `GROUP_GAP_S` apart, in time order; each (the trims varied, the steps).
+    """
     files = []
     for x in checked.values():
         s = [q for q in x["steps"] if q["entry"]]
         if s:
-            v = sorted(k for k in s[0]["setting"] if len({q["setting"].get(k) for q in s}) > 1)
+            v = sorted(
+                k for k in s[0]["setting"] if len({q["setting"].get(k) for q in s}) > 1
+            )
             files.append((s[0]["time"], s[-1]["time"], s[0]["screen"], v, s))
     files.sort(key=lambda f: f[0])
     res = []
@@ -179,7 +195,10 @@ def _groups(checked: dict) -> list:
         if (
             g
             and g["key"] == (f[2], f[3])
-            and (datetime.datetime.fromisoformat(f[0]) - datetime.datetime.fromisoformat(g["end"])).total_seconds()
+            and (
+                datetime.datetime.fromisoformat(f[0])
+                - datetime.datetime.fromisoformat(g["end"])
+            ).total_seconds()
             <= GROUP_GAP_S
         ):
             g["steps"] += f[4]
@@ -191,7 +210,10 @@ def _groups(checked: dict) -> list:
 
 def _stale(checked: dict) -> None:
     """Adds `stale` (and `stale?`) to the run files' steps' flags, and `before`, the setting a stale frame shows."""
-    every = sorted((q for x in checked.values() for q in x["steps"] if q["entry"]), key=lambda q: q["time"])
+    every = sorted(
+        (q for x in checked.values() for q in x["steps"] if q["entry"]),
+        key=lambda q: q["time"],
+    )
     for k, g in _groups(checked):
         rows = []
         for q in g:
@@ -199,13 +221,17 @@ def _stale(checked: dict) -> None:
             if q["position_mm"] is None or any(j not in q["setting"] for j in k):
                 continue
             b = _before(q, every)
-            rows.append((q, [q["setting"][j] for j in k], [b["setting"][j] for j in k], b))
+            rows.append(
+                (q, [q["setting"][j] for j in k], [b["setting"][j] for j in k], b)
+            )
         if len(rows) < MIN_GROUP_STEPS:
             continue
         stale, amb = stale_labels(
             numpy.array([r[1] for r in rows]),
             numpy.array([r[2] for r in rows]),
-            numpy.array([[r[0]["position_mm"]["x"], r[0]["position_mm"]["y"]] for r in rows]),
+            numpy.array(
+                [[r[0]["position_mm"]["x"], r[0]["position_mm"]["y"]] for r in rows]
+            ),
         )
         for r, s, a in zip(rows, stale, amb):
             if a:
@@ -220,7 +246,9 @@ def _trims(readbacks: dict, pv: str) -> dict:
     return {
         k.split("/")[1]: float(numpy.mean(v))
         for k, v in readbacks.items()
-        if k.startswith("magnets/") and k.endswith("/" + pv) and k.split("/")[1][1:3] == "CZ"
+        if k.startswith("magnets/")
+        and k.endswith("/" + pv)
+        and k.split("/")[1][1:3] == "CZ"
     }
 
 

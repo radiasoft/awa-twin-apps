@@ -61,7 +61,9 @@ def test_datasets_runs():
     pkunit.pkeq([0.0, 2.0], [s.value for s in res["run_b (Y scan)"]])
     # run files of the same stem (each BAX run's bax.h5) are named by their directories, but for the data's own
     for n in ("rep0", "rep1"):
-        d.join(n, "run_b.h5").write_binary(d.join("run_b.h5").read_binary(), ensure=True)
+        d.join(n, "run_b.h5").write_binary(
+            d.join("run_b.h5").read_binary(), ensure=True
+        )
     pkunit.pkeq(
         [
             "rep0 (X scan)",
@@ -145,6 +147,34 @@ def test_read_without_background():
     numpy.testing.assert_array_equal(r.mean, r.images.mean(axis=0))
 
 
+def test_run_values_phase_noise():
+    import numpy
+    from pykern import pkunit
+    from awa_twin_apps import scans
+
+    def a(phase, trim=None):
+        r = {
+            "cavities/G4/phase": numpy.array([phase]),
+            "cavities/G4/amplitude": numpy.array([2560.0]),
+        }
+        if trim is not None:
+            r["magnets/XCZ1003/bctrl"] = numpy.array([trim])
+        return r
+
+    # a phase drifting 1.1 deg, the trims each logged in some entries only (an optimizer run): no setting
+    pkunit.pkeq(
+        (None, [0.0, 1.0, 2.0]), scans._run_values([a(96.0), a(96.6, 0.1), a(97.1)])
+    )
+    # a phase scan
+    pkunit.pkeq(
+        "cavities/G4/phase", scans._run_values([a(80.0), a(100.0), a(120.0)])[0]
+    )
+    # a trim in every entry comes first
+    pkunit.pkeq(
+        "magnets/XCZ1003/bctrl", scans._run_values([a(80.0, 0.0), a(100.0, 0.5)])[0]
+    )
+
+
 def test_sample_data():
     """The AWA sample data, if `$AWA_DATA` names it."""
     import os
@@ -193,9 +223,9 @@ def _write_data(root):
             f["PV:A"] = numpy.array([1.0, 2.0, 3.0])
             f["PV:B"] = numpy.array([4.0, 5.0, 6.0])
             f["not_per_shot"] = numpy.array([1.0, 2.0])
-            f["images"].attrs["roi"] = (
-                "{'xcenter': 4, 'ycenter': 3, 'xwidth': 4, 'ywidth': 2}"
-            )
+            f["images"].attrs[
+                "roi"
+            ] = "{'xcenter': 4, 'ycenter': 3, 'xwidth': 4, 'ywidth': 2}"
             f["images"].attrs["resolution"] = numpy.float64(0.047)
             f["images"].attrs["screen_name"] = "Cam_BF"
             f["images"].attrs["target_charge"] = numpy.float64(5e-10)

@@ -39,11 +39,18 @@ def lattice(source: str, values: dict) -> str:
         if n != 1:
             raise KeyError(f"no Dist in zone1_{source}.in")
     if d:
-        t, n = re.subn(r"^Dist: DISTRIBUTION, TYPE = \w+,", f"Dist: DISTRIBUTION, TYPE = {d},", t, flags=re.M)
+        t, n = re.subn(
+            r"^Dist: DISTRIBUTION, TYPE = \w+,",
+            f"Dist: DISTRIBUTION, TYPE = {d},",
+            t,
+            flags=re.M,
+        )
         if n != 1:
             raise KeyError(f"no Dist in zone1_{source}.in")
     for k, x in v.items():
-        t, n = re.subn(rf"^REAL {re.escape(k)} = [^;]*;", f"REAL {k} = {x};", t, flags=re.M | re.I)
+        t, n = re.subn(
+            rf"^REAL {re.escape(k)} = [^;]*;", f"REAL {k} = {x};", t, flags=re.M | re.I
+        )
         if n != 1:
             raise KeyError(f"no parameter {k} in zone1_{source}.in")
     return t

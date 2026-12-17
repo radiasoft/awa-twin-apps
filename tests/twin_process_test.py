@@ -7,7 +7,8 @@
 
 class SlowTwin:
     """A stand-in twin: a run takes `sleep` seconds and its beam is at x = `a`; it says which process ran it, and
-    prints RF-Track's progress halfway through zone 1 (`track_plan()`: 1 m, no zone 2)."""
+    prints RF-Track's progress halfway through zone 1 (`track_plan()`: 1 m, no zone 2).
+    """
 
     def __init__(self, n_particles=5):
         self.n_particles = n_particles
@@ -32,7 +33,9 @@ class SlowTwin:
             self.on_track()
         os.write(1, b"info: tracking in progress, t = 500.0 mm/c\n")
         time.sleep(values.get("sleep", 0.0))
-        return twin.Beam(numpy.array([values.get("a", 0.0)]), numpy.array([float(os.getpid())]), 1.0)
+        return twin.Beam(
+            numpy.array([values.get("a", 0.0)]), numpy.array([float(os.getpid())]), 1.0
+        )
 
     def screens(self):
         return ["YAG1", "YAG2"]
@@ -51,7 +54,10 @@ def test_pool():
 
     p = twin_process.Pool({"n_particles": 7}, factory=SlowTwin)
     try:
-        pkunit.pkeq((7, ["YAG1", "YAG2"], {"a": 0.0}), (p.n_particles, p.screens(), p.defaults()))
+        pkunit.pkeq(
+            (7, ["YAG1", "YAG2"], {"a": 0.0}),
+            (p.n_particles, p.screens(), p.defaults()),
+        )
         b = p.run({"a": 1.0})
         pkunit.pkeq(1.0, b.x_mm[0])
         # cached: the same beam, not run again
@@ -80,7 +86,9 @@ def test_pool():
         t.join(10)
         pkunit.pkok("cancelled" in out, "not cancelled: {}", out)
         c = p.run({"a": 3.0})
-        pkunit.pkok(time.time() - s < 10, "the spare was not ready: {} s", time.time() - s)
+        pkunit.pkok(
+            time.time() - s < 10, "the spare was not ready: {} s", time.time() - s
+        )
         pkunit.pkeq(3.0, c.x_mm[0])
         # another process than the first run's
         pkunit.pkok(c.y_mm[0] != b.y_mm[0], "the same process ran it: {}", c.y_mm[0])
@@ -103,7 +111,10 @@ def test_percent():
     pkunit.pkeq(99.0, twin_process._percent(one, "t = 2050.0 mm/c"))
     # zone 2: zone 1's share done once its bar shows, then the bar's
     pkunit.pkeq(95.0 * 0.5, twin_process._percent(two, "t = 1000.0 mm/c"))
-    pkunit.pkeq(95.0 + 5.0 * 0.4, twin_process._percent(two, "t = 1990.0 mm/c [####......]  40.0%"))
+    pkunit.pkeq(
+        95.0 + 5.0 * 0.4,
+        twin_process._percent(two, "t = 1990.0 mm/c [####......]  40.0%"),
+    )
     # zone 1 not tracked again (only the bar): done
     pkunit.pkeq(95.0, twin_process._percent(two, "[..........]  -0.0%"))
     # a bar before zone 1's times is not zone 2's

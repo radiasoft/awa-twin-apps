@@ -40,6 +40,10 @@ METADATA_ATTRIBUTES = (
 )
 # The directories under a data directory `datasets()` leaves out: a preprocessed store's (`preprocess.DIR_SUFFIX`; a
 # store made for one day's directory of a shared one sits inside the shared one)
+# a cavity's phase varies through a run (`_run_values()`) if its range is over this [deg]: an on cavity's readback
+# drifts up to 1.1 through a run (the gun's and K2's on 2026-12-03's centering, an optimizer run whose trims are each
+# logged in their stage only), and the phase scans span 40-100
+PHASE_MIN_RANGE_DEG = 5.0
 PREPROCESSED_SUFFIX = "-preprocessed"
 # A cavity's LLRF amplitude setpoint above which it is on (off runs read 0-8, on 2500-6500)
 RF_ON = 100.0
@@ -143,7 +147,11 @@ def datasets(data: pathlib.Path) -> dict[str, list[Step]]:
     res = {n: sorted(s, key=lambda x: (x.value, x.time)) for n, s in res.items()}
     n = [x.stem for x in runs]
     for p in runs:
-        res.update(_run_datasets(p, p.stem if n.count(p.stem) == 1 or p.parent == data else p.parent.name))
+        res.update(
+            _run_datasets(
+                p, p.stem if n.count(p.stem) == 1 or p.parent == data else p.parent.name
+            )
+        )
     return dict(sorted(res.items()))
 
 
@@ -246,7 +254,9 @@ def _read_entry(step: Step) -> StepData:
             if k in a
         }
         # a calibration the file records wrongly, corrected (`hints.camera_calibration()`)
-        c = "resolution" in metadata and hints.camera_calibration(yag, metadata["resolution"])
+        c = "resolution" in metadata and hints.camera_calibration(
+            yag, metadata["resolution"]
+        )
         if c:
             metadata.update(c)
         metadata["screen_name"] = yag
@@ -317,10 +327,14 @@ def _run_datasets(path: pathlib.Path, name: str) -> dict[str, list[Step]]:
 def _run_values(arrays: list) -> tuple:
     """(the readback, its value per entry) of the setting that varies most through a run: a magnet's
     `bctrl` (the setpoint) first, else a cavity's `phase` with its amplitude above `RF_ON` (an off
-    cavity's phase is noise; the range is circular, in degrees), else (None, the entry's index)."""
+    cavity's phase is noise; the range is circular, in degrees, and over `PHASE_MIN_RANGE_DEG`), else (None, the
+    entry's index). A setting must be logged in every entry."""
     n = len(arrays)
-    for suffix, rng in (("/bctrl", _range), ("/phase", _circular_range)):
-        best, size, key = None, 1e-9, None
+    for suffix, rng, floor in (
+        ("/bctrl", _range, 1e-9),
+        ("/phase", _circular_range, PHASE_MIN_RANGE_DEG),
+    ):
+        best, size, key = None, floor, None
         for k in arrays[0] if arrays else ():
             if not k.endswith(suffix) or (suffix == "/phase" and not _rf_on(arrays, k)):
                 continue

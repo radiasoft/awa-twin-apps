@@ -61,7 +61,9 @@ class VirtualAccelerator:
 
     def __init__(self, state=None, config=None, timeout=600):
         if _listening(PORT):
-            raise RuntimeError(f"port {PORT} is in use: stop the virtual accelerator there first")
+            raise RuntimeError(
+                f"port {PORT} is in use: stop the virtual accelerator there first"
+            )
         d = pathlib.Path(tempfile.mkdtemp(prefix="awa-va-"))
         self.log = d / "va.log"
         a = [_command()]
@@ -91,7 +93,9 @@ class VirtualAccelerator:
                 raise RuntimeError(f"the virtual accelerator stopped:\n{self.tail()}")
             if time.time() > t:
                 self.stop()
-                raise RuntimeError(f"the virtual accelerator did not start in {timeout} s:\n{self.tail()}")
+                raise RuntimeError(
+                    f"the virtual accelerator did not start in {timeout} s:\n{self.tail()}"
+                )
             time.sleep(1)
         print(f"serving on port {PORT}; {self.lines('calibration')}")
 
@@ -104,7 +108,9 @@ class VirtualAccelerator:
     def lines(self, word):
         """The log's lines with `word`, after the logger's prefix."""
         return "\n".join(
-            l.split(" ", 1)[-1] for l in self.log.read_text().replace("\r", "\n").splitlines() if word in l
+            l.split(" ", 1)[-1]
+            for l in self.log.read_text().replace("\r", "\n").splitlines()
+            if word in l
         )
 
     def stop(self):
@@ -119,7 +125,11 @@ class VirtualAccelerator:
     def tail(self, n=20):
         """The log's last `n` lines, without the twin's progress."""
         return "\n".join(
-            [l for l in self.log.read_text().replace("\r", "\n").splitlines() if "tracking" not in l][-n:]
+            [
+                l
+                for l in self.log.read_text().replace("\r", "\n").splitlines()
+                if "tracking" not in l
+            ][-n:]
         )
 
 
@@ -134,7 +144,8 @@ def awa_scripts():
 
 def background(screen):
     """A frame of `screen` with the drive laser's shutter closed (AWA's `save_data.take_background()`), for
-    `processor()`. Without one the camera's level over the whole YAG pulls the centroid toward the YAG's centre."""
+    `processor()`. Without one the camera's level over the whole YAG pulls the centroid toward the YAG's centre.
+    """
     awa_scripts()
     import save_data
 
@@ -175,7 +186,9 @@ def processor(screen, background=None):
     from awa_tools.measurements.image.processing import AWAImageProcessor
 
     return AWAImageProcessor(
-        background_image=None if background is None else numpy.asarray(background, dtype=float),
+        background_image=(
+            None if background is None else numpy.asarray(background, dtype=float)
+        ),
         median_filter_size=3,
         mask=True,
         Yag_Center=screen.center,
@@ -185,7 +198,8 @@ def processor(screen, background=None):
 
 def show(screen, background=None, ax=None, title=None):
     """A frame of `screen` with the YAG's edge (red), its centre (white x) and the beam's measured centroid (cyan +);
-    the title has the twin's own beam (`beam_mm()`, the twin's axes, not the camera's)."""
+    the title has the twin's own beam (`beam_mm()`, the twin's axes, not the camera's).
+    """
     import matplotlib.patches
     import matplotlib.pyplot
 
@@ -194,12 +208,17 @@ def show(screen, background=None, ax=None, title=None):
     c, r = measure(screen, background)
     # POSIT: awa_tools' images are [x, y] (AWAScreen.image), as its centroids and the YAG's centre
     ax.imshow(r.raw_images[0].T, cmap="viridis")
-    ax.add_patch(matplotlib.patches.Circle(screen.center, screen.radius, color="r", fill=False))
+    ax.add_patch(
+        matplotlib.patches.Circle(screen.center, screen.radius, color="r", fill=False)
+    )
     ax.plot(*screen.center, "wx", ms=10)
     ax.plot(*c, "c+", ms=14, mew=2)
     x, y = beam_mm()
     d = (c - screen.center) * screen.resolution
-    ax.set_title(title or f"{screen.name}: {d[0]:+.1f}, {d[1]:+.1f} mm from centre\n(twin's beam {x:+.1f}, {y:+.1f})")
+    ax.set_title(
+        title
+        or f"{screen.name}: {d[0]:+.1f}, {d[1]:+.1f} mm from centre\n(twin's beam {x:+.1f}, {y:+.1f})"
+    )
     ax.set_xticks([])
     ax.set_yticks([])
     return ax
@@ -218,7 +237,10 @@ def wait_for_beam(timeout=120):
     time.sleep(max(0.0, _WRITTEN["time"] + SETTLE_S - time.time()))
     f = epics.caget(TWIN_PVS["frames"])
     t = time.time() + timeout
-    while not (epics.caget(TWIN_PVS["current"]) == 1 and epics.caget(TWIN_PVS["frames"]) >= f + 2):
+    while not (
+        epics.caget(TWIN_PVS["current"]) == 1
+        and epics.caget(TWIN_PVS["frames"]) >= f + 2
+    ):
         if time.time() > t:
             raise TimeoutError(f"no frame of the twin's current beam in {timeout} s")
         time.sleep(0.2)
@@ -226,7 +248,8 @@ def wait_for_beam(timeout=120):
 
 def wait_for_twin():
     """Make every awa_tools screen's frame read wait for the twin (`wait_for_beam()`), and note every magnet's write
-    (`set_bctrl_with_validation()`) for it, so AWA's code runs against the virtual accelerator unchanged."""
+    (`set_bctrl_with_validation()`) for it, so AWA's code runs against the virtual accelerator unchanged.
+    """
     from awa_tools.devices import magnet, screen
 
     if getattr(screen.AWAScreen._read_image, "waits_for_twin", False):
@@ -252,7 +275,12 @@ def _command():
     if c:
         return c
     # this checkout's own environment, as the README installs it
-    c = pathlib.Path(__file__).resolve().parents[1] / ".venv" / "bin" / "awa-virtual-accelerator"
+    c = (
+        pathlib.Path(__file__).resolve().parents[1]
+        / ".venv"
+        / "bin"
+        / "awa-virtual-accelerator"
+    )
     if c.exists():
         return str(c)
     raise FileNotFoundError(

@@ -40,7 +40,13 @@ COLORS = (
 IMAGE_BINS = 64
 IMAGE_RMS = 3.0
 # The beamline drawing's element colors by kind (recessive: the text tokens' greys and one accent).
-KINDS = {"cavity": "cavity", "solenoid": "solenoid", "screen": "screen", "quadrupole": "quad", "corrector": "corrector"}
+KINDS = {
+    "cavity": "cavity",
+    "solenoid": "solenoid",
+    "screen": "screen",
+    "quadrupole": "quad",
+    "corrector": "corrector",
+}
 
 # The page, a str.format template (its braces doubled).
 _TEMPLATE = """<!doctype html>
@@ -190,8 +196,14 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("out", type=pathlib.Path, help="the directory the runs and report.html go in")
-    p.add_argument("--state", type=pathlib.Path, help=f"the machine state (default {code_state.DEFAULT.name})")
+    p.add_argument(
+        "out", type=pathlib.Path, help="the directory the runs and report.html go in"
+    )
+    p.add_argument(
+        "--state",
+        type=pathlib.Path,
+        help=f"the machine state (default {code_state.DEFAULT.name})",
+    )
     p.add_argument("--codes", nargs="+", choices=list(CODES), default=list(CODES))
     p.add_argument("--rerun", nargs="+", choices=list(CODES), default=[])
     a = p.parse_args()
@@ -207,16 +219,24 @@ def page(state: dict, results: dict, cathode) -> str:
     c, facts = _cathode(cathode)
     data = {
         "cathode": c,
-        "codes": [{"key": k, "label": CODES[k], "light": COLORS[i][0], "dark": COLORS[i][1]}
-                  for i, k in enumerate(CODES) if k in results],
-        "envelope": {k: {n: numpy.round(v, 4).tolist() for n, v in r.envelope.items()} for k, r in results.items()},
+        "codes": [
+            {"key": k, "label": CODES[k], "light": COLORS[i][0], "dark": COLORS[i][1]}
+            for i, k in enumerate(CODES)
+            if k in results
+        ],
+        "envelope": {
+            k: {n: numpy.round(v, 4).tolist() for n, v in r.envelope.items()}
+            for k, r in results.items()
+        },
         "images": _images(state, results),
     }
     return _TEMPLATE.format(
         title="AWA lattice codes compared",
         state=html.escape(state["name"]),
-        notes="".join(f"<li><b>{html.escape(CODES[k])}</b>: {html.escape(r.note)}; {r.seconds:.0f} s</li>"
-                      for k, r in results.items()),
+        notes="".join(
+            f"<li><b>{html.escape(CODES[k])}</b>: {html.escape(r.note)}; {r.seconds:.0f} s</li>"
+            for k, r in results.items()
+        ),
         beamline=_beamline(state),
         cathode=facts,
         table=_table(state, results),
@@ -270,13 +290,19 @@ def _beamline(state: dict) -> str:
             continue
         a, b = _x(x["z_m"]), _x(x["z_m"] + x.get("width_m", 0.05))
         hh = {"cavity": 16, "solenoid": 11, "quad": 9, "corrector": 5, "screen": 20}[k]
-        s.append(f'<rect class="el {k}" x="{a:.1f}" y="{45 - hh}" width="{max(b - a, 1.5):.1f}" height="{2 * hh}">'
-                 f'<title>{html.escape(x["name"])} {x["z_m"]:.3f} m</title></rect>')
+        s.append(
+            f'<rect class="el {k}" x="{a:.1f}" y="{45 - hh}" width="{max(b - a, 1.5):.1f}" height="{2 * hh}">'
+            f'<title>{html.escape(x["name"])} {x["z_m"]:.3f} m</title></rect>'
+        )
         if k == "screen":
-            s.append(f'<text class="lbl" x="{a:.1f}" y="82" text-anchor="middle">{html.escape(x["name"])}</text>')
+            s.append(
+                f'<text class="lbl" x="{a:.1f}" y="82" text-anchor="middle">{html.escape(x["name"])}</text>'
+            )
     for n, z in state["handover_m"].items():
-        s.append(f'<line class="handover" x1="{_x(z):.1f}" y1="6" x2="{_x(z):.1f}" y2="66"/>'
-                 f'<text class="lbl" x="{_x(z) + 3:.1f}" y="12">{html.escape(CODES[n].split(" ", 2)[-1])}</text>')
+        s.append(
+            f'<line class="handover" x1="{_x(z):.1f}" y1="6" x2="{_x(z):.1f}" y2="66"/>'
+            f'<text class="lbl" x="{_x(z) + 3:.1f}" y="12">{html.escape(CODES[n].split(" ", 2)[-1])}</text>'
+        )
     return f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="The beamline from the cathode to YAG7">{"".join(s)}</svg>'
 
 
@@ -297,38 +323,68 @@ def _cathode(path) -> tuple:
 
     def _hist(v, weights, n=60):
         c, b = numpy.histogram(v, bins=n, weights=weights)
-        return {"x": numpy.round((b[:-1] + b[1:]) / 2, 4).tolist(), "y": numpy.round(c / c.max(), 4).tolist()}
+        return {
+            "x": numpy.round((b[:-1] + b[1:]) / 2, 4).tolist(),
+            "y": numpy.round(c / c.max(), 4).tolist(),
+        }
 
     data = {
-        "xy": {"x0": float(e[0] + (e[1] - e[0]) / 2), "dx": float(e[1] - e[0]), "z": numpy.round(h / h.max(), 3).tolist()},
+        "xy": {
+            "x0": float(e[0] + (e[1] - e[0]) / 2),
+            "dx": float(e[1] - e[0]),
+            "z": numpy.round(h / h.max(), 3).tolist(),
+        },
         "t": _hist(t, w),
         # the last 0.5% left out: the Fermi-Dirac tail would squeeze the rest into a few bins
         "k": _hist(k[k < numpy.percentile(k, 99.5)], w[k < numpy.percentile(k, 99.5)]),
     }
     f = [
-        ("macroparticles", f"{len(p)}, {abs(w.sum()) * 1e12:.0f} pC ({abs(w[0]) * 1e15:.1f} fC each)"),
-        ("at", f"z = {p.z.mean() * 1e3:.0f} mm, the cathode, for all; each leaves it at its own time t"),
-        ("spot", f"rms x {x.std():.3f} mm, y {y.std():.3f} mm, radius {numpy.hypot(x, y).max():.2f} mm"),
+        (
+            "macroparticles",
+            f"{len(p)}, {abs(w.sum()) * 1e12:.0f} pC ({abs(w[0]) * 1e15:.1f} fC each)",
+        ),
+        (
+            "at",
+            f"z = {p.z.mean() * 1e3:.0f} mm, the cathode, for all; each leaves it at its own time t",
+        ),
+        (
+            "spot",
+            f"rms x {x.std():.3f} mm, y {y.std():.3f} mm, radius {numpy.hypot(x, y).max():.2f} mm",
+        ),
         ("emission", f"over {numpy.ptp(t):.2f} ps, rms {t.std():.2f} ps"),
-        ("kinetic energy", f"mean {k.mean():.3f} eV, rms {k.std():.3f} eV (photon energy less the work function)"),
+        (
+            "kinetic energy",
+            f"mean {k.mean():.3f} eV, rms {k.std():.3f} eV (photon energy less the work function)",
+        ),
     ]
-    return data, "".join(f"<li><b>{html.escape(a)}</b>: {html.escape(b)}</li>" for a, b in f)
+    return data, "".join(
+        f"<li><b>{html.escape(a)}</b>: {html.escape(b)}</li>" for a, b in f
+    )
 
 
 def _images(state: dict, results: dict) -> dict:
     """{screen: {code: {x0, dx, z (bins x bins, as fractions of the peak)}}}, on one grid per screen."""
     res = {}
     for n in state["screens"]:
-        have = {k: r.screens[n] for k, r in results.items() if n in r.screens and r.screens[n].stats()}
+        have = {
+            k: r.screens[n]
+            for k, r in results.items()
+            if n in r.screens and r.screens[n].stats()
+        }
         if not have:
             continue
-        half = IMAGE_RMS * max(max(p.stats()["rms_x_mm"], p.stats()["rms_y_mm"]) for p in have.values())
+        half = IMAGE_RMS * max(
+            max(p.stats()["rms_x_mm"], p.stats()["rms_y_mm"]) for p in have.values()
+        )
         e = numpy.linspace(-half, half, IMAGE_BINS + 1)
         res[n] = {}
         for k, p in have.items():
             h = numpy.histogram2d(p.y * 1e3, p.x * 1e3, bins=(e, e))[0]
-            res[n][k] = {"x0": float(e[0] + (e[1] - e[0]) / 2), "dx": float(e[1] - e[0]),
-                         "z": numpy.round(h / max(h.max(), 1), 3).tolist()}
+            res[n][k] = {
+                "x0": float(e[0] + (e[1] - e[0]) / 2),
+                "dx": float(e[1] - e[0]),
+                "z": numpy.round(h / max(h.max(), 1), 3).tolist(),
+            }
     return res
 
 
@@ -343,15 +399,21 @@ def _table(state: dict, results: dict) -> str:
             st = p.stats() if p else None
             if not st:
                 continue
-            ratio = "" if not ref else f"{(st['rms_x_mm'] / ref['rms_x_mm'] + st['rms_y_mm'] / ref['rms_y_mm']) / 2:.3f}"
+            ratio = (
+                ""
+                if not ref
+                else f"{(st['rms_x_mm'] / ref['rms_x_mm'] + st['rms_y_mm'] / ref['rms_y_mm']) / 2:.3f}"
+            )
             rows.append(
                 f"<tr><td>{n}</td><td>{html.escape(CODES[k])}</td><td class=num>{st['rms_x_mm']:.3f}</td>"
                 f"<td class=num>{st['rms_y_mm']:.3f}</td><td class=num>{ratio}</td><td class=num>{st['energy_mev']:.2f}</td>"
                 f"<td class=num>{st['n']}</td></tr>"
             )
-    return ("<table><thead><tr><th>Screen</th><th>Code</th><th class=num>rms x [mm]</th><th class=num>rms y [mm]</th>"
-            "<th class=num>size / RF-Track</th><th class=num>energy [MeV]</th><th class=num>particles</th></tr></thead>"
-            f"<tbody>{''.join(rows)}</tbody></table>")
+    return (
+        "<table><thead><tr><th>Screen</th><th>Code</th><th class=num>rms x [mm]</th><th class=num>rms y [mm]</th>"
+        "<th class=num>size / RF-Track</th><th class=num>energy [MeV]</th><th class=num>particles</th></tr></thead>"
+        f"<tbody>{''.join(rows)}</tbody></table>"
+    )
 
 
 if __name__ == "__main__":

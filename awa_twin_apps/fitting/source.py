@@ -39,7 +39,9 @@ def response(knobs: dict, particles: int = PARTICLES, twin=None) -> numpy.ndarra
     z = float(code_state.load()["handover_m"][trims.HANDOVER])
     cols = []
     for n, d in zip(trims.SOURCE, STEPS):
-        cols.append((_launch(t, {**knobs, n: d}, z) - _launch(t, {**knobs, n: -d}, z)) / (2 * d))
+        cols.append(
+            (_launch(t, {**knobs, n: d}, z) - _launch(t, {**knobs, n: -d}, z)) / (2 * d)
+        )
     return numpy.array(cols).T
 
 
@@ -57,7 +59,11 @@ def responses(steps: list, runs: tuple, particles: int = PARTICLES) -> numpy.nda
     res = []
     for r in runs:
         k = _setting(steps, r)
-        m = [v for s, v in made if all(abs(s[n] - k[n]) <= SETTING_A for n in GUN_SOLENOIDS)]
+        m = [
+            v
+            for s, v in made
+            if all(abs(s[n] - k[n]) <= SETTING_A for n in GUN_SOLENOIDS)
+        ]
         if not m:
             m = [response(k, particles, t)]
             made.append((k, m[0]))
@@ -68,7 +74,14 @@ def responses(steps: list, runs: tuple, particles: int = PARTICLES) -> numpy.nda
 def _launch(twin, knobs: dict, z_m: float) -> numpy.ndarray:
     """The beam's centroid at `z_m` (x, y [mm], x', y' [mrad]) from `twin` at `knobs`."""
     p, _ = twin.handover(knobs, z_m)
-    return numpy.array([p.x.mean() * 1e3, p.y.mean() * 1e3, (p.px / p.pz).mean() * 1e3, (p.py / p.pz).mean() * 1e3])
+    return numpy.array(
+        [
+            p.x.mean() * 1e3,
+            p.y.mean() * 1e3,
+            (p.px / p.pz).mean() * 1e3,
+            (p.py / p.pz).mean() * 1e3,
+        ]
+    )
 
 
 def _setting(steps: list, run: str) -> dict:
@@ -77,7 +90,15 @@ def _setting(steps: list, run: str) -> dict:
     Raises:
         ValueError: they differ by more than `SETTING_A`
     """
-    v = numpy.array([[s["knobs"][k] for k in GUN_SOLENOIDS] for s in steps if s.get("run", "all") == run])
+    v = numpy.array(
+        [
+            [s["knobs"][k] for k in GUN_SOLENOIDS]
+            for s in steps
+            if s.get("run", "all") == run
+        ]
+    )
     if (v.max(axis=0) - v.min(axis=0) > SETTING_A).any():
-        raise ValueError(f"run {run}: its gun solenoids change by more than {SETTING_A} A")
+        raise ValueError(
+            f"run {run}: its gun solenoids change by more than {SETTING_A} A"
+        )
     return dict(zip(GUN_SOLENOIDS, (float(x) for x in numpy.median(v, axis=0))))

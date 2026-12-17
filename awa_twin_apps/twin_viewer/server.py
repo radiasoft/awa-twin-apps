@@ -1,15 +1,17 @@
 """AWA twin viewer: step through a recorded AWA scan and see the twin's prediction beside the data.
 
 Run `awa-twin-viewer [data directory] [--twin-dir DIR] [--port N]` and open
-http://127.0.0.1:8070. The data directory is required. The twin is
+http://127.0.0.1:8070 (`DEFAULT_PORT`). The data directory is required. The twin is
 the repository's copy of `lume-rftrack`'s `examples/awa-zone-twin` (`awa_twin_apps.twin.TWIN_DIR`) as `awa_twin_apps.twin`
 runs it (zones 1 and 2, and the EEX branch's EYG1): each step's logged settings, the calibration's trims, source (its
-run's laser offset, the gun's tilt) and steering, the rest nominal (the gun at its fitted phase).
+run's laser offset, the gun's tilt) and steering, the rest nominal (the gun at `hints.yaml`'s phase, 50 deg past its
+zero crossing).
 
-Each dataset (`scans.datasets()`) is a scan of a YAG1 solenoid; its steps are the scan's setpoints.
-For a step, the twin is run with the step's logged solenoid currents, and its beam at YAG1 is
-returned beside the camera's image: both are centered on their own beam, at the camera's pixel
-size, with their rms sizes. A step is simulated when it is asked for, and cached.
+Each dataset (`scans.datasets()`) is a scan (a solenoid, trim, quad or cavity phase varied) or a run of steps on one
+screen; its steps are the scan's setpoints. For a step, the twin is run with the step's logged settings
+(`pv_map.settings()`), and its beam at the step's screen is returned beside the camera's image, centered on their own
+beams or on the whole screen, at the camera's pixel size, with their rms sizes. A step is simulated when it is asked
+for, and cached.
 
 A step can be run with edits (`/api/step?...&edits={"SolM_current": 260, "Gun_phid": 5}`): values
 that replace what the twin runs with. The keys are the twin's knobs (`twin.KNOBS`: the cathode
@@ -18,8 +20,8 @@ setpoint's kick), the other part of a trim's kick (`DT1_strength_x.steering`: `K
 the trims' kick per ampere (`trim_T_mm_per_A`) and the camera's pixel size (`pixel_mm`), which scales the measured
 image only. An edited solenoid current
 replaces the logged one at every step, so editing the scanned solenoid makes every step the same;
-a knob not edited is at its nominal value, or the logged one (the solenoid currents and the
-charge). Any other key is refused.
+a knob not edited is at its nominal value, or the logged one (`pv_map.settings()`: the solenoid currents, trims,
+quads, charge, and the linacs of a klystron that is off). Any other key is refused.
 
 A request's `mode` (`MODES`) picks the twin that runs it, each cached apart: `quick` (the page's and the API's default,
 `DEFAULT_MODE`: `QUICK_PARTICLES` macroparticles, `QUICK_SPACE_CHARGE`, a look at a setting in about 20 s), `standard`
@@ -465,19 +467,33 @@ class Viewer:
         if not k or self._fit is None:
             return self._fit
         o = k["eyg1_offset_mm"]
-        return {**self._fit, "offsets": {**self._fit["offsets"], awa_twin.EEX_SCREEN: {"x": o[0], "y": o[1]}}}
+        return {
+            **self._fit,
+            "offsets": {
+                **self._fit["offsets"],
+                awa_twin.EEX_SCREEN: {"x": o[0], "y": o[1]},
+            },
+        }
 
     def _hinted(self, scan: str, d: dict, m: dict) -> dict:
         """The knobs the hints give step `m` of `scan` (dataset `d`) in place of what it logged or carried (an edit wins
         over them), as the fit's steps take them (`fitting.steps`): at a step with a beam, the linacs' power where its
         LLRF readbacks were not logged (`hints.llrf_not_logged()`: each on but the hint's) and what a span of steps did
-        not log (`hints.state_not_logged()`: the gun's solenoids, the charge); on EYG1, `_eex()`'s."""
+        not log (`hints.state_not_logged()`: the gun's solenoids, the charge); on EYG1, `_eex()`'s.
+        """
         res = {}
         if _image(m)["position_mm"] is not None:
             off = hints.llrf_not_logged(m["logged"].get("cavities/G4/amplitude", 0.0))
             if off is not None:
-                res.update({f"L{i}_P_actual": 0.0 if f"L{i}" in off else 1.0 for i in range(1, 7)})
-            res.update(hints.state_not_logged(datetime.datetime.fromtimestamp(m["time"])))
+                res.update(
+                    {
+                        f"L{i}_P_actual": 0.0 if f"L{i}" in off else 1.0
+                        for i in range(1, 7)
+                    }
+                )
+            res.update(
+                hints.state_not_logged(datetime.datetime.fromtimestamp(m["time"]))
+            )
         return {**res, **self._eex(scan, d, m)}
 
     def _history(self) -> dict:
@@ -499,7 +515,9 @@ class Viewer:
         res = {k: sorted(h, key=lambda z: z[0]) for k, h in res.items()}
         # in order of time, each into its place: a scan's value before it may be an earlier scan's restored one
         for k, start, end in sorted(ends, key=lambda z: z[2]):
-            bisect.insort(res[k], (end + RESTORED_S, _carried(res[k], start)), key=lambda z: z[0])
+            bisect.insort(
+                res[k], (end + RESTORED_S, _carried(res[k], start)), key=lambda z: z[0]
+            )
         return res
 
     def _mode(self, mode: str) -> str:
@@ -514,9 +532,12 @@ class Viewer:
 
     def _source(self, scan: str, m: dict) -> dict:
         """The twin's source knobs (laser offset, gun tilt) for the run of `scan`'s step `m`: the calibration's `source`,
-        by the step's launch group (`hints.launch_group()`), else its scan; {} if it has none."""
+        by the step's launch group (`hints.launch_group()`), else its scan; {} if it has none.
+        """
         k = (self._fit or {}).get("source") or {}
-        return k.get(hints.launch_group(datetime.datetime.fromtimestamp(m["time"])) or scan, {})
+        return k.get(
+            hints.launch_group(datetime.datetime.fromtimestamp(m["time"])) or scan, {}
+        )
 
     def _step(self, scan: str, index: int, edits: tuple, mode: str) -> dict:
         """The result of `scan`'s step `index` with `edits` on the twin of `mode`, from the cache or simulated, the
@@ -567,7 +588,12 @@ def main():
         "screen's offset, added to the twin's position (default the newest calibration of the data's delivery, "
         "fit.for_data(); 'none' for neither)",
     )
-    p.add_argument("--particles", type=int, default=PARTICLES, help="the standard twin's (default %(default)s)")
+    p.add_argument(
+        "--particles",
+        type=int,
+        default=PARTICLES,
+        help="the standard twin's (default %(default)s)",
+    )
     p.add_argument(
         "--no-quick",
         action="store_true",
@@ -665,8 +691,6 @@ def main():
     http.server.ThreadingHTTPServer(("0.0.0.0", a.port), Handler).serve_forever()
 
 
-
-
 def _bins(beam, pixel_mm: float, most: int) -> int:
     """How many of the shown image's pixels (`pixel_mm`) a bin of the twin's image is a side: `most` (the mode's
     `BIN_PIXELS`), but no more than Scott's rule for a histogram of 2-D normal data, `BIN_SCOTT` sigma N^(-1/4) (the
@@ -676,7 +700,7 @@ def _bins(beam, pixel_mm: float, most: int) -> int:
     if n < 2:
         return 1
     s = min(float(beam.x_mm.std()), float(beam.y_mm.std()))
-    return max(1, min(most, int(round(BIN_SCOTT * s * n ** -0.25 / pixel_mm))))
+    return max(1, min(most, int(round(BIN_SCOTT * s * n**-0.25 / pixel_mm))))
 
 
 def _carried(history: list, time: float) -> float | None:
@@ -726,7 +750,11 @@ def _edits(edits: dict) -> tuple:
     if not isinstance(edits, dict):
         raise TypeError("edits must be an object")
     for k, v in edits.items():
-        if k not in EDIT_KNOBS and k not in (PIXEL_KNOB, TRIM_KNOB) and not _kick_part(k):
+        if (
+            k not in EDIT_KNOBS
+            and k not in (PIXEL_KNOB, TRIM_KNOB)
+            and not _kick_part(k)
+        ):
             raise ValueError(f"edits: {k!r} is not editable")
         if (
             isinstance(v, bool)
@@ -760,7 +788,8 @@ def _edits(edits: dict) -> tuple:
 def _element(key: str) -> str | None:
     """The twin's element (or elements) a logged run-file entry (`<kind>/<device>/<entry>`) belongs to: a cavity's
     klystron's linacs (`pv_map.KLYSTRONS`), a trim's corrector and plane, a
-    solenoid's, a quad's, a screen's (`pv_map.RUN_*`), the EEX dipole; None for another entry or a scan file's PV."""
+    solenoid's, a quad's, a screen's (`pv_map.RUN_*`), the EEX dipole; None for another entry or a scan file's PV.
+    """
     p = key.split("/")
     if len(p) != 3:
         return None
@@ -803,7 +832,11 @@ def _gains(edits: dict, fit_values: dict | None) -> dict:
     t = _trim_scale(fit_values)
     w = "the fit's" if fit_values else "nominal"
     return {
-        k: (edits[TRIM_KNOB], "edited") if TRIM_KNOB in edits else (own[k], "the fit's") if k in own else (t, w)
+        k: (
+            (edits[TRIM_KNOB], "edited")
+            if TRIM_KNOB in edits
+            else (own[k], "the fit's") if k in own else (t, w)
+        )
         for k in awa_twin.KNOBS
         if "_strength_" in k
     }
@@ -822,15 +855,18 @@ def _kick_part(key: str) -> bool:
     return p in KICK_PARTS and k in EDIT_KNOBS and "_strength_" in k
 
 
-def _logged(knob: str, value: float | None, saved: datetime.datetime) -> float | None:
-    """The logged value of `knob`, whose twin value is `value` (`pv_map.settings()`'s) at a step saved at `saved`: a
-    solenoid's current with its calibration (`pv_map.solenoid_current()`) taken back out, the charge the ICT's (the
-    hints' scale, `hints.charge_scale()`, taken back out), a trim's setpoint [A] (its kick at
-    `pv_map.TRIM_T_MM_PER_A`)."""
+def _logged(knob: str, value: float | None, measured: dict) -> float | None:
+    """The logged value of `knob`, whose twin value is `value` (`pv_map.settings()`'s) at the step `measured`: a
+    solenoid's current with its calibration (`pv_map.solenoid_current()`) taken back out, the charge the ICT's [pC]
+    (its reading, not rounded as the twin's is; where the step logged none, `value` with the hints' scale,
+    `hints.charge_scale()`, taken back out), a trim's setpoint [A] (its kick at `pv_map.TRIM_T_MM_PER_A`).
+    """
     if value is None:
         return value
     if knob == awa_twin.CHARGE_KNOB:
-        return value / hints.charge_scale(saved)
+        q = _charge(measured)
+        s = hints.charge_scale(datetime.datetime.fromtimestamp(measured["time"]))
+        return (value if q is None else q) / s
     if "_strength_" in knob:
         return value / pv_map.TRIM_T_MM_PER_A
     if not knob.endswith("_current"):
@@ -934,8 +970,6 @@ def _profile(
     }
 
 
-
-
 def _ratio(a: float | None, b: float | None) -> float | None:
     """`a` / `b`, or None if either is missing or `b` is 0 (a beam with no size in a plane)."""
     return None if a is None or not b else a / b
@@ -955,24 +989,24 @@ def _result(
     """The step's measured image and numbers, the twin's with the step's currents, its run's `source` (the twin's laser
     offset and gun tilt knobs, `Viewer._source()`), the calibration's steering (`fit_values`' `steering`, added to every
     trim's), the `hinted` knobs in place of what it logged (`Viewer._hinted()`) and
-    `edits`, its image in bins of at most `bin_pixels` of the shown image's (`_bins()`), and the settings table."""
+    `edits`, its image in bins of at most `bin_pixels` of the shown image's (`_bins()`), and the settings table, with
+    the step's `time` (when it was saved, ISO, local) and `launch` (the launch group whose `source` it ran with,
+    `hints.launch_group()`, None if its run's own)."""
     m = _image(d["steps"][index])
     # POSIT: a run file's steps may be on several screens (a centering run's): the step's camera is its own
     # (`preprocess.measure()`'s `twin_screen`), as the trims' fit takes it (`fitting.steps`)
     s = m["twin_screen"]
     if s is None:
-        raise ValueError(f"step {index}: the twin has no screen for its camera {m['screen_name']}")
+        raise ValueError(
+            f"step {index}: the twin has no screen for its camera {m['screen_name']}"
+        )
     pixel = edits.get(PIXEL_KNOB, m["pixel_mm"])
     gains = _gains(edits, fit_values)
 
     def _scale(k):
         return gains[k][0] / pv_map.TRIM_T_MM_PER_A
 
-    offset = (
-        (fit_values or {}).get("offsets", {}).get(s)
-        if m["position_mm"]
-        else None
-    )
+    offset = (fit_values or {}).get("offsets", {}).get(s) if m["position_mm"] else None
     knobs = {
         k: v * _scale(k) if "_strength_" in k else v
         for k, v in {**(carried or {}), **m["currents"]}.items()
@@ -980,9 +1014,19 @@ def _result(
     knobs.update(source or {})
     knobs.update(hinted or {})
     parts = _trim_parts(knobs, edits, (fit_values or {}).get("steering", {}))
-    knobs.update({k: sum(x["value"] for x in v.values()) for k, v in parts.items() if any(x["set"] for x in v.values())})
+    knobs.update(
+        {
+            k: sum(x["value"] for x in v.values())
+            for k, v in parts.items()
+            if any(x["set"] for x in v.values())
+        }
+    )
     beam = twin.run(
-        {**knobs, **{k: v for k, v in edits.items() if k in EDIT_KNOBS and k not in parts}}, s
+        {
+            **knobs,
+            **{k: v for k, v in edits.items() if k in EDIT_KNOBS and k not in parts},
+        },
+        s,
     )
     # a beam lost before the screen: the measured image and a blank twin's, with the error
     lost = None if beam.x_mm.size else f"the twin lost the beam before {s}"
@@ -1008,7 +1052,9 @@ def _result(
         # number of the camera's (`_bins()`) over the same square, its first row the top (y up), as the camera's
         b = _bins(beam, pixel * k, bin_pixels)
         ts = tuple(math.ceil(n / b) for n in shown.shape)
-        modeled_image = numpy.flipud(awa_twin.render(beam, pixel * k * b, ts, (-o["x"], -o["y"])))
+        modeled_image = numpy.flipud(
+            awa_twin.render(beam, pixel * k * b, ts, (-o["x"], -o["y"]))
+        )
         w, h = shown.shape[1] * pixel * k / 2, shown.shape[0] * pixel * k / 2
         extent = [-w, w, h, -h]
         tw, th = ts[1] * pixel * k * b / 2, ts[0] * pixel * k * b / 2
@@ -1037,17 +1083,24 @@ def _result(
         twin_extent = _extent(ts, pixel * k * b, None)
         profiles = {
             "x": {
-                "measured": _profile(shown, 0, pixel * k, measured["centroid_x_mm"] or 0.0),
+                "measured": _profile(
+                    shown, 0, pixel * k, measured["centroid_x_mm"] or 0.0
+                ),
                 "twin": _profile(modeled_image, 0, pixel * k * b, 0.0),
             },
             "y": {
-                "measured": _profile(shown, 1, pixel * k, measured["centroid_y_mm"] or 0.0),
+                "measured": _profile(
+                    shown, 1, pixel * k, measured["centroid_y_mm"] or 0.0
+                ),
                 "twin": _profile(modeled_image, 1, pixel * k * b, 0.0),
             },
         }
         frame = "beam"
+    t = datetime.datetime.fromtimestamp(m["time"])
     return {
         "value": m["value"],
+        "time": t.isoformat(sep=" ", timespec="seconds"),
+        "launch": hints.launch_group(t),
         "scanned": d["scanned"],
         "shots": m["shots"],
         "display_pixel_mm": pixel * k,
@@ -1073,7 +1126,11 @@ def _result(
         "numbers": _numbers(measured, modeled, _charge(m), m["position_mm"], offset),
         "position": {
             "measured": m["position_mm"],
-            "twin": None if lost else {"x": modeled["centroid_x_mm"], "y": modeled["centroid_y_mm"]},
+            "twin": (
+                None
+                if lost
+                else {"x": modeled["centroid_x_mm"], "y": modeled["centroid_y_mm"]}
+            ),
             "offset": offset,
         },
         # why the twin has no beam to show (None if it has one)
@@ -1093,10 +1150,6 @@ def _result(
             hinted or {},
         ),
     }
-
-
-
-
 
 
 def _screen_profile(image: numpy.ndarray, axis: int, pixel_mm: float) -> dict:
@@ -1138,12 +1191,43 @@ def _settings(
 
     def _note(k, note):
         if k in hinted:
-            note = "; ".join(x for x in (note, "the hints' (hints.yaml), in place of the logged") if x)
+            note = "; ".join(
+                x
+                for x in (note, "the hints' (hints.yaml), in place of the logged")
+                if x
+            )
+        if k == awa_twin.CHARGE_KNOB:
+            s = hints.charge_scale(datetime.datetime.fromtimestamp(m["time"]))
+            note = "; ".join(
+                x
+                for x in (
+                    note,
+                    f"x {s:g} (hints.yaml)" if s != 1.0 else "",
+                    f"to the nearest {pv_map.RUN_CHARGE_STEP_PC:g} pC",
+                )
+                if x
+            )
+        if (
+            k.endswith("_current")
+            and (s := pv_map.solenoid_scale(k.removesuffix("_current"))) != 1.0
+        ):
+            note = "; ".join(
+                x for x in (note, f"the logged current x {s:g} (hints.yaml)") if x
+            )
         if k in trims["gains"]:
             g = trims["gains"][k]
-            note = "; ".join(x for x in (note, f"setpoint kick: {g[0]:.3f} T*mm/A ({g[1]}) x the setpoint") if x)
+            note = "; ".join(
+                x
+                for x in (
+                    note,
+                    f"setpoint kick: {g[0]:.3f} T*mm/A ({g[1]}) x the setpoint",
+                )
+                if x
+            )
         if d["scanned"] and k.startswith(f"{d['scanned']}_"):
-            return "; ".join(x for x in ("scanned", note if k in trims["gains"] else "") if x)
+            return "; ".join(
+                x for x in ("scanned", note if k in trims["gains"] else "") if x
+            )
         return note
 
     devices = pv_map.run_devices()
@@ -1153,12 +1237,19 @@ def _settings(
             "key": k,
             "device": devices.get(k),
             "unit": unit,
-            "logged": _logged(k, m["currents"].get(k, carried.get(k)), datetime.datetime.fromtimestamp(m["time"])),
-            "logged_from": "previous" if k in carried and k not in m["currents"] else None,
+            "logged": _logged(k, m["currents"].get(k, carried.get(k)), m),
+            "logged_from": (
+                "previous" if k in carried and k not in m["currents"] else None
+            ),
             "logged_unit": "A" if k in trims["gains"] else unit,
-            "twin": ran.get(k, defaults[k]) if k in trims["parts"] else edits.get(k, ran.get(k, defaults[k])),
+            "twin": (
+                ran.get(k, defaults[k])
+                if k in trims["parts"]
+                else edits.get(k, ran.get(k, defaults[k]))
+            ),
             "kick": trims["parts"].get(k),
-            "edited": k in edits or any(x["edited"] for x in trims["parts"].get(k, {}).values()),
+            "edited": k in edits
+            or any(x["edited"] for x in trims["parts"].get(k, {}).values()),
             "editable": True,
             "scanned": bool(d["scanned"]) and k.startswith(f"{d['scanned']}_"),
             "note": _note(k, note),
@@ -1182,8 +1273,7 @@ def _settings(
             "note": _unused_note(k),
         }
         for k, v in sorted(m["logged"].items())
-        if k not in pv_map.SOLENOIDS
-        and k not in (pv_map.CHARGE_PV, pv_map.RUN_CHARGE)
+        if k not in pv_map.SOLENOIDS and k not in (pv_map.CHARGE_PV, pv_map.RUN_CHARGE)
         # a knob's own entry (its row's `device`) is used
         and " ".join(k.split("/")[1:]) not in devices.values()
         and _upstream(k, m["twin_screen"], positions)
@@ -1270,7 +1360,12 @@ def _unused_note(key: str) -> str:
     """Why the twin does not use a logged entry, where it is not plain: a klystron's LLRF readbacks (the linacs'
     amplitudes are used, to turn them off: they are not unused)."""
     p = key.split("/")
-    if len(p) != 3 or p[0] != "cavities" or p[1] not in pv_map.KLYSTRONS:
+    if (
+        len(p) != 3
+        or p[0] != "cavities"
+        or p[1] not in pv_map.KLYSTRONS
+        or p[2] not in ("amplitude", "phase")
+    ):
         return ""
     return "not calibrated to the twin's " + ("phase" if p[2] == "phase" else "field")
 
@@ -1286,7 +1381,9 @@ def _upstream(key: str, screen: str, positions: dict) -> bool:
     if p[0] == "cavities" and p[1] in pv_map.KLYSTRONS:
         e = pv_map.KLYSTRONS[p[1]]["linacs"][0]
     elif p[0] == "magnets":
-        e = (pv_map.RUN_SOLENOIDS.get(p[1]) or pv_map.RUN_TRIMS.get(p[1], "")).split("_")[0]
+        e = (pv_map.RUN_SOLENOIDS.get(p[1]) or pv_map.RUN_TRIMS.get(p[1], "")).split(
+            "_"
+        )[0]
     else:
         e = key.split("_")[0]
     z = positions.get(awa_twin.EEX_FROM if screen == "EYG1" else screen)
@@ -1295,12 +1392,14 @@ def _upstream(key: str, screen: str, positions: dict) -> bool:
 
 def _varied(steps: list) -> int:
     """How many trims vary over `steps` (their `currents`' `_strength_` knobs), by more than 1e-6: a centering run moves
-    two, a trim scan one, a solenoid scan none (the charge and the readbacks' noise are not settings)."""
+    two, a trim scan one, a solenoid scan none (the charge and the readbacks' noise are not settings).
+    """
     k = {n for m in steps for n in m["currents"] if "_strength_" in n}
     return sum(
         1
         for n in k
-        if (v := [m["currents"][n] for m in steps if n in m["currents"]]) and max(v) - min(v) > 1e-6
+        if (v := [m["currents"][n] for m in steps if n in m["currents"]])
+        and max(v) - min(v) > 1e-6
     )
 
 

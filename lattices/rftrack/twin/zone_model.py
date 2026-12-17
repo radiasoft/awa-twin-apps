@@ -121,9 +121,13 @@ def build_chain(
     for n, v in m.items():
         u = set(v) - set(MISALIGNMENT_KEYS)
         if u:
-            raise KeyError(f"misalignments: {n}: not one of {MISALIGNMENT_KEYS}: {sorted(u)}")
+            raise KeyError(
+                f"misalignments: {n}: not one of {MISALIGNMENT_KEYS}: {sorted(u)}"
+            )
     if "Gun" in m:
-        raise ValueError("misalignments: the gun's tilt is its own (gun_tilt), its offset the laser's")
+        raise ValueError(
+            "misalignments: the gun's tilt is its own (gun_tilt), its offset the laser's"
+        )
     rft.cvar.number_of_threads = min(
         DEFAULT_THREADS if threads is None else threads, rft.max_number_of_threads
     )
@@ -199,9 +203,7 @@ def zone2_model(misalignments=None):
         lume_rftrack.model.build_model(m.build_beamline(), None),
         "zone2_",
         actions.beam_diagnostic_variables,
-        lambda s: actions.quadrupole_k1_variables(
-            s, m.BUNCH.pc_mev / m.BUNCH.charge
-        ),
+        lambda s: actions.quadrupole_k1_variables(s, m.BUNCH.pc_mev / m.BUNCH.charge),
     )
 
 
@@ -260,7 +262,11 @@ def _gun_3d(spec, directory):
     s = spec.target_field / numpy.abs(a).max() * numpy.exp(-1j * numpy.angle(a[0]))
     h = float(f["h_m"])
     e = (rft.RF_FieldMap_CINT if spec.cubic else rft.RF_FieldMap)(
-        *(numpy.ascontiguousarray(f[k][..., i] * s) for k in ("E", "B") for i in range(3)),
+        *(
+            numpy.ascontiguousarray(f[k][..., i] * s)
+            for k in ("E", "B")
+            for i in range(3)
+        ),
         float(f["x0_m"]),
         float(f["y0_m"]),
         h,

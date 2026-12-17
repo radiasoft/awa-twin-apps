@@ -31,7 +31,9 @@ def test_k2_scan():
     pkunit.pkeq(len(e), len(a))
     bad = [_differs(x, y) for x, y in zip(e, a)]
     bad = [x for x in bad if x]
-    pkunit.pkok(not bad, "{} steps changed (all in {}):\n{}", len(bad), w, "\n".join(bad))
+    pkunit.pkok(
+        not bad, "{} steps changed (all in {}):\n{}", len(bad), w, "\n".join(bad)
+    )
 
 
 def _differs(expect: dict, actual: dict) -> str | None:

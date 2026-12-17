@@ -44,9 +44,13 @@ def image(path) -> dict:
     for (a, n), w in zip((("x", 1), ("y", 0)), h):
         u = w[3].strip("[]") if len(w) > 3 else "m"
         if w[0] != a or u not in UNITS_MM:
-            raise ValueError(f"{path}: header {' '.join(w)!r} is not {a}'s width, center and units")
+            raise ValueError(
+                f"{path}: header {' '.join(w)!r} is not {a}'s width, center and units"
+            )
         k = res["image"].shape[n]
-        res[f"{a}_mm"] = (float(w[2]) + (numpy.arange(k) - (k - 1) / 2) * float(w[1]) / k) * UNITS_MM[u]
+        res[f"{a}_mm"] = (
+            float(w[2]) + (numpy.arange(k) - (k - 1) / 2) * float(w[1]) / k
+        ) * UNITS_MM[u]
     return res
 
 
@@ -95,7 +99,8 @@ def rftrack_bunch(particles, charge_nc: float | None = None, n: int | None = Non
 
 def twin_particles(n: int, charge_nc: float, path=None):
     """The twin's cathode bunch (its zone 1 source's generator, `BUNCH`, at its seed) of `n` macroparticles and
-    `charge_nc` [nC] as a cathode `ParticleGroup`; `path` the twin's directory (`twin.twin_dir()`)."""
+    `charge_nc` [nC] as a cathode `ParticleGroup`; `path` the twin's directory (`twin.twin_dir()`).
+    """
     import sys
 
     import RF_Track as rft
@@ -129,7 +134,8 @@ def twin_particles(n: int, charge_nc: float, path=None):
 def with_image(particles, laser: dict, rms_mm: float | None = None, seed: int = 0):
     """`particles` with their transverse positions drawn from the laser image `laser` (`image()`'s): each pixel's
     share its intensity's, uniform within it, centered on the image's centroid, scaled so the spot's rms (the mean of x's
-    and y's squares, rooted) is `rms_mm` [mm] (the image's own by default). Time, momenta and charge are kept."""
+    and y's squares, rooted) is `rms_mm` [mm] (the image's own by default). Time, momenta and charge are kept.
+    """
     img = laser["image"]
     w = img.ravel() / img.sum()
     rng = numpy.random.default_rng(seed)

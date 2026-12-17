@@ -162,7 +162,9 @@ class _Worker:
         self._conn, child = c.Pipe()
         f, self._log = tempfile.mkstemp(prefix="awa-twin-", suffix=".log")
         os.close(f)
-        self._proc = c.Process(target=_serve, args=(child, factory, kwargs, self._log), daemon=True)
+        self._proc = c.Process(
+            target=_serve, args=(child, factory, kwargs, self._log), daemon=True
+        )
         self._proc.start()
         child.close()
         self._info = None
@@ -191,7 +193,9 @@ class _Worker:
         i = t.rfind(TRACK_TAG)
         if i < 0:
             return 0.0
-        return _percent(json.loads(t[len(PLAN_TAG) : t.index("\n")]), t[i + len(TRACK_TAG) :])
+        return _percent(
+            json.loads(t[len(PLAN_TAG) : t.index("\n")]), t[i + len(TRACK_TAG) :]
+        )
 
     def ready(self) -> dict:
         """The twin's facts, once built: {defaults, elements, positions, screens, n_particles, space_charge, threads}.
@@ -236,7 +240,11 @@ def _percent(plan: dict, text: str) -> float:
     if b and (not t or b[-1].start() > t[-1].start()):
         z, w = 1.0, min(1.0, max(0.0, float(b[-1].group(1)) / 100.0))
     else:
-        z, w = (min(1.0, max(0.0, float(t[-1].group(1)) / (plan["zone1_end_m"] * 1e3))) if t else 0.0), 0.0
+        z, w = (
+            min(1.0, max(0.0, float(t[-1].group(1)) / (plan["zone1_end_m"] * 1e3)))
+            if t
+            else 0.0
+        ), 0.0
     if not plan["zone2"]:
         return min(99.0, 100.0 * z)
     return min(99.0, 100.0 * ((1 - ZONE2_SHARE) * z + ZONE2_SHARE * w))
@@ -245,7 +253,8 @@ def _percent(plan: dict, text: str) -> float:
 def _serve(conn, factory, kwargs: dict, log: str) -> None:
     """The worker: its output to `log` (the C library's too: RF-Track's progress), builds the twin, says it is ready
     with its facts, then tracks each run it is sent as far as its screen and sends back the beam there, `log` emptied
-    first and headed by the run's plan (`PLAN_TAG`, `awa_twin.Twin.track_plan()`, if the twin has it)."""
+    first and headed by the run's plan (`PLAN_TAG`, `awa_twin.Twin.track_plan()`, if the twin has it).
+    """
     os.dup2(os.open(log, os.O_WRONLY | os.O_APPEND), 1)
 
     def _tracking():
@@ -283,7 +292,9 @@ def _serve(conn, factory, kwargs: dict, log: str) -> None:
             ctypes.CDLL(None).fflush(None)
             os.ftruncate(1, 0)
             if hasattr(t, "track_plan"):
-                os.write(1, (PLAN_TAG + json.dumps(t.track_plan(screen)) + "\n").encode())
+                os.write(
+                    1, (PLAN_TAG + json.dumps(t.track_plan(screen)) + "\n").encode()
+                )
                 t.on_track = _tracking
             conn.send(("ok", t.run(values, screen)))
         except (KeyError, ValueError) as e:

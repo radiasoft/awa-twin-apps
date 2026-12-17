@@ -26,16 +26,22 @@ lattice); `reports/calibration/report.html` compares them with AWA's OPAL lattic
 
 | Here | Source | Commit |
 |---|---|---|
-| `rftrack/twin/` | lume-rftrack `examples/awa-zone-twin/twin/`, itself from https://git.cels.anl.gov/awa/awa-rftrack-lattices.git | e4df586 (2026-11-23) |
+| `rftrack/twin/` | lume-rftrack `examples/awa-zone-twin/twin/`, itself from https://git.cels.anl.gov/awa/awa-rftrack-lattices.git; positions from awa-rftrack-lattices 6b0b80b (below) | e4df586 (2026-11-23) |
 | `opal/awa_fieldmaps_2D/` | https://git.cels.anl.gov/awa/awa-opal-lattices.git (`awa_fieldmaps_2D/`) | 80e2ce5 (2026-06-13) |
 | `opal/zone1_rftrack.in` | ours, from AWA's `awaDrive_CathodetoYag4.in` (the same repository) with the G4 gun and the twin's positions | |
 | `impactt/zone1/` | ours, the same elements as the OPAL input; AWA's Impact-T lattice (https://git.cels.anl.gov/awa/awa-impactt-lattice.git) is the legacy, pre-2026 beamline | |
 
 ## Local changes
 
-- `rftrack/twin/sources/zone1_source.py`: YAG1 at 3.0099 m, AWA's confirmed DYG1 position (2026-11-30; awa_tools' YAML
-  and the data's files agree), where AWA's RF-Track lattice has 2.900; `zone1_positions.json`'s `rftrack` YAG1 and the
-  OPAL and Impact-T inputs follow it. The trims fit 1.05 mm rms against 1.11 at 2.900 (1.04 with the gun at its fitted phase).
+- `rftrack/twin/sources/zone1_source.py`, `zone2_source.py`: the positions of awa-rftrack-lattices 6b0b80b (2026-12-16,
+  "update with corrected positions", AWA's beamline sheet `Cathode_to_EndofZone2`): each moved element's `elemedge`
+  shifted by its center's change (L1 +0.7 cm, SolL1 +2.3, L2 -5.6, SolL2 -3.2, L3 -5.6, SolL4 +24.2, L4 -6.8, L5 and
+  L6 -7.2; YAG2 and YAG4 +0.1 mm), and zone 2's drifts AWA's (YAG4 to DT8 0.555448 -> 0.598424: zone 2 4.3 cm later).
+  YAG1 at 2.9901388 m, AWA's: the screen 19.76 mm before its actuator at 3.0099, which the twin had from 2026-11-30 to
+  2026-12-16 (2.900 before). `zone1_positions.json`'s `rftrack` and the OPAL and Impact-T inputs follow. AWA confirmed
+  in the bunker (2026-12-17) that SolL4 is after YAG2, as here (its field at YAG2 under 0.1% of its peak), and that the
+  24 cm is not the element's center against its field map's: the twin takes each position as the field map's center,
+  as AWA's lattice does.
 - `rftrack/twin/sources/zone1_source.py`: the laser spot's `sig_x` and `sig_y` 1.67 -> 1.875 mm (a uniform disk 3.75
   mm in radius), the beam sizes' fit of 2026-12-01 (1.857 by 1.875: the generator's radial disk is round, its `sig_y`
   setting both, so x is 1% over the fit's) with the gun 21.2 deg before its crest

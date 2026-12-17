@@ -11,7 +11,8 @@ step (`beam_image.dataset_table()`, for each background asked for).
 
 A file is made on first use and kept in the directory beside the data (`default_dir()`), and made again when it is
 stale: the data files changed (their size or time), or the code that makes it did (`implementation()`: a hash of this
-module, `beam_image`, `pv_map`, `scans` and the hints, and `VERSION` for what they do not show). `awa-preprocess DATA` makes every
+module, `beam_image`, `pv_map`, `scans`, the hints and the quads' device YAML, and `VERSION` for what they do not
+show). `awa-preprocess DATA` makes every
 dataset's ahead of the viewers.
 
 :copyright: Copyright (c) 2026 RadiaSoft LLC.  All Rights Reserved.
@@ -102,17 +103,31 @@ class Store:
         with self._lock:
             return self._frames.setdefault(name, res)
 
-    def table(self, name: str, steps: list, opts: tuple = beam_image.DEFAULTS, fits: bool = False) -> dict:
+    def table(
+        self,
+        name: str,
+        steps: list,
+        opts: tuple = beam_image.DEFAULTS,
+        fits: bool = False,
+    ) -> dict:
         """`beam_image.dataset_table()` of `name`'s `steps` cleaned as `opts` (with what the frames share,
         `frames()`, if `opts` needs it), with the fits if `fits`, from its file (made if need be): the data viewers'
-        table of every step, and the steps' neighbors the image viewer judges a step's trust with."""
+        table of every step, and the steps' neighbors the image viewer judges a step's trust with.
+        """
         p = self._path(name, _table_kind(opts, fits))
-        static = self.frames(name, steps) if opts[0] in ("away", "dataset", beam_image.FILE_OR_AWAY) or opts[1] else {}
+        static = (
+            self.frames(name, steps)
+            if opts[0] in ("away", "dataset", beam_image.FILE_OR_AWAY) or opts[1]
+            else {}
+        )
         with self._making(p):
             if not _fresh(p, steps):
 
                 def _fill(f):
-                    f["values"] = json.dumps(beam_image.dataset_table(steps, opts, static, fits), default=_json)
+                    f["values"] = json.dumps(
+                        beam_image.dataset_table(steps, opts, static, fits),
+                        default=_json,
+                    )
 
                 _write(p, steps, _fill)
             import h5py
@@ -137,21 +152,24 @@ def default_dir(data) -> pathlib.Path:
 
 
 def implementation() -> str:
-    """What made the files: a hash of `VERSION` and the source of this module, `beam_image`, `pv_map`, `scans` and
-    `hints.yaml`."""
+    """What made the files: a hash of `VERSION` and the source of this module, `beam_image`, `pv_map`, `scans`,
+    `hints.yaml`, and the quads' device YAML (`pv_map.QUAD_DEVICES`: a step's quads' K1 come from it).
+    """
     h = hashlib.sha256(str(VERSION).encode())
     from awa_twin_apps import synthetic_camera
 
     for m in (beam_image, pv_map, scans, synthetic_camera):
         h.update(pathlib.Path(m.__file__).read_bytes())
     h.update(hints.PATH.read_bytes())
+    h.update(pv_map.QUAD_DEVICES.read_bytes())
     h.update(pathlib.Path(__file__).read_bytes())
     return h.hexdigest()[:16]
 
 
 def load(m: dict) -> dict:
     """The step `m` (of `Store.dataset()`) with its images: `image` (about the beam, `WINDOW_PX`; a scan file's
-    processed one) and `screen_image` (the whole screen; None for a scan file), read from its file the first time."""
+    processed one) and `screen_image` (the whole screen; None for a scan file), read from its file the first time.
+    """
     if "image" not in m:
         i, s = m["_load"]()
         m["screen_image"] = s
@@ -161,20 +179,38 @@ def load(m: dict) -> dict:
 
 
 def main():
-    p = argparse.ArgumentParser(description="Measure the AWA data once and keep it for the viewers")
+    p = argparse.ArgumentParser(
+        description="Measure the AWA data once and keep it for the viewers"
+    )
     p.add_argument("data", type=pathlib.Path, help="the directory of the data files")
-    p.add_argument("--out", type=pathlib.Path, help="where the files go (default beside the data: <data>-preprocessed)")
-    p.add_argument("--force", action="store_true", help="make every file again, fresh or not")
-    p.add_argument("--jobs", type=int, default=4, help="datasets made at once, a core each (default %(default)s)")
+    p.add_argument(
+        "--out",
+        type=pathlib.Path,
+        help="where the files go (default beside the data: <data>-preprocessed)",
+    )
+    p.add_argument(
+        "--force", action="store_true", help="make every file again, fresh or not"
+    )
+    p.add_argument(
+        "--jobs",
+        type=int,
+        default=4,
+        help="datasets made at once, a core each (default %(default)s)",
+    )
     a = p.parse_args()
     s = Store(a.data, a.out)
     d = scans.datasets(s.data)
-    print(f"{len(d)} datasets into {s.out} (implementation {implementation()})", flush=True)
+    print(
+        f"{len(d)} datasets into {s.out} (implementation {implementation()})",
+        flush=True,
+    )
     # one thread each: numpy's own threads (one a core, in every process) would make jobs x cores of them. The workers
     # are started fresh (spawn), so they read the limit when they import numpy.
     for k in THREAD_LIMITS:
         os.environ[k] = "1"
-    with concurrent.futures.ProcessPoolExecutor(a.jobs, mp_context=multiprocessing.get_context("spawn")) as x:
+    with concurrent.futures.ProcessPoolExecutor(
+        a.jobs, mp_context=multiprocessing.get_context("spawn")
+    ) as x:
         f = {x.submit(_make, s.data, s.out, n, a.force): n for n in d}
         bad = 0
         for r in concurrent.futures.as_completed(f):
@@ -217,7 +253,9 @@ def measure(step: scans.Step, static: dict) -> tuple:
     m = beam_image.screen_mask(r.mean.shape, r.metadata)
     clean, _ = beam_image.cleaner(r, m, MEASURED, static)
     p, o = beam_image.shot_positions(r, m, clean)
-    return _measured(step, r, clean, beam_image.improved(r, m, clean, p, o), _positioned(r, static))
+    return _measured(
+        step, r, clean, beam_image.improved(r, m, clean, p, o), _positioned(r, static)
+    )
 
 
 def missing(data, out=None) -> str | None:
@@ -229,18 +267,23 @@ def missing(data, out=None) -> str | None:
     n = [k for k, v in d.items() if not all(_fresh(p, v) for p in _paths(s, k))]
     if not n:
         return None
-    return (
-        f"{len(n)} of {len(d)} datasets not preprocessed or stale (e.g. {n[0]}): run `awa-preprocess {data}` first"
-    )
+    return f"{len(n)} of {len(d)} datasets not preprocessed or stale (e.g. {n[0]}): run `awa-preprocess {data}` first"
 
 
 def stack(m: dict) -> dict | None:
     """The improved stack of the step `m` (of `Store.dataset()`) as `beam_image.improved()` gives it: {image (the
-    camera's pixels, clipped), saturated, position, fit, shots}, its arrays read from its file; None with no beam."""
+    camera's pixels, clipped), saturated, position, fit, shots}, its arrays read from its file; None with no beam.
+    """
     if not m.get("stack"):
         return None
     i, s = m["_stack"]()
-    return {"image": i, "saturated": s, "position": m["stack"]["position"], "fit": m["fit"], "shots": m["stack"]["shots"]}
+    return {
+        "image": i,
+        "saturated": s,
+        "position": m["stack"]["position"],
+        "fit": m["fit"],
+        "shots": m["stack"]["shots"],
+    }
 
 
 def _beam_frame(image: numpy.ndarray, metadata: dict, position: dict | None) -> tuple:
@@ -259,23 +302,34 @@ def _beam_frame(image: numpy.ndarray, metadata: dict, position: dict | None) -> 
     def _grid(x0, y0, v):
         x, y = numpy.meshgrid(x0 + v * d, y0 - v * d)
         rows, cols = synthetic_camera.to_pixels(c, x, y)
-        return scipy.ndimage.map_coordinates(image, [rows, cols], order=1, mode="constant", cval=0.0), x, y
+        return (
+            scipy.ndimage.map_coordinates(
+                image, [rows, cols], order=1, mode="constant", cval=0.0
+            ),
+            x,
+            y,
+        )
 
     p = position or {"x": 0.0, "y": 0.0}
     w = _grid(p["x"], p["y"], numpy.arange(-WINDOW_PX, WINDOW_PX))[0]
     n = int(numpy.ceil(c["radius"]))
     s, x, y = _grid(0.0, 0.0, numpy.arange(-n, n + 1))
-    return w, numpy.where(numpy.hypot(x, y) <= beam_image.MASK_FRACTION * c["radius"] * d, s, 0.0)
+    return w, numpy.where(
+        numpy.hypot(x, y) <= beam_image.MASK_FRACTION * c["radius"] * d, s, 0.0
+    )
 
 
 def _beam_position_mm(q: dict | None, metadata: dict) -> dict | None:
     """The beam's {x, y} [mm] in the beam's frame at the improved image's pixel `q` (row, column): the camera's quarter
-    turn and its small angle taken back (`synthetic_camera.to_beam()`, as the viewers' beam frame), or None."""
+    turn and its small angle taken back (`synthetic_camera.to_beam()`, as the viewers' beam frame), or None.
+    """
     from awa_twin_apps import synthetic_camera
 
     if q is None:
         return None
-    x, y = synthetic_camera.to_beam(synthetic_camera.camera(metadata), q["row"], q["column"])
+    x, y = synthetic_camera.to_beam(
+        synthetic_camera.camera(metadata), q["row"], q["column"]
+    )
     return {"x": float(x), "y": float(y)}
 
 
@@ -297,10 +351,16 @@ def _fresh(path: pathlib.Path, steps: list) -> bool:
 def _improved(r: scans.StepData, clean, imp: dict | None) -> tuple:
     """(the improved image `imp` (`beam_image.improved()`'s of the step `r`) cut to `WINDOW_PX` about its beam, the
     beam's pixel {row, column} or None, its Gaussian fit or None, the same image over the whole screen (`_screen()`)):
-    with no beam in the stack, the mean frame cleaned (`clean`), cut about its middle."""
+    with no beam in the stack, the mean frame cleaned (`clean`), cut about its middle.
+    """
     if imp is None or "x" not in imp["position"]:
         i = clean(r.images.mean(axis=0))
-        return _window(i, i.shape[0] / 2, i.shape[1] / 2), None, None, _screen(i, r.metadata)
+        return (
+            _window(i, i.shape[0] / 2, i.shape[1] / 2),
+            None,
+            None,
+            _screen(i, r.metadata),
+        )
     q = imp["position"]
     return (
         _window(imp["image"], q["row"], q["column"]),
@@ -347,7 +407,9 @@ def _make(data, out, name: str, force: bool) -> str:
     return ", ".join(done) if done else "fresh"
 
 
-def _measured(step: scans.Step, r: scans.StepData, clean, imp: dict | None, position: dict | None) -> tuple:
+def _measured(
+    step: scans.Step, r: scans.StepData, clean, imp: dict | None, position: dict | None
+) -> tuple:
     """`measure()` of `step`, read (`r`), cleaned (`clean`, `beam_image.cleaner()`'s) and stacked (`imp`,
     `beam_image.improved()`'s; None with no beam), both None for a scan file's step, at its `position` (`_positioned()`'s:
     `position`, and `position_mm` in the beam's frame; None with no beam).
@@ -384,7 +446,9 @@ def _measured(step: scans.Step, r: scans.StepData, clean, imp: dict | None, posi
     pos = position if q else None
     p = _beam_position_mm(pos or q, r.metadata)
     if all(k in r.metadata for k in ("center", "radius", "resolution")):
-        i, full = _beam_frame(imp["image"] if q else clean(r.images.mean(axis=0)), r.metadata, p)
+        i, full = _beam_frame(
+            imp["image"] if q else clean(r.images.mean(axis=0)), r.metadata, p
+        )
     else:
         deg = pv_map.CAMERA_ROTATIONS_DEG.get(res["twin_screen"], 0)
         i, full = _turned(i, None, deg)[0], _turned(full, None, deg)[0]
@@ -393,7 +457,11 @@ def _measured(step: scans.Step, r: scans.StepData, clean, imp: dict | None, posi
         position_mm=p,
         fit=f,
         sizes=_sizes(imp, r.metadata),
-        stack=None if imp is None else {"position": imp["position"], "shots": imp["shots"]},
+        stack=(
+            None
+            if imp is None
+            else {"position": imp["position"], "shots": imp["shots"]}
+        ),
     )
     return res, i.astype(numpy.float32), full.astype(numpy.float32)
 
@@ -408,7 +476,8 @@ def _paths(store: Store, name: str) -> list:
 
 def _positioned(r: scans.StepData, static: dict) -> dict | None:
     """The beam of step `r` cleaned as `POSITIONED` (with `static`, `Store.frames()`): the median of its good shots'
-    cores (`beam_image.step_median()`: what the stack's position is, `beam_image.improved()`), or None."""
+    cores (`beam_image.step_median()`: what the stack's position is, `beam_image.improved()`), or None.
+    """
     m = beam_image.screen_mask(r.mean.shape, r.metadata)
     c, _ = beam_image.cleaner(r, m, POSITIONED, static)
     return beam_image.step_median(*beam_image.shot_positions(r, m, c))
@@ -467,14 +536,18 @@ def _screen(image: numpy.ndarray, metadata: dict) -> numpy.ndarray:
     c, e = max(c0 - n, 0), min(c0 + n + 1, image.shape[1])
     out[a - (r0 - n) : b - (r0 - n), c - (c0 - n) : e - (c0 - n)] = image[a:b, c:e]
     y, x = numpy.mgrid[-n : n + 1, -n : n + 1]
-    return numpy.where(x**2 + y**2 <= (beam_image.MASK_FRACTION * metadata["radius"]) ** 2, out, 0.0)
+    return numpy.where(
+        x**2 + y**2 <= (beam_image.MASK_FRACTION * metadata["radius"]) ** 2, out, 0.0
+    )
 
 
 def _sizes(imp: dict | None, metadata: dict) -> dict | None:
     """`synthetic_camera.sizes()` of the stack `imp` in the beam's frame, or None with no fit or no screen geometry."""
     from awa_twin_apps import synthetic_camera
 
-    if not (imp and imp.get("fit")) or not all(k in metadata for k in ("center", "radius", "resolution")):
+    if not (imp and imp.get("fit")) or not all(
+        k in metadata for k in ("center", "radius", "resolution")
+    ):
         return None
     return synthetic_camera.sizes(imp, synthetic_camera.camera(metadata))
 
@@ -512,8 +585,12 @@ def _turned(image: numpy.ndarray, position: dict | None, deg: int) -> tuple:
 
 def _window(image: numpy.ndarray, row: float, column: float) -> numpy.ndarray:
     """`image` cut to `WINDOW_PX` about (`row`, `column`), kept inside the image."""
-    x0 = min(max(int(round(column)) - WINDOW_PX, 0), max(image.shape[1] - 2 * WINDOW_PX, 0))
-    y0 = min(max(int(round(row)) - WINDOW_PX, 0), max(image.shape[0] - 2 * WINDOW_PX, 0))
+    x0 = min(
+        max(int(round(column)) - WINDOW_PX, 0), max(image.shape[1] - 2 * WINDOW_PX, 0)
+    )
+    y0 = min(
+        max(int(round(row)) - WINDOW_PX, 0), max(image.shape[0] - 2 * WINDOW_PX, 0)
+    )
     return image[y0 : y0 + 2 * WINDOW_PX, x0 : x0 + 2 * WINDOW_PX]
 
 
@@ -533,7 +610,8 @@ def _write(path: pathlib.Path, steps: list, fill) -> None:
 
 def _write_dataset(path: pathlib.Path, steps: list, static: dict) -> None:
     """The file of `Store.dataset()`: each step `measure()`d, a run file's in one pass with its position and trust
-    (`beam_image.dataset_table()` with the fits, as `POSITIONED`), its stack as `MEASURED`."""
+    (`beam_image.dataset_table()` with the fits, as `POSITIONED`), its stack as `MEASURED`.
+    """
     values = []
 
     def _fill(f):
@@ -541,12 +619,26 @@ def _write_dataset(path: pathlib.Path, steps: list, static: dict) -> None:
             v, image, screen = _measured(steps[i], r, clean, imp, position)
             values.append(v)
             g = f.create_group(f"steps/{i}")
-            g.create_dataset("image", data=image, compression="gzip", compression_opts=4)
+            g.create_dataset(
+                "image", data=image, compression="gzip", compression_opts=4
+            )
             if screen is not None:
-                g.create_dataset("screen_image", data=screen, compression="gzip", compression_opts=4)
+                g.create_dataset(
+                    "screen_image", data=screen, compression="gzip", compression_opts=4
+                )
             if imp is not None:
-                g.create_dataset("stack", data=imp["image"].astype(numpy.float32), compression="gzip", compression_opts=4)
-                g.create_dataset("saturated", data=imp["saturated"], compression="gzip", compression_opts=4)
+                g.create_dataset(
+                    "stack",
+                    data=imp["image"].astype(numpy.float32),
+                    compression="gzip",
+                    compression_opts=4,
+                )
+                g.create_dataset(
+                    "saturated",
+                    data=imp["saturated"],
+                    compression="gzip",
+                    compression_opts=4,
+                )
 
         trust = None
         if steps[0].entry is None:
@@ -557,10 +649,15 @@ def _write_dataset(path: pathlib.Path, steps: list, static: dict) -> None:
             def _each(i, r, m, clean, imp):
                 c, _ = beam_image.cleaner(r, m, MEASURED, static)
                 p, o = beam_image.shot_positions(r, m, c)
-                _step(i, r, c, beam_image.improved(r, m, c, p, o), imp and imp["position"])
+                _step(
+                    i, r, c, beam_image.improved(r, m, c, p, o), imp and imp["position"]
+                )
 
             t = beam_image.dataset_table(steps, POSITIONED, static, True, _each)
-            trust = [{"flags": x, "trusted": t["pvs"]["beam trusted"][i] == 1} for i, x in enumerate(t["flags"])]
+            trust = [
+                {"flags": x, "trusted": t["pvs"]["beam trusted"][i] == 1}
+                for i, x in enumerate(t["flags"])
+            ]
         # datasets, not attributes: a dataset's values pass an attribute's 64 kB
         f["values"] = json.dumps(values, default=_json)
         f["trust"] = json.dumps(trust, default=_json)
@@ -574,7 +671,9 @@ def _write_frames(path: pathlib.Path, steps: list) -> None:
         for k in ("median", "away", "bad"):
             if r.get(k) is not None:
                 f.create_dataset(k, data=r[k], compression="gzip", compression_opts=4)
-        f["values"] = json.dumps({k: r[k] for k in ("away_note", "moved", "frames")}, default=_json)
+        f["values"] = json.dumps(
+            {k: r[k] for k in ("away_note", "moved", "frames")}, default=_json
+        )
 
     _write(path, steps, _fill)
 

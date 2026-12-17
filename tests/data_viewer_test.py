@@ -41,7 +41,9 @@ def test_datasets_step_table():
     )
     # the title every viewer's selector shows (`titles.dataset()`, the twin viewer's too)
     pkunit.pkok(d["run"]["title"].startswith("run: "), "{}", d["run"]["title"])
-    pkunit.pkok(d["off"]["title"].endswith("(RF off: no beam)"), "{}", d["off"]["title"])
+    pkunit.pkok(
+        d["off"]["title"].endswith("(RF off: no beam)"), "{}", d["off"]["title"]
+    )
     for mode in server.MODES:
         if mode == "background":
             continue
@@ -50,12 +52,17 @@ def test_datasets_step_table():
     # the fit view is the stack the position and trust are measured on, whatever the page asks: the camera's pixels,
     # masked, cleaned as `preprocess.POSITIONED`, the kept position
     f = v.step("run", 2, "fit", False, None, ("none", False), "beam")
-    pkunit.pkeq(("camera", 1, True), (f["frame"], f["downsample"], bool(numpy.isnan(f["image"]).any())))
+    pkunit.pkeq(
+        ("camera", 1, True),
+        (f["frame"], f["downsample"], bool(numpy.isnan(f["image"]).any())),
+    )
     k = server.preprocess.Store(v._data_dir).dataset("run", v._steps("run"))
     pkunit.pkeq(k["steps"][2]["position"], f["position"])
     s = v.step("run", 2, "improved", True, None, server.preprocess.POSITIONED)
     pkunit.pkeq(s["fit"]["x"], f["fit"]["x"])
-    pkunit.pkeq(k["trust"][2]["flags"], v.trust("run", 2, server.preprocess.POSITIONED)["flags"])
+    pkunit.pkeq(
+        k["trust"][2]["flags"], v.trust("run", 2, server.preprocess.POSITIONED)["flags"]
+    )
     # the beam is at column 100 (80 + 20 per ampere), row 110, the center at row 60, column 50
     p = v.step("run", 2, "clean", True)["position"]
     pkunit.pkok(abs(p["column"] - 100) < 1 and abs(p["row"] - 110) < 1, "{}", p)
@@ -117,6 +124,25 @@ def test_outliers():
     # fewer than three with a beam: only a shot without one
     pkunit.pkeq([False, True], beam_image._outliers([_p(100, 100), None]))
     pkunit.pkeq([False, False], beam_image._outliers([_p(100, 100), _p(200, 100)]))
+
+
+def test_marks():
+    from pykern import pkunit
+
+    from awa_twin_apps import beam_image
+
+    pkunit.pkeq([], beam_image.marks({}))
+    pkunit.pkeq(
+        ["stale?"],
+        beam_image.marks({"untrusted": "stale? (check_data: too near to tell)"}),
+    )
+    pkunit.pkeq(
+        ["marked"],
+        beam_image.marks(
+            {"untrusted": "no beam on the frame (a streak, by eye 2026-12-14)"}
+        ),
+    )
+    pkunit.pkok("marked" in beam_image.UNTRUSTED, "marked is not untrusted")
 
 
 def test_median_and_flags():
@@ -216,13 +242,19 @@ def test_background_and_pixels():
     ok, n = beam_image._background_usable(raw, pattern + _blob(60, 150), None)
     pkunit.pkeq(False, ok)
     # dark current, in the background too: a hot spot saturated in both, brighter than the beam, is fit to subtract
-    dark = pattern + numpy.minimum(3000.0 * numpy.exp(-((y - 160) ** 2 + (x - 40) ** 2) / 2 / 9), 1023.0)
-    ok, n = beam_image._background_usable(numpy.minimum(dark + _blob(110, 100), 1023.0), dark, None)
+    dark = pattern + numpy.minimum(
+        3000.0 * numpy.exp(-((y - 160) ** 2 + (x - 40) ** 2) / 2 / 9), 1023.0
+    )
+    ok, n = beam_image._background_usable(
+        numpy.minimum(dark + _blob(110, 100), 1023.0), dark, None
+    )
     pkunit.pkeq(True, ok, "{}", n)
     # a background holding the beam's core leaves a ring
     r2 = (y - 110) ** 2 + (x - 100) ** 2
     ok, n = beam_image._background_usable(
-        pattern + 400.0 * numpy.exp(-r2 / 2 / 256), pattern + 380.0 * numpy.exp(-r2 / 2 / 100), None
+        pattern + 400.0 * numpy.exp(-r2 / 2 / 256),
+        pattern + 380.0 * numpy.exp(-r2 / 2 / 100),
+        None,
     )
     pkunit.pkeq(False, ok)
     pkunit.pkre("not a disk", n)
@@ -238,26 +270,46 @@ def test_background_and_pixels():
         [(10, 10), (100, 150)], sorted(map(tuple, numpy.argwhere(bad).tolist()))[:2]
     )
     pkunit.pkok(bad[60:70, 60:70].sum() == 0, "the beam is not a pixel")
-    pkunit.pkok(abs(beam_image._fix_pixels(frames[0], bad)[10, 10] - 50) < 10, "not fixed")
+    pkunit.pkok(
+        abs(beam_image._fix_pixels(frames[0], bad)[10, 10] - 50) < 10, "not fixed"
+    )
     pkunit.pkeq(None, beam_image._bad_pixels(frames[:2]))
     # a beam that stays put in every frame is not a pixel, however sharp it is
     still = [
         50.0 + 2 * r.standard_normal(x.shape) + _blob(100, 100) * 1.5 for _ in range(5)
     ]
     pkunit.pkok(
-        beam_image._bad_pixels(still)[90:110, 90:110].sum() == 0, "the beam is not a pixel"
+        beam_image._bad_pixels(still)[90:110, 90:110].sum() == 0,
+        "the beam is not a pixel",
     )
     # the light that stays while the beam moves: each pixel's median over the frames whose beam is away from it is the
     # pattern alone, under the beam too, where the plain median keeps some of it (the beam sits there in two frames)
-    moving = [pattern + _blob(110 + 15 * i, 30 + 30 * i) + 3 * r.standard_normal(x.shape) for i in range(5)]
-    moving += [pattern + _blob(110, 100) + 3 * r.standard_normal(x.shape) for _ in range(2)]
-    pos = [{"row": 110 + 15 * i, "column": 30 + 30 * i, "width_px": 4.0} for i in range(5)]
+    moving = [
+        pattern + _blob(110 + 15 * i, 30 + 30 * i) + 3 * r.standard_normal(x.shape)
+        for i in range(5)
+    ]
+    moving += [
+        pattern + _blob(110, 100) + 3 * r.standard_normal(x.shape) for _ in range(2)
+    ]
+    pos = [
+        {"row": 110 + 15 * i, "column": 30 + 30 * i, "width_px": 4.0} for i in range(5)
+    ]
     pos += [{"row": 110, "column": 100, "width_px": 4.0}] * 2
     med = numpy.median(moving, axis=0)
     a, n = beam_image._away(moving, pos, med)
     pkunit.pkeq(None, n)
-    pkunit.pkok(abs(a[110, 100] - pattern[110, 100]) < 5, "away {} pattern {}", a[110, 100], pattern[110, 100])
-    pkunit.pkok(abs(a[110, 30] - pattern[110, 30]) < 5, "away {} pattern {}", a[110, 30], pattern[110, 30])
+    pkunit.pkok(
+        abs(a[110, 100] - pattern[110, 100]) < 5,
+        "away {} pattern {}",
+        a[110, 100],
+        pattern[110, 100],
+    )
+    pkunit.pkok(
+        abs(a[110, 30] - pattern[110, 30]) < 5,
+        "away {} pattern {}",
+        a[110, 30],
+        pattern[110, 30],
+    )
     # too few frames away anywhere: none
     pkunit.pkeq(None, beam_image._away(moving[:3], pos[:3], med)[0])
     # a pixel with too few frames away is the frames' level inside the screen, not over the whole frame (whose dark
@@ -266,18 +318,40 @@ def test_background_and_pixels():
     sm[60:160, 0:200] = True
     dark = [numpy.where(sm, f, 0.0) for f in moving]
     a, _ = beam_image._away(dark, pos, numpy.median(dark, axis=0), [sm] * len(dark))
-    pkunit.pkok(abs(a[110, 30] - numpy.median(numpy.median(dark, axis=0)[sm])) < 1e-9 or abs(a[110, 30] - pattern[110, 30]) < 10, "{}", a[110, 30])
-    pkunit.pkok(numpy.median(a[sm]) > 5, "the level is the screen's: {}", numpy.median(a[sm]))
+    pkunit.pkok(
+        abs(a[110, 30] - numpy.median(numpy.median(dark, axis=0)[sm])) < 1e-9
+        or abs(a[110, 30] - pattern[110, 30]) < 10,
+        "{}",
+        a[110, 30],
+    )
+    pkunit.pkok(
+        numpy.median(a[sm]) > 5, "the level is the screen's: {}", numpy.median(a[sm])
+    )
     # a beam wider than its core: its tail (here a second blob beside the core, as DYG2's elongated beam), within its
     # footprint, is not in the frame, though it is beyond 4 widths
     tail = [f + 0.8 * _blob(p["row"], p["column"] + 14) for f, p in zip(moving, pos)]
     a, n = beam_image._away(tail, pos, med)
-    pkunit.pkok(abs(a[110, 114] - pattern[110, 114]) < 10, "away {} pattern {}", a[110, 114], pattern[110, 114])
+    pkunit.pkok(
+        abs(a[110, 114] - pattern[110, 114]) < 10,
+        "away {} pattern {}",
+        a[110, 114],
+        pattern[110, 114],
+    )
     # a beam with light beyond its footprint (here a second spot, apart from it) in most frames, where other frames'
     # beams were: the frame made holds it there, and is not used, and why
-    sit = [pattern + _blob(110, 100) + 0.7 * _blob(110, 150) + 3 * r.standard_normal(x.shape) for _ in range(6)]
-    sit += [pattern + _blob(110, 150) + 3 * r.standard_normal(x.shape) for _ in range(5)]
-    spos = [{"row": 110, "column": 100, "width_px": 4.0}] * 6 + [{"row": 110, "column": 150, "width_px": 4.0}] * 5
+    sit = [
+        pattern
+        + _blob(110, 100)
+        + 0.7 * _blob(110, 150)
+        + 3 * r.standard_normal(x.shape)
+        for _ in range(6)
+    ]
+    sit += [
+        pattern + _blob(110, 150) + 3 * r.standard_normal(x.shape) for _ in range(5)
+    ]
+    spos = [{"row": 110, "column": 100, "width_px": 4.0}] * 6 + [
+        {"row": 110, "column": 150, "width_px": 4.0}
+    ] * 5
     a, n = beam_image._away(sit, spos, numpy.median(sit, axis=0))
     pkunit.pkeq(None, a)
     pkunit.pkre("holds the beam", n)
@@ -293,12 +367,18 @@ def test_background_and_pixels():
     c, n = beam_image.cleaner(s, None, ("away", False), {})
     pkunit.pkre("did not move away", n)
     # the measure's background: `away` where the file's holds the beam, the file's where it is usable
-    c, n = beam_image.cleaner(s, None, (beam_image.FILE_OR_AWAY, False), {"away": pattern})
+    c, n = beam_image.cleaner(
+        s, None, (beam_image.FILE_OR_AWAY, False), {"away": pattern}
+    )
     pkunit.pkre("beam was away", n)
     s.background = pattern
-    c, n = beam_image.cleaner(s, None, (beam_image.FILE_OR_AWAY, False), {"away": pattern + 50.0})
+    c, n = beam_image.cleaner(
+        s, None, (beam_image.FILE_OR_AWAY, False), {"away": pattern + 50.0}
+    )
     pkunit.pkok(c.file_background, "the file's background was not usable")
-    pkunit.pkok(abs(c.prep(raw) - _blob(110, 100)).max() < 15, "the file's not taken off")
+    pkunit.pkok(
+        abs(c.prep(raw) - _blob(110, 100)).max() < 15, "the file's not taken off"
+    )
     # the options of a query
     pkunit.pkeq(("auto", False), server._options({}))
     pkunit.pkeq(("away", False), server._options({"bg": ["away"]}))
@@ -426,7 +506,8 @@ def test_step_improved():
     # the sizes in the beam's frame, which a camera turned by no more than its quarter turn gives as the fit's
     z = r["sizes"]
     pkunit.pkok(
-        abs(z["fit"]["sigma_x"] - r["fit"]["sigma_x_mm"]) < 0.02 * r["fit"]["sigma_x_mm"]
+        abs(z["fit"]["sigma_x"] - r["fit"]["sigma_x_mm"])
+        < 0.02 * r["fit"]["sigma_x_mm"]
         and z["r80"] > z["r50"] > 0,
         "{} {}",
         z,
@@ -437,12 +518,22 @@ def test_step_improved():
 
     from awa_twin_apps import synthetic_camera
 
-    t = math.radians(synthetic_camera.CAMERAS.get(r["screen"], {}).get("angle_deg", 0.0))
+    t = math.radians(
+        synthetic_camera.CAMERAS.get(r["screen"], {}).get("angle_deg", 0.0)
+    )
     p, b = r["position"], r["beam_position"]
-    x, y = p["x"] * math.cos(t) + p["y"] * math.sin(t), -p["x"] * math.sin(t) + p["y"] * math.cos(t)
-    pkunit.pkok(abs(b["x"] - x) < 1e-6 and abs(b["y"] - y) < 1e-6, "{} {} {}", r["screen"], b, p)
+    x, y = p["x"] * math.cos(t) + p["y"] * math.sin(t), -p["x"] * math.sin(t) + p[
+        "y"
+    ] * math.cos(t)
+    pkunit.pkok(
+        abs(b["x"] - x) < 1e-6 and abs(b["y"] - y) < 1e-6, "{} {} {}", r["screen"], b, p
+    )
     # which backgrounds act on the step: all, or with no file background free of the beam `away` and `none`
-    pkunit.pkok(r["backgrounds"] in (list(beam_image.BACKGROUNDS), ["away", "none"]), "{}", r["backgrounds"])
+    pkunit.pkok(
+        r["backgrounds"] in (list(beam_image.BACKGROUNDS), ["away", "none"]),
+        "{}",
+        r["backgrounds"],
+    )
     c = v.step("run", 2, "clean", True)
     pkunit.pkeq(None, c["fit"])
     pkunit.pkeq(None, c["sizes"])
@@ -450,7 +541,12 @@ def test_step_improved():
     f = v.step("run", 2, "improved", True, frame="beam")
     pkunit.pkeq("beam", f["frame"])
     pkunit.pkok(f["axes"]["dx"] > 0 > f["axes"]["dy"], "{}", f["axes"])
-    pkunit.pkok(abs(f["fit_center"]["x"] - f["beam_position"]["x"]) < 0.2, "{} {}", f["fit_center"], f["beam_position"])
+    pkunit.pkok(
+        abs(f["fit_center"]["x"] - f["beam_position"]["x"]) < 0.2,
+        "{} {}",
+        f["fit_center"],
+        f["beam_position"],
+    )
     pkunit.pkeq(("camera", None), (c["frame"], c["axes"]))
     pkunit.pkeq("camera", v.step("run", 2, "clean", True, frame="beam")["frame"])
     with pkunit.pkexcept("unknown frame"):
@@ -481,18 +577,33 @@ def test_beam_frame():
     # frame it is long in x again
     from awa_twin_apps import pv_map
 
-    md = {"screen_name": "DYG5", "center": [320.0, 240.0], "radius": 200.0, "resolution": 0.1}
+    md = {
+        "screen_name": "DYG5",
+        "center": [320.0, 240.0],
+        "radius": 200.0,
+        "resolution": 0.1,
+    }
     g = numpy.random.default_rng(6)
     old = pv_map.CAMERA_ROTATIONS_DEG.get("YAG5")
     pv_map.CAMERA_ROTATIONS_DEG["YAG5"] = 90
     try:
         c = synthetic_camera.camera(md)
         r = synthetic_camera.frames(
-            c, g.normal(1.0, 2.0, 100000), g.normal(0.0, 0.7, 100000), 2.0e5, level=0.0, noise=0.0
+            c,
+            g.normal(1.0, 2.0, 100000),
+            g.normal(0.0, 0.7, 100000),
+            2.0e5,
+            level=0.0,
+            noise=0.0,
         )
         i = r.images[0]
         rows, cols = numpy.nonzero(i > 0.2 * i.max())
-        pkunit.pkok(rows.std() > 2 * cols.std(), "camera: rows {} cols {}", rows.std(), cols.std())
+        pkunit.pkok(
+            rows.std() > 2 * cols.std(),
+            "camera: rows {} cols {}",
+            rows.std(),
+            cols.std(),
+        )
         b, s, a = server._beam_frame(i, None, md)
     finally:
         if old is None:
@@ -503,7 +614,12 @@ def test_beam_frame():
     y, x = numpy.nonzero(numpy.nan_to_num(b) > 0.2 * numpy.nanmax(b))
     xm, ym = a["x0"] + x * a["dx"], a["y0"] + y * a["dy"]
     pkunit.pkok(xm.std() > 2 * ym.std(), "beam frame: x {} y {}", xm.std(), ym.std())
-    pkunit.pkok(abs(xm.mean() - 1.0) < 0.15 and abs(ym.mean()) < 0.15, "center {} {}", xm.mean(), ym.mean())
+    pkunit.pkok(
+        abs(xm.mean() - 1.0) < 0.15 and abs(ym.mean()) < 0.15,
+        "center {} {}",
+        xm.mean(),
+        ym.mean(),
+    )
 
 
 def test_gauss_fit_halo():
@@ -665,7 +781,15 @@ def test_gauss_fit_negative_pedestal():
         (-20.0, 300.0, True),
     ):
         f = beam_image._gauss_fit(
-            beam_image._box(ped + peak * bump, 5), ok, 150, 150, 8, False, None, None, 0.4
+            beam_image._box(ped + peak * bump, 5),
+            ok,
+            150,
+            150,
+            8,
+            False,
+            None,
+            None,
+            0.4,
         )
         pkunit.pkeq(found, f is not None, "{} {} {}", ped, peak, f)
 
@@ -714,7 +838,9 @@ def test_deinterlace_background():
     pkunit.pkeq("the file's background", note)
     p = clean.prep(frame)
     # the dark current is taken off both fields: no comb of it is left away from the beam
-    pkunit.pkok(numpy.abs(p[:, 45:]).max() < 0.05 * 150, "{}", numpy.abs(p[:, 45:]).max())
+    pkunit.pkok(
+        numpy.abs(p[:, 45:]).max() < 0.05 * 150, "{}", numpy.abs(p[:, 45:]).max()
+    )
     # the field is `like`'s: a frame with both fields lit leaves the background alone
     pkunit.pkok(beam_image.deinterlace(bg, None, 50.0 + dark + beam) is bg, "changed")
 
@@ -733,7 +859,9 @@ def test_background_broad_beam():
     beam = 500.0 * numpy.exp(-((y - 150) ** 2 + (x - 150) ** 2) / (2 * 50.0**2))
     bg = dark + 3 * g.standard_normal(dark.shape)
     raw = dark + beam + 3 * g.standard_normal(dark.shape)
-    pkunit.pkeq((True, "the file's background"), beam_image._background_usable(raw, bg, None))
+    pkunit.pkeq(
+        (True, "the file's background"), beam_image._background_usable(raw, bg, None)
+    )
     # a background holding the beam elsewhere leaves a hole as deep as the beam
     moved = dark + 500.0 * numpy.exp(-((y - 80) ** 2 + (x - 220) ** 2) / (2 * 25.0**2))
     pkunit.pkeq(False, beam_image._background_usable(raw, moved, None)[0])
@@ -745,6 +873,11 @@ def test_back_mounted_resolution():
     from awa_twin_apps import beam_image
 
     # DYG5 is mounted in the back of its holder (44.5 mm across, not 50): its pixels are smaller than its file's
-    pkunit.pkeq(0.12 * 44.5 / 50.0, beam_image.resolution({"screen_name": "DYG5", "resolution": 0.12}))
-    pkunit.pkeq(0.12, beam_image.resolution({"screen_name": "DYG4", "resolution": 0.12}))
+    pkunit.pkeq(
+        0.12 * 44.5 / 50.0,
+        beam_image.resolution({"screen_name": "DYG5", "resolution": 0.12}),
+    )
+    pkunit.pkeq(
+        0.12, beam_image.resolution({"screen_name": "DYG4", "resolution": 0.12})
+    )
     pkunit.pkeq(None, beam_image.resolution({"screen_name": "DYG5"}))

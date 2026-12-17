@@ -4,7 +4,12 @@
 :license: http://www.apache.org/licenses/LICENSE-2.0.html
 """
 
-MD = {"screen_name": "DYG1", "center": [320.0, 240.0], "radius": 220.0, "resolution": 0.1}
+MD = {
+    "screen_name": "DYG1",
+    "center": [320.0, 240.0],
+    "radius": 220.0,
+    "resolution": 0.1,
+}
 
 
 def test_compare():
@@ -18,20 +23,36 @@ def test_compare():
 
     def _imp(sx, sy, x0, y0, seed, counts=2.0e5):
         x, y = g.normal(x0, sx, 100000), g.normal(y0, sy, 100000)
-        return synthetic_camera.measure(synthetic_camera.frames(c, x, y, counts, seed=seed))
+        return synthetic_camera.measure(
+            synthetic_camera.frames(c, x, y, counts, seed=seed)
+        )
 
     # "data": five steps of a 1.2 x 0.8 mm beam at different places, stacked onto one center
-    d = synthetic_camera.stack([_imp(1.2, 0.8, 0.3 * i, -0.2 * i, i) for i in range(5)], MD)
+    d = synthetic_camera.stack(
+        [_imp(1.2, 0.8, 0.3 * i, -0.2 * i, i) for i in range(5)], MD
+    )
     pkunit.pkeq(5, d["n"])
     # the same beam elsewhere fits, at its intensity; one 30% wider does not
-    s = synthetic_camera.compare(d, synthetic_camera.stack([_imp(1.2, 0.8, 2.0, 1.0, 9)], MD))
-    pkunit.pkok(s["chi2"] < 3.0 and abs(s["scale"] - 1) < 0.05, "{}", {k: s[k] for k in ("chi2", "scale", "blocks")})
-    w = synthetic_camera.compare(d, synthetic_camera.stack([_imp(1.56, 1.04, 2.0, 1.0, 9)], MD))
+    s = synthetic_camera.compare(
+        d, synthetic_camera.stack([_imp(1.2, 0.8, 2.0, 1.0, 9)], MD)
+    )
+    pkunit.pkok(
+        s["chi2"] < 3.0 and abs(s["scale"] - 1) < 0.05,
+        "{}",
+        {k: s[k] for k in ("chi2", "scale", "blocks")},
+    )
+    w = synthetic_camera.compare(
+        d, synthetic_camera.stack([_imp(1.56, 1.04, 2.0, 1.0, 9)], MD)
+    )
     pkunit.pkok(w["chi2"] > 5 * s["chi2"], "{} {}", w["chi2"], s["chi2"])
     # the lineouts are centered on the data's beam
     for a in "xy":
         k = numpy.isfinite(s["data_" + a])
-        pkunit.pkok(abs(numpy.average(s[a + "_mm"][k], weights=s["data_" + a][k])) < 0.15, "{}", a)
+        pkunit.pkok(
+            abs(numpy.average(s[a + "_mm"][k], weights=s["data_" + a][k])) < 0.15,
+            "{}",
+            a,
+        )
     with pkunit.pkexcept(ValueError):
         synthetic_camera.stack([None], MD)
 
@@ -48,7 +69,9 @@ def test_flat_top():
     r, a = 7.6 * numpy.sqrt(g.random(20000)), 2 * numpy.pi * g.random(20000)
     c = synthetic_camera.camera({**MD, "resolution": 0.116})
     m = synthetic_camera.measure(
-        synthetic_camera.frames(c, r * numpy.cos(a), r * numpy.sin(a), 3.0e6, level=74.0, noise=3.1)
+        synthetic_camera.frames(
+            c, r * numpy.cos(a), r * numpy.sin(a), 3.0e6, level=74.0, noise=3.1
+        )
     )
     f = m and m.get("fit")
     pkunit.pkok(f, "no fit of a flat top")
@@ -86,7 +109,12 @@ def test_map():
     pkunit.pkok(abs(r - 310.0) < 1e-9 and abs(k - 240.0) < 1e-9, "{} {}", r, k)
     # a further angle, a flip and a scale per axis go there and back
     k = synthetic_camera.CAMERAS.get("DYG2")
-    synthetic_camera.CAMERAS["DYG2"] = {"angle_deg": 7.0, "flip": True, "scale_x": 1.1, "scale_y": 0.8}
+    synthetic_camera.CAMERAS["DYG2"] = {
+        "angle_deg": 7.0,
+        "flip": True,
+        "scale_x": 1.1,
+        "scale_y": 0.8,
+    }
     try:
         e = synthetic_camera.camera({**MD, "screen_name": "DYG2"})
         x, y = numpy.array([0.3, -2.0, 5.0]), numpy.array([1.5, 0.2, -3.0])
@@ -144,7 +172,9 @@ def test_sizes():
     # three times brighter, its core saturated: the fit leaves the clipped pixels out and the radii fill them
     t = _measure(x, y, 6.0e5)
     pkunit.pkok(t["saturated"] > 0.01, "{}", t)
-    pkunit.pkok(abs(t["fit"]["sigma_x"] - f["sigma_x"]) < 0.05 * f["sigma_x"], "{} {}", t, f)
+    pkunit.pkok(
+        abs(t["fit"]["sigma_x"] - f["sigma_x"]) < 0.05 * f["sigma_x"], "{} {}", t, f
+    )
     pkunit.pkok(abs(t["r50"] - s["r50"]) < 0.05 * s["r50"], "{} {}", t, s)
     # on a turned camera (YAG5's, turned 90 for the test) the sizes are still the beam's x and y
     from awa_twin_apps import pv_map
@@ -158,7 +188,9 @@ def test_sizes():
             del pv_map.CAMERA_ROTATIONS_DEG["YAG5"]
         else:
             pv_map.CAMERA_ROTATIONS_DEG["YAG5"] = old
-    pkunit.pkok(abs(u["fit"]["sigma_x"] - f["sigma_x"]) < 0.03 * f["sigma_x"], "{} {}", u, f)
+    pkunit.pkok(
+        abs(u["fit"]["sigma_x"] - f["sigma_x"]) < 0.03 * f["sigma_x"], "{} {}", u, f
+    )
     pkunit.pkok(abs(u["fit"]["tilt_deg"] - f["tilt_deg"]) < 2.0, "{} {}", u, f)
     # a uniform disk of 3 mm radius: its radii are R sqrt(fraction), which no Gaussian width says
     a, r = g.uniform(0, 2 * numpy.pi, 200000), 3.0 * numpy.sqrt(g.uniform(0, 1, 200000))

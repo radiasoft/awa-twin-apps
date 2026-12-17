@@ -134,7 +134,13 @@ class Viewer:
             res.append(
                 {
                     "scan": n,
-                    "title": titles.dataset(n, s, self._store.dataset(n, s)["steps"])["title"] if s else n,
+                    "title": (
+                        titles.dataset(n, s, self._store.dataset(n, s)["steps"])[
+                            "title"
+                        ]
+                        if s
+                        else n
+                    ),
                     "steps": len(s),
                     "kind": "run" if s and s[0].entry else "scan",
                     "screen": r and r.metadata.get("screen_name"),
@@ -271,7 +277,11 @@ class Viewer:
         axes = None
         if frame == "beam" and mode == "improved" and _has_geometry(r.metadata):
             i, sat, axes = _beam_frame(i, sat, r.metadata)
-        k = 1 if (full and mode == "raw") or mode == "fit" else max(1, math.ceil(max(i.shape) / MAX_IMAGE_SIDE))
+        k = (
+            1
+            if (full and mode == "raw") or mode == "fit"
+            else max(1, math.ceil(max(i.shape) / MAX_IMAGE_SIDE))
+        )
         p = position or (
             None
             if mode in STACKED
@@ -323,7 +333,11 @@ class Viewer:
             # whether the step has a background to choose (`beam_image.cleaner()`), and which: with no file background
             # free of the beam only `away` changes anything
             "background_choice": b["clean"].file_background,
-            "backgrounds": list(beam_image.BACKGROUNDS) if b["clean"].file_background else ["away", "none"],
+            "backgrounds": (
+                list(beam_image.BACKGROUNDS)
+                if b["clean"].file_background
+                else ["away", "none"]
+            ),
             "fit": fit,
             "sizes": _sizes(imp if mode in STACKED else None, r.metadata),
             # the improved view has the step's beam only if the stack has one (`beam_image.improved()`)
@@ -336,7 +350,12 @@ class Viewer:
             "axes": (
                 None
                 if axes is None
-                else {"x0": axes["x0"] + (k - 1) * axes["dx"] / 2, "dx": axes["dx"] * k, "y0": axes["y0"] + (k - 1) * axes["dy"] / 2, "dy": axes["dy"] * k}
+                else {
+                    "x0": axes["x0"] + (k - 1) * axes["dx"] / 2,
+                    "dx": axes["dx"] * k,
+                    "y0": axes["y0"] + (k - 1) * axes["dy"] / 2,
+                    "dy": axes["dy"] * k,
+                }
             ),
         }
 
@@ -383,7 +402,11 @@ class Viewer:
         k = self._kept(scan, index) if opts == preprocess.POSITIONED else None
         if k is not None:
             imp = self._beam(scan, index, opts, True)["improved"]
-            return {"flags": k["trust"]["flags"], "trusted": k["trust"]["trusted"], "fit": (imp or {}).get("fit")}
+            return {
+                "flags": k["trust"]["flags"],
+                "trusted": k["trust"]["trusted"],
+                "fit": (imp or {}).get("fit"),
+            }
         t = self.table(scan, opts)
         imp = self._beam(scan, index, opts, True)["improved"]
         b = self._beam(scan, index, opts)
@@ -421,7 +444,9 @@ class Viewer:
             if x is not None:
                 b["improved"] = preprocess.stack(x["step"])
         if "positions" not in b and not (improved and "improved" in b):
-            b["positions"], b["outliers"] = beam_image.shot_positions(b["r"], b["mask"], b["clean"])
+            b["positions"], b["outliers"] = beam_image.shot_positions(
+                b["r"], b["mask"], b["clean"]
+            )
         if improved and "improved" not in b:
             b["improved"] = beam_image.improved(
                 b["r"], b["mask"], b["clean"], b["positions"], b["outliers"]
@@ -519,32 +544,47 @@ def main():
     http.server.ThreadingHTTPServer(("0.0.0.0", a.port), Handler).serve_forever()
 
 
-def _beam_frame(image: numpy.ndarray, saturated: numpy.ndarray | None, metadata: dict) -> tuple:
+def _beam_frame(
+    image: numpy.ndarray, saturated: numpy.ndarray | None, metadata: dict
+) -> tuple:
     """(`image`, `saturated` (or None), axes) resampled onto the beam's frame for the eye: a grid of the camera's pixel size
     [mm] over the screen's circle, about its center, x across and y up (the first row the top), each point the camera's
     pixel there (`synthetic_camera.to_pixels()`: the quarter turn and the `CAMERAS` angle) linearly interpolated (the
-    saturated pixels the nearest one), NaN off the frame; axes {x0, dx, y0, dy} [mm] of its first column and row."""
+    saturated pixels the nearest one), NaN off the frame; axes {x0, dx, y0, dy} [mm] of its first column and row.
+    """
     c = synthetic_camera.camera(metadata)
     d = c["resolution"]
     n = int(math.ceil(c["radius"]))
     v = numpy.arange(-n, n + 1) * d
     x, y = numpy.meshgrid(v, v[::-1])
     rows, cols = synthetic_camera.to_pixels(c, x, y)
-    i = scipy.ndimage.map_coordinates(image, [rows, cols], order=1, mode="constant", cval=numpy.nan)
+    i = scipy.ndimage.map_coordinates(
+        image, [rows, cols], order=1, mode="constant", cval=numpy.nan
+    )
     s = (
         None
         if saturated is None
-        else scipy.ndimage.map_coordinates(saturated.astype(float), [rows, cols], order=0, mode="constant", cval=0.0) > 0.5
+        else scipy.ndimage.map_coordinates(
+            saturated.astype(float), [rows, cols], order=0, mode="constant", cval=0.0
+        )
+        > 0.5
     )
-    return i, s, {"x0": float(v[0]), "dx": float(d), "y0": float(v[-1]), "dy": -float(d)}
+    return (
+        i,
+        s,
+        {"x0": float(v[0]), "dx": float(d), "y0": float(v[-1]), "dy": -float(d)},
+    )
 
 
 def _beam_position(position: dict | None, metadata: dict) -> dict | None:
     """The beam's {x, y} [mm] in the beam's frame (`synthetic_camera.to_beam()`: x across, y up, the camera's quarter
-    turn and its `CAMERAS` angle taken back) at `position`'s pixel, or None with no position or no screen geometry."""
+    turn and its `CAMERAS` angle taken back) at `position`'s pixel, or None with no position or no screen geometry.
+    """
     if not position or not _has_geometry(metadata):
         return None
-    x, y = synthetic_camera.to_beam(synthetic_camera.camera(metadata), position["row"], position["column"])
+    x, y = synthetic_camera.to_beam(
+        synthetic_camera.camera(metadata), position["row"], position["column"]
+    )
     return {"x": float(x), "y": float(y)}
 
 

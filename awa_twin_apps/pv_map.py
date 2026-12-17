@@ -70,8 +70,9 @@ QUAD_DEVICES = pathlib.Path(__file__).resolve().parent / "va" / "yaml" / "Zone2.
 # The rigidity [T m] the twin's zone 2 turns a quad's K1 into its gradient with: its BUNCH's pc_mev, 60 MeV/c
 # (lattices/rftrack/twin/sources/zone2_source.py), whatever the beam's momentum
 QUAD_RIGIDITY_T_M = 60.0 / 299.792458
-# The twin's quads' lengths [m] (lattices/rftrack/twin/sources/zone2_source.py; tests/hints_test.py checks): not AWA's
-# `l_eff` (DQ1-DQ3 0.15, DQ4-DQ7 0.12, DQ8-DQ10 0.0845), so a quad's K1 keeps AWA's integrated gradient
+# The twin's quads' lengths [m] (lattices/rftrack/twin/sources/zone2_source.py; tests/hints_test.py checks), so a quad's
+# K1 keeps AWA's integrated gradient: AWA's `l_eff` is the same since awa_tools 45cf94e (2026-12-16; before, DQ1-DQ3
+# 0.15, DQ4-DQ7 0.12, DQ8-DQ10 0.0845)
 QUAD_TWIN_LENGTH_M = {
     **{f"DQ{n}": 0.1016 for n in (1, 2, 3)},
     **{f"DQ{n}": 0.168402 for n in (4, 5, 6, 7)},
@@ -101,7 +102,9 @@ RUN_SCREENS = {
 # The twin's screens whose camera is turned, by the degrees it is turned (a multiple of 90; `hints.yaml` `cameras`,
 # with the evidence: EYG1 -90; DYG5 0, upright): its frames show the beam's (x, y) turned by that, (-y, x) for 90. The data
 # viewers show the camera's view; the twin viewer and the fits turn it back.
-CAMERA_ROTATIONS_DEG = {RUN_SCREENS[k]: v["rotation_deg"] for k, v in hints.load()["cameras"].items()}
+CAMERA_ROTATIONS_DEG = {
+    RUN_SCREENS[k]: v["rotation_deg"] for k, v in hints.load()["cameras"].items()
+}
 # The magnet names of a run file to the twin's solenoid: the beamline table's positions, 0, 2.07,
 # 4.59 and 6.62 m (SLZ1001-3 are the twin's SolL1, SolL2 and SolL4, the beamline's DS4-DS6).
 RUN_SOLENOIDS = {
@@ -177,7 +180,11 @@ TRIM_STALE_A = 0.3
 def quad_k1(device: str, readback: float) -> float:
     """The twin's K1 [1/m^2] of the run file's quad `device` (`RUN_QUADS`) at its readback `readback`:
     `quad_k1_per_unit()` times it, with the hints' sign (`hints.quad_sign()`)."""
-    return hints.quad_sign(RUN_QUADS[device].split("_")[0]) * quad_k1_per_unit(device) * readback
+    return (
+        hints.quad_sign(RUN_QUADS[device].split("_")[0])
+        * quad_k1_per_unit(device)
+        * readback
+    )
 
 
 @functools.cache
@@ -202,13 +209,18 @@ def quad_k1_per_unit(device: str) -> float:
 def run_devices() -> dict:
     """The run file's device and entry each knob's logged value comes from (`settings()`): {knob: "<device> <entry>"},
     e.g. {"DT1_strength_x": "XCZ1001 bctrl"}, the device's name in awa_tools' device YAML and the key of its PV
-    there. The knobs nothing logs (the laser, the gun's tilt, the phases, ...) are not in it."""
+    there. The knobs nothing logs (the laser, the gun's tilt, the phases, ...) are not in it.
+    """
     # POSIT: the entries `settings()` reads each knob from
     res = {f"{e}_current": f"{d} bact" for d, e in RUN_SOLENOIDS.items()}
     res.update({k: f"{d} bctrl" for d, k in RUN_TRIMS.items()})
     res.update({k: f"{d} bact" for d, k in RUN_QUADS.items()})
     res.update(
-        {f"{n}_P_actual": f"{k} amplitude" for k in RUN_KLYSTRONS for n in KLYSTRONS[k]["linacs"]}
+        {
+            f"{n}_P_actual": f"{k} amplitude"
+            for k in RUN_KLYSTRONS
+            for n in KLYSTRONS[k]["linacs"]
+        }
     )
     res[awa_twin.CHARGE_KNOB] = " ".join(RUN_CHARGE.split("/")[1:])
     return res
@@ -235,7 +247,8 @@ def settings(step_data) -> dict:
     `RUN_CHARGE_STEP_PC`, at least that). Either file's charge is the ICT's times `hints.charge_scale()` at the step's
     time. Not mapped: the dipole (the twin has none) and
     the klystrons that are on (their LLRF amplitude and phase are not calibrated to the twin's field and autophased
-    phase: the linacs run at their nominal ones). Each solenoid's current is `solenoid_current()`'s."""
+    phase: the linacs run at their nominal ones). Each solenoid's current is `solenoid_current()`'s.
+    """
     res = {
         f"{SOLENOIDS[k]}_current": solenoid_current(SOLENOIDS[k], float(v.mean()))
         for k, v in step_data.readbacks.items()
@@ -246,9 +259,13 @@ def settings(step_data) -> dict:
         if len(p) != 3 or p[0] != "magnets":
             continue
         if p[1] in RUN_SOLENOIDS and p[2] == "bact":
-            res[f"{RUN_SOLENOIDS[p[1]]}_current"] = solenoid_current(RUN_SOLENOIDS[p[1]], float(v.mean()))
+            res[f"{RUN_SOLENOIDS[p[1]]}_current"] = solenoid_current(
+                RUN_SOLENOIDS[p[1]], float(v.mean())
+            )
         elif p[1] in RUN_TRIMS and p[2] == "bctrl":
-            res[RUN_TRIMS[p[1]]] = TRIM_T_MM_PER_A * _trim_a(float(v.mean()), step_data.readbacks.get(f"magnets/{p[1]}/bact"))
+            res[RUN_TRIMS[p[1]]] = TRIM_T_MM_PER_A * _trim_a(
+                float(v.mean()), step_data.readbacks.get(f"magnets/{p[1]}/bact")
+            )
         elif p[1] in RUN_QUADS and p[2] == "bact":
             res[RUN_QUADS[p[1]]] = quad_k1(p[1], float(v.mean()))
     for d, n in RUN_QUADS.items():
@@ -265,10 +282,17 @@ def settings(step_data) -> dict:
     if CHARGE_PV in step_data.readbacks:
         # rounded, so the conversion's rounding error is not shown (5e-10 C is 500 pC)
         res[awa_twin.CHARGE_KNOB] = round(
-            float(step_data.readbacks[CHARGE_PV].mean()) * CHARGE_PC_PER_UNIT * _charge_scale(step_data), 6
+            float(step_data.readbacks[CHARGE_PV].mean())
+            * CHARGE_PC_PER_UNIT
+            * _charge_scale(step_data),
+            6,
         )
     if RUN_CHARGE in step_data.readbacks:
-        q = float(step_data.readbacks[RUN_CHARGE].mean()) * CHARGE_PC_PER_UNIT * _charge_scale(step_data)
+        q = (
+            float(step_data.readbacks[RUN_CHARGE].mean())
+            * CHARGE_PC_PER_UNIT
+            * _charge_scale(step_data)
+        )
         res[awa_twin.CHARGE_KNOB] = (
             max(1, round(q / RUN_CHARGE_STEP_PC)) * RUN_CHARGE_STEP_PC
         )
@@ -282,7 +306,8 @@ def solenoid_current(solenoid: str, amps: float) -> float:
 
 def solenoid_scale(solenoid: str) -> float:
     """A solenoid's field per ampere over the twin's field map's: a gun solenoid's (`GUN_SOLENOIDS`)
-    `hints.gun_solenoid_scale()`, a linac solenoid's (`LINAC_SOLENOIDS`) `hints.linac_solenoid_scale()`, else 1."""
+    `hints.gun_solenoid_scale()`, a linac solenoid's (`LINAC_SOLENOIDS`) `hints.linac_solenoid_scale()`, else 1.
+    """
     if solenoid in GUN_SOLENOIDS:
         return hints.gun_solenoid_scale()
     if solenoid in LINAC_SOLENOIDS:

@@ -57,10 +57,19 @@ def lattice(source: str, positions: dict) -> str:
 
     e = [
         "0 0 0 -5 0 0 -1000.0 /!name:2d_to_3d_spacecharge",
-        *(f"0 1 {81 + i} -2 0.0 1 {_at(s):.4f} /!name:{s}" for i, s in enumerate(SCREENS)),
+        *(
+            f"0 1 {81 + i} -2 0.0 1 {_at(s):.4f} /!name:{s}"
+            for i, s in enumerate(SCREENS)
+        ),
         f"0.28449 10 20 112 0.0 {GUN_SCALE} 1300.013338990260e6 0.0 3.0 0.1 0 0 0 0 0 /!name:GUN",
         _sol("SOLBF", 1.0, 0.0, 550.0, 7),
-        _sol("SOLM", 1.0, max(0.0, _at("SolM") - SOLM_PEAK), 440.0, SHIFTED_SOLM.get(source, 5) if _at("SolM") < SOLM_PEAK else 5),
+        _sol(
+            "SOLM",
+            1.0,
+            max(0.0, _at("SolM") - SOLM_PEAK),
+            440.0,
+            SHIFTED_SOLM.get(source, 5) if _at("SolM") < SOLM_PEAK else 5,
+        ),
         *(
             f"{LINAC_L} 10 20 112 {_at(n) - LINAC_L / 2:.6f} {LINAC_SCALE} {LINAC_FREQ} 0.0 2.0 0.1 0 0 0 0 0"
             + f" /!name:{n}"
@@ -72,7 +81,8 @@ def lattice(source: str, positions: dict) -> str:
         ),
         f"0 0 0 -99 0 0.0 {ZSTOP} /!name:stop",
     ]
-    return f"""! Zone 1, the cathode to YAG4, at the {source} positions (lattices/zone1_positions.json): made by make_zone1.py
+    return (
+        f"""! Zone 1, the cathode to YAG4, at the {source} positions (lattices/zone1_positions.json): made by make_zone1.py
 1 1
 1.0e-12 1000000 1
 6 20000 1 0 1 0 0.02
@@ -82,27 +92,35 @@ def lattice(source: str, positions: dict) -> str:
 1. 0.0 0.0 1. 1. 0.0 0.
 1. 0.0 0.0 1. 1. 0.0 0.
 1.3 1.23 0.510998950e+06 -1.0 1.3e9 0.0
-""" + "\n".join(e) + "\n"
+"""
+        + "\n".join(e)
+        + "\n"
+    )
 
 
 def main(sources):
-    p = json.load(open(os.path.join(HERE, "..", "..", "zone1_positions.json")))["elements"]
+    p = json.load(open(os.path.join(HERE, "..", "..", "zone1_positions.json")))[
+        "elements"
+    ]
     for s in sources:
         f = os.path.join(HERE, f"ImpactT_{s}.in")
         with open(f, "w") as o:
             o.write(lattice(s, p))
         print("wrote", f)
         if p["SolM"][s] is not None and p["SolM"][s] < SOLM_PEAK:
-            _shifted_solm(SOLM_PEAK - p["SolM"][s], os.path.join(HERE, f"1T{SHIFTED_SOLM[s]}.T7"))
+            _shifted_solm(
+                SOLM_PEAK - p["SolM"][s], os.path.join(HERE, f"1T{SHIFTED_SOLM[s]}.T7")
+            )
     _maps()
 
 
 def _maps():
     for i, m in MAPS.items():
         # bytes: AWA's maps end their lines with CR LF, kept as they are
-        with open(os.path.join(HERE, "..", "..", "opal", m), "rb") as s, open(
-            os.path.join(HERE, f"1T{i}.T7"), "wb"
-        ) as o:
+        with (
+            open(os.path.join(HERE, "..", "..", "opal", m), "rb") as s,
+            open(os.path.join(HERE, f"1T{i}.T7"), "wb") as o,
+        ):
             s.readline()
             o.write(s.read())
 
@@ -119,7 +137,9 @@ def _shifted_solm(shift_m, path):
     z = l[2].split()
     nr = int(r[2]) + 1
     dz = float(z[1]) / int(z[2])
-    d = numpy.array([[float(x) for x in s.split()] for s in l[3:] if s.strip()]).reshape(-1, nr, 2)
+    d = numpy.array(
+        [[float(x) for x in s.split()] for s in l[3:] if s.strip()]
+    ).reshape(-1, nr, 2)
     # POSIT: the map's z grid starts at 0 (OPAL's T7 header), in cm
     s = shift_m * 100.0 / dz
     n = int((d.shape[0] - 1) - s)

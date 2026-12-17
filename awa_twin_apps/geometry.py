@@ -48,7 +48,8 @@ def check(median: numpy.ndarray, calibration: dict) -> dict:
     Returns {fit: {row, column, radius, strength}, file_strength, delta_px: [rows, columns] (the fit
     less the file's), delta_mm: [x, y] (x to the columns, y up the rows, the same sign as the beam's
     position), radius_ratio, verdict}. The verdict is `agrees` if the centers are within `AGREE_PX`,
-    else `differs`, or `no clear edge` if the fit's strength is under `CLEAR_STRENGTH`."""
+    else `differs`, or `no clear edge` if the fit's strength is under `CLEAR_STRENGTH`.
+    """
     c, r = calibration["center"], calibration["radius"]
     f = fit_circle(_shrink(median, SHRINK), [x / SHRINK for x in c], r / SHRINK)
     fit = {k: v * SHRINK if k != "strength" else v for k, v in f["fit"].items()}
@@ -76,7 +77,8 @@ def fit_circle(image: numpy.ndarray, center: list, radius: float) -> dict:
     contrast (`local_contrast()`) around it, over the median gradient of the image: the edge of the
     screen's disc, or the ring of its holder, is an edge all the way round (a texture or a streak is
     not). The center is searched `CENTER_RANGE_PX` about the given one (a quarter of the circle
-    inside the image is enough) and the radius within `RADIUS_RANGE` of the given one."""
+    inside the image is enough) and the radius within `RADIUS_RANGE` of the given one.
+    """
     im = local_contrast(image)
     gy, gx = numpy.gradient(im)
     norm = numpy.median(numpy.hypot(gy, gx))

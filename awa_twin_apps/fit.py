@@ -33,7 +33,9 @@ def for_data(data, fits=CALIBRATIONS) -> pathlib.Path:
         raise FileNotFoundError(f"no trim_calibration_*.json in {fits}")
     n = pathlib.Path(data).expanduser().resolve().name
     for _, p in reversed(c):
-        if n in {pathlib.Path(d).name for d in json.loads(p.read_text()).get("data", [])}:
+        if n in {
+            pathlib.Path(d).name for d in json.loads(p.read_text()).get("data", [])
+        }:
             return p
     return c[-1][1]
 
@@ -124,7 +126,10 @@ def _calibration(r: dict, path: pathlib.Path) -> dict:
         "steering": r.get("steering_T_mm", {}),
         # POSIT: an offset moves the element the same way in `fitting.trims.TrimModel` and `twin.Twin` (DQ4 at K1 6.4
         # by (+2, +1) mm moves the beam on YAG5 by (+5.73, -3.03) mm in both, 2026-12-14)
-        "misalignments": {e: {"dx_mm": float(v[0]), "dy_mm": float(v[1])} for e, v in r.get("misalign_mm", {}).items()},
+        "misalignments": {
+            e: {"dx_mm": float(v[0]), "dy_mm": float(v[1])}
+            for e, v in r.get("misalign_mm", {}).items()
+        },
     }
 
 
@@ -134,4 +139,7 @@ def _source(s: dict | None) -> dict:
     if not s:
         return {}
     g = {"gun_pitch_mrad": s["gun_mrad"]["pitch"], "gun_yaw_mrad": s["gun_mrad"]["yaw"]}
-    return {r: {"laser_x_mm": v["x"], "laser_y_mm": v["y"], **g} for r, v in s["laser_mm"].items()}
+    return {
+        r: {"laser_x_mm": v["x"], "laser_y_mm": v["y"], **g}
+        for r, v in s["laser_mm"].items()
+    }

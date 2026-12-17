@@ -157,10 +157,13 @@ FAINT_FRACTION = 0.4
 FAINT_LIGHT_FRACTION = 0.5
 FAINT_PERCENTILE = 75
 FAINT_MIN_STEPS = 3
-# the flags of a step that make it not trusted: nothing to fit a model to (`no beam`, `no fit`, `diffuse`), or a
-# measurement that is not the beam (`edge`, `jump`). `saturated` and `outliers` do not: the first only
-# bounds the size and the second shots were left out of the step's median.
-UNTRUSTED = ("diffuse", "edge", "jump", "no beam", "no fit", "stale?")
+# the flags of a step that make it not trusted: nothing to fit a model to (`no beam`, `no fit`, `diffuse`), a
+# measurement that is not the beam (`edge`, `jump`), or one its file marks untrusted (`marks()`: `marked`, `stale?`).
+# `saturated` and `outliers` do not: the first only bounds the size and the second shots were left out of the step's
+# median.
+UNTRUSTED = ("diffuse", "edge", "jump", "marked", "no beam", "no fit", "stale?")
+# POSIT: utils/fix_data.py's reason for a step check_data could not tell stale starts with this (`marks()`)
+STALE_REASON = "stale?"
 # a step jumps if its beam is this many median widths from the median of its neighbors' (this many on each
 # side) and its width is out of this range of theirs
 JUMP_NEIGHBORS = 2
@@ -331,7 +334,11 @@ def dataset_frames(steps: list) -> dict:
         )
         moved = bool(sd > 2.0 * numpy.median([p["width_px"] for p in pos]))
     med = numpy.median(frames, axis=0) if len(frames) >= 2 else None
-    a, n = _away(frames, found, med, masks) if med is not None else (None, "fewer than 2 frames")
+    a, n = (
+        _away(frames, found, med, masks)
+        if med is not None
+        else (None, "fewer than 2 frames")
+    )
     return {
         "median": med,
         "away": a,
@@ -342,7 +349,9 @@ def dataset_frames(steps: list) -> dict:
     }
 
 
-def dataset_table(steps: list, opts: tuple, static: dict, fits: bool, each=None) -> dict:
+def dataset_table(
+    steps: list, opts: tuple, static: dict, fits: bool, each=None
+) -> dict:
     """The table of `Viewer.table()` for `steps`, cleaned as `opts` says (`cleaner()`), with the fits if `fits`;
     `each(index, r, mask, clean, imp)` is called with each step's data, mask, clean function and stack (`improved()`'s,
     None without `fits`), for a caller that keeps them (`preprocess`)."""
@@ -587,20 +596,31 @@ def interlace(frame: numpy.ndarray, mask: numpy.ndarray | None) -> dict | None:
 
 
 def marks(metadata: dict) -> list:
-    """The flags a step's file marks it with (`read_step()`'s metadata): `stale?` where utils/fix_data.py left it out
-    (its frame may show the setting before, too near to tell)."""
-    return ["stale?"] if metadata.get("untrusted") else []
+    """The flags a step's file marks it with (`read_step()`'s metadata `untrusted`, utils/fix_data.py's reason): `stale?`
+    where it left the step out as check_data could not tell (its frame may show the setting before, too near to tell),
+    `marked` where it was marked by hand (`fix_data.py --untrusted`: its reason says why).
+    """
+    u = metadata.get("untrusted")
+    if not u:
+        return []
+    return ["stale?"] if str(u).startswith(STALE_REASON) else ["marked"]
 
 
 def read_step(step: scans.Step) -> scans.StepData:
     """`scans.read(step)` with its screen's calibration replaced if `CALIBRATIONS` has one for the file's, its pixel
     size a back-mounted screen's (`resolution()`; the metadata's `calibration_note` says either), and without its background if the hints do not trust it
-    (`hints.background_trusted()`: those of 2026-11-19 hold the beam; the metadata's `background_note` says so)."""
+    (`hints.background_trusted()`: those of 2026-11-19 hold the beam; the metadata's `background_note` says so).
+    """
     r = scans.read(step)
-    if r.background is not None and not hints.background_trusted(datetime.datetime.fromtimestamp(step.time)):
+    if r.background is not None and not hints.background_trusted(
+        datetime.datetime.fromtimestamp(step.time)
+    ):
         r.background = None
         r.mean = r.images.mean(axis=0)
-        r.metadata = {**r.metadata, "background_note": "the file's background is not used: the hints do not trust it"}
+        r.metadata = {
+            **r.metadata,
+            "background_note": "the file's background is not used: the hints do not trust it",
+        }
     c = CALIBRATIONS.get(r.metadata.get("screen_name"))
     f = c and c["file"]
     if (
@@ -742,18 +762,29 @@ def untrust(flags: list, found: list, cameras: list | None = None) -> None:
             found[j] = x
 
 
-def _away(frames: list, positions: list, median: numpy.ndarray, masks: list | None = None) -> tuple:
+def _away(
+    frames: list, positions: list, median: numpy.ndarray, masks: list | None = None
+) -> tuple:
     """(each pixel's median over the `frames` whose beam (`positions`, `_position()`'s, None for a frame with none:
     all of it is away) does not cover it (`_footprint()`), where `AWAY_MIN_FRAMES` frames are, else the frames' level
     (`median`'s median inside the screen: not `median` there, which holds a beam that stayed put, so subtracting it
     took the beam away; nor its median over the whole frame, which the dark outside the screen pulls down), None) of
     the frames in the screens `masks` (None: the whole frame); (None, why) if no pixel has enough frames, or
-    the result is over `AWAY_HOLD` of the beams' median peak above its level where a beam was (it holds the beam)."""
+    the result is over `AWAY_HOLD` of the beams' median peak above its level where a beam was (it holds the beam).
+    """
     import scipy.ndimage
 
     masks = masks or [None] * len(frames)
-    feet = [None if p is None else _footprint(f, m, p) for f, p, m in zip(frames, positions, masks)]
-    a = numpy.array([f if x is None else numpy.where(x[0], numpy.nan, f) for f, x in zip(frames, feet)])
+    feet = [
+        None if p is None else _footprint(f, m, p)
+        for f, p, m in zip(frames, positions, masks)
+    ]
+    a = numpy.array(
+        [
+            f if x is None else numpy.where(x[0], numpy.nan, f)
+            for f, x in zip(frames, feet)
+        ]
+    )
     ok = numpy.isfinite(a).sum(axis=0) >= AWAY_MIN_FRAMES
     if not ok.any():
         return None, "the beam did not move away enough for `away`"
@@ -761,13 +792,20 @@ def _away(frames: list, positions: list, median: numpy.ndarray, masks: list | No
         # the pixels of too few frames are all-NaN slices
         warnings.simplefilter("ignore", RuntimeWarning)
         m = masks[0]
-        res = numpy.where(ok, numpy.nanmedian(a, axis=0), float(numpy.median(median if m is None else median[m])))
+        res = numpy.where(
+            ok,
+            numpy.nanmedian(a, axis=0),
+            float(numpy.median(median if m is None else median[m])),
+        )
     feet = [x for x in feet if x is not None]
     if not feet:
         return res, None
     was = numpy.any([x[0] for x in feet], axis=0)
     h = numpy.where(
-        was, scipy.ndimage.uniform_filter(res, AWAY_SMOOTH_PX) - numpy.median(res if m is None else res[m]), -numpy.inf
+        was,
+        scipy.ndimage.uniform_filter(res, AWAY_SMOOTH_PX)
+        - numpy.median(res if m is None else res[m]),
+        -numpy.inf,
     )
     pk = float(numpy.median([x[1] for x in feet]))
     if h.max() > AWAY_HOLD * pk:
@@ -884,10 +922,13 @@ def _fix_pixels(frame: numpy.ndarray, bad: numpy.ndarray | None) -> numpy.ndarra
 def _footprint(frame: numpy.ndarray, mask, p: dict) -> tuple:
     """(the pixels of `frame` its beam `p` (`_position()`'s) covers, its peak over the frame's level): the light about
     the peak above `AWAY_GLOW_FACTOR` of the frame's glow, within `AWAY_FOOTPRINT` of the peak (smoothed by
-    `AWAY_SMOOTH_PX`, inside `mask`), widened by `AWAY_MARGIN_PX`, and the disk of `AWAY_WIDTHS` of its widths."""
+    `AWAY_SMOOTH_PX`, inside `mask`), widened by `AWAY_MARGIN_PX`, and the disk of `AWAY_WIDTHS` of its widths.
+    """
     import scipy.ndimage
 
-    w = scipy.ndimage.uniform_filter(frame, AWAY_SMOOTH_PX) - numpy.median(frame if mask is None else frame[mask])
+    w = scipy.ndimage.uniform_filter(frame, AWAY_SMOOTH_PX) - numpy.median(
+        frame if mask is None else frame[mask]
+    )
     if mask is not None:
         w = numpy.where(mask, w, 0.0)
     r = min(max(int(round(p["row"])), 0), frame.shape[0] - 1)
@@ -899,7 +940,9 @@ def _footprint(frame: numpy.ndarray, mask, p: dict) -> tuple:
     if pk <= 0:
         return out, pk
     g = numpy.percentile(w if mask is None else w[mask], 90) / pk
-    lab, _ = scipy.ndimage.label(w > min(max(AWAY_GLOW_FACTOR * g, AWAY_FOOTPRINT[0]), AWAY_FOOTPRINT[1]) * pk)
+    lab, _ = scipy.ndimage.label(
+        w > min(max(AWAY_GLOW_FACTOR * g, AWAY_FOOTPRINT[0]), AWAY_FOOTPRINT[1]) * pk
+    )
     k = lab[near].max()
     if k:
         out |= scipy.ndimage.distance_transform_edt(lab != k) <= AWAY_MARGIN_PX
@@ -1106,8 +1149,12 @@ def _hole(raw: numpy.ndarray, background: numpy.ndarray, mask) -> float:
     both de-interlaced on `raw`'s field (`deinterlace()`), their difference smoothed with a `BACKGROUND_SMOOTH_PX` box
     and its median level over the screen (`mask`) taken off. On the plain difference, not the frames cleaned of their
     blocks' medians: a broad beam raises its blocks' medians and the clean frame dips beside it, a hole that is not
-    there (2026-12-03's YAG1 trim scans at MSol 444 A: 17-25% of the peak, against 8-14% here)."""
-    s = _box(deinterlace(raw, mask) - deinterlace(background, mask, raw), BACKGROUND_SMOOTH_PX)
+    there (2026-12-03's YAG1 trim scans at MSol 444 A: 17-25% of the peak, against 8-14% here).
+    """
+    s = _box(
+        deinterlace(raw, mask) - deinterlace(background, mask, raw),
+        BACKGROUND_SMOOTH_PX,
+    )
     s = s - numpy.median(s if mask is None else s[mask])
     if mask is not None:
         s = numpy.where(mask, s, 0.0)
@@ -1308,7 +1355,9 @@ def _untrust_camera(flags: list, found: list) -> None:
     pk = [f[4] for f in found if f]
     if len(pk) >= FAINT_MIN_STEPS:
         t = FAINT_FRACTION * numpy.percentile(pk, FAINT_PERCENTILE)
-        u = FAINT_LIGHT_FRACTION * numpy.percentile([f[4] * f[2] ** 2 for f in found if f], FAINT_PERCENTILE)
+        u = FAINT_LIGHT_FRACTION * numpy.percentile(
+            [f[4] * f[2] ** 2 for f in found if f], FAINT_PERCENTILE
+        )
         for i, f in enumerate(found):
             if f and f[4] < t and f[4] * f[2] ** 2 < u:
                 flags[i][:] = ["no beam"]

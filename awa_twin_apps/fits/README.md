@@ -1,7 +1,7 @@
 # The twin's calibrations
 
 Each JSON file is a calibration of the AWA twin fitted to recorded data, with its provenance; the twin viewer and the
-virtual accelerator read, by default, the newest calibration fitted on the data's delivery (`fit.for_data()`: 24 for
+virtual accelerator read, by default, the newest calibration fitted on the data's delivery (`fit.for_data()`: 26 for
 2026-12-03, 23 for 2026-11-19). Calibration 12 replaced eleven
 earlier fits made with a retired per-trim module; 13 replaces its launches with the source (the laser and the gun); 14 is
 13 without a bad step; 15 is 14 with the gun's solenoids on in the early centering runs; 16 is 15 with the gun's tilt
@@ -12,7 +12,8 @@ refitted with DYG5 mounted in the back (44.5 mm across), the trims' readbacks wh
 (20) without the BAX runs, which steer the laser; 22 and 23 are 20 and 21 refitted with the linac solenoids at 2.7x
 the field per ampere of their maps (`hints.yaml` `linac_solenoids`), the faint-beam guard and two DYG5 steps without
 beam marked untrusted, 23 for 2026-11-19; 24 is 22 with zone 2's quads DQ1-DQ7 offset (fitted, a 5 mm prior) and
-their scans in; 24 is the default (the twin's quads moved by its offsets).
+their scans in; 25 is 24 without a step whose beam was off the screen (the default; the twin's quads moved by its
+offsets).
 
 The data: `example-data2` (2026-11-19) and `example-data3` (2026-12-03) below are now
 `awa-data/2026_11_19_CenteringAndDataCollection` and `awa-data/2026_12_03_BAX_Centering_and_Phase` (2026-12-08; the
@@ -21,6 +22,8 @@ calibrations' `data` keep the paths they were made from).
 | File | Fit | Data |
 |---|---|---|
 | [`trim_calibration_24_source.json`](trim_calibration_24_source.json) | as 22, DQ1-DQ7 offset (`--misalign DQ1 ... DQ7 --misalign-prior 5`), the QDZ2001-2007 scans on DYG5 in: DQ1-DQ3 (+5.3, -7.9), (+5.9, -7.7), (+5.0, -7.3) +- 1.1-1.3 mm, DQ4-DQ7 x within 0.5, y +3.4, +2.9, +1.3, +0.8 +- 1.0-1.2 mm; zone 2's steering under 0.2 T mm; short 0.244 +- 0.002, long 0.567 +- 0.008 T mm/A (2026-12-14) | `awa-data/2026_12_03_BAX_Centering_and_Phase` (2026-12-03), 433 steps, rms 0.97 mm (YAG1-YAG5 0.96, 0.45, 0.63, 0.57, 1.45) |
+| [`trim_calibration_25_source.json`](trim_calibration_25_source.json) | as 24, YCZ1006_DYG5_20261203_210435 #0 marked untrusted (the beam at the screen's top edge, the streak below it found in its place: missed by 11.7 mm, its run's other steps pulled 3.3-4.4 mm off); short 0.246 +- 0.001, long 0.566 +- 0.006 T mm/A, steering within 0.03 T mm and the quads' offsets within 0.2 mm of 24's (2026-12-16) | `awa-data/2026_12_03_BAX_Centering_and_Phase` (2026-12-03), 432 steps, rms 0.72 mm (YAG1-YAG5 0.94, 0.42, 0.64, 0.55, 0.88) |
+| [`trim_calibration_26_source.json`](trim_calibration_26_source.json) | as 25 on AWA's corrected positions (awa-rftrack-lattices 6b0b80b: SolL4 24 cm later, after YAG2; L1-L6, SolL1, SolL2 moved; zone 2 4.3 cm later) and the quads' K1 at awa_tools 45cf94e's `l_eff` (the twin's lengths): DQ1-DQ3 (+3.5, -11.5), (+4.4, -11.0), (+3.2, -10.3) +- 1.0-1.2 mm, DQ4-DQ7 (+1.5-1.8, +1.3-3.9) +- 0.7-1.0 mm; short 0.246 +- 0.001, long 0.565 +- 0.006 T mm/A (2026-12-17) | `awa-data/2026_12_03_BAX_Centering_and_Phase` (2026-12-03), 432 steps, rms 0.74 mm (YAG1-YAG5 0.97, 0.43, 0.64, 0.54, 0.90) |
 | [`trim_calibration_23_source.json`](trim_calibration_23_source.json) | as 21, the linac solenoids at 2.7x (2026-12-14; they were at 1-4 A that day, so as 21): short 0.274 +- 0.002, long 0.572 +- 0.015 T mm/A: for the 2026-11-19 data (the default there, `fit.for_data()`) | `awa-data/2026_11_19_CenteringAndDataCollection` (2026-11-19), 246 steps, rms 1.04 mm (YAG1-YAG5 1.04, 1.17, 0.53, 0.55, 1.13) |
 | [`trim_calibration_22_source.json`](trim_calibration_22_source.json) | as 20, the linac solenoids at 2.7x (`hints.yaml` `linac_solenoids`), the faint-beam guard (`beam_image.untrust()`), DYG5's YCZ1001 21:15 and XCZ1003 21:09 last steps marked untrusted (no beam: `utils/fix_data.py --untrusted`): short 0.244 +- 0.002, long 0.567 +- 0.008 T mm/A (2026-12-14) | `awa-data/2026_12_03_BAX_Centering_and_Phase` (2026-12-03), 415 steps, rms 0.99 mm (YAG1-YAG5 0.96, 0.45, 0.63, 0.57, 1.55) |
 | [`trim_calibration_21_source.json`](trim_calibration_21_source.json) | as 19 (`--tied`, DT2's steering held, the gun's tilt 0), DYG5 at 44.5 mm across (`beam_image.SCREEN_ACROSS_MM`, 2026-12-11): short 0.274 +- 0.002, long 0.572 +- 0.015 T mm/A, the screens' offsets within 0.9 mm, a launch for each of its runs: for the 2026-11-19 data (`--fit` it there) | `awa-data/2026_11_19_CenteringAndDataCollection` (2026-11-19), 246 steps, rms 1.04 mm (YAG1-YAG5 1.04, 1.16, 0.53, 0.55, 1.13) |
@@ -34,6 +37,27 @@ calibrations' `data` keep the paths they were made from).
 | [`trim_calibration_14_source.json`](trim_calibration_14_source.json) | as 13, without centering DYG1 21:21's second step (marked untrusted): short 0.2704 +- 0.0015, long 0.636 +- 0.012 T mm/A, the gun's tilt pitch -0.10, yaw -0.03 mrad, the laser's offsets 0.0-0.77 mm | as 12, 246 steps, rms 0.855 mm |
 | [`trim_calibration_13_source.json`](trim_calibration_13_source.json) | as 12, the launches made from the source in their place: the laser's offset on the cathode per run (0.0-0.75 mm, one run 2.1 mm) and one tilt of the gun about the cathode (pitch -0.05, yaw -0.29 mrad), through the twin's response at each run's gun solenoids (`fitting/source.py`); 26 parameters for the 48 launches | as 12, rms 1.04 mm |
 | [`trim_calibration_12_tied.json`](trim_calibration_12_tied.json) | `fitting/calibrate.py --tied`: one kick per ampere per trim type (short 0.269 +- 0.002, long 0.636 +- 0.015 T mm/A), the hints' signs (DT6 x, y and DT8 x reversed), a centroid model through the linacs' field map from 0.55 m, a steady steering kick at each trim (0.39 T mm at most), the screens' offsets (1 mm at most), a launch per run (the 21:51-22:22 series one), least squares | the repaired `example-data2` (stale settings fixed by `utils/fix_data.py`, ambiguous steps left out), 247 trusted steps on YAG1-YAG5 (positions in the beam's frame: each camera's quarter turn and small angle taken back, `synthetic_camera.CAMERAS`; positions and trust with the frame's level taken off, `preprocess.POSITIONED`), YAG1 at 3.0099 m (AWA's), the gun at its fitted phase (8.32 MeV at 0.55 m), rms 1.04 mm |
+
+## `trim_calibration_26_source.json`: AWA's corrected positions (2026-12-17)
+
+Made as 25 (`awa-calibrate-trims DATA OUT --tied --misalign DQ1 ... DQ7 --misalign-prior 5`) after the twin took AWA's
+corrected positions (lattices/README.md: awa-rftrack-lattices 6b0b80b of 2026-12-16; AWA confirmed in the bunker on
+2026-12-17 that SolL4 is after YAG2) and the quads' K1 awa_tools' new `l_eff` (45cf94e: the twin's lengths, DQ4-DQ7's
+K1 1.4x what it was), on the data preprocessed with both. The trims' gains do not move (short 0.246, long 0.565 T
+mm/A); the misses hardly (0.72 to 0.74 mm rms). The quads' offsets do: DQ1-DQ3 from about (+5, -7.6) to (+3.7, -10.9)
+mm, DQ4-DQ7's x from about 0 to +1.5-1.8 mm. The same refit with the linac solenoids at 1-4x (2026-12-16) keeps
+their 2.7 (`hints.yaml` `linac_solenoids`). The steering left is zone 1's (DT6 y 0.54, DT3 y -0.28, DT4 x -0.26 T
+mm) and zone 2's (0.1-0.24 T mm at DT7-DT10), and YAG3's offset is -1.1 mm in y.
+
+## `trim_calibration_25_source.json`: 24 without a misplaced beam (2026-12-16)
+
+Made as 24, after `utils/fix_data.py --untrusted` marked YCZ1006_DYG5_20261203_210435's first step (DT6 y at -1 A):
+its beam is at DYG5's top edge (where the run's other three steps, -9 mm/A, put it: about 24 mm up), and the
+positioner found the streak below it, 3.2x the run's width and unsaturated where the others are. It missed by 11.7 mm,
+the most of any step, and pulled its run's other steps 3.3-4.4 mm the other way; without it they miss by 0.03-0.6 mm.
+The calibration hardly moves (the short trims' gain 0.244 to 0.246 T mm/A); the misses do: YAG5 1.45 to 0.88 mm rms,
+all 0.97 to 0.72. Found by the summary's `worst` steps (each step's miss is in `misses_mm`); the largest left are
+XCZ1002_DYG5's (DT2's slope to YAG5 about 1.6x the data's: +-4.1 mm at its ends), a gap in the model, not a frame.
 
 ## `trim_calibration_24_source.json`: zone 2's quads offset (2026-12-14)
 

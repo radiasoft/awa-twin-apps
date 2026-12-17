@@ -46,16 +46,23 @@ def fix(data: pathlib.Path, dry_run: bool = False) -> list:
     edits = {}
     for x in check_data.check(data).values():
         for s in x["steps"]:
-            if s["entry"] and hints.frames_may_be_stale(datetime.datetime.fromisoformat(s["time"])):
+            if s["entry"] and hints.frames_may_be_stale(
+                datetime.datetime.fromisoformat(s["time"])
+            ):
                 if "stale" in s["flags"] or "stale?" in s["flags"]:
                     edits.setdefault(x["path"], []).append(s)
     for p, steps in edits.items():
         with h5py.File(p, "r" if dry_run else "r+") as f:
             if "fix_data" in f.attrs:
-                done.append(f"{pathlib.Path(p).name}: already repaired ({f.attrs['fix_data']})")
+                done.append(
+                    f"{pathlib.Path(p).name}: already repaired ({f.attrs['fix_data']})"
+                )
                 continue
             for s in steps:
-                done.append(f"{pathlib.Path(p).name} {s['entry']}: " + _step(f[s["entry"]], s, dry_run))
+                done.append(
+                    f"{pathlib.Path(p).name} {s['entry']}: "
+                    + _step(f[s["entry"]], s, dry_run)
+                )
             if not dry_run:
                 f.attrs["fix_data"] = datetime.date.today().isoformat()
     return done
@@ -64,7 +71,9 @@ def fix(data: pathlib.Path, dry_run: bool = False) -> list:
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("data", type=pathlib.Path, help="the directory of the data files")
-    p.add_argument("--dry-run", action="store_true", help="say what would change; write nothing")
+    p.add_argument(
+        "--dry-run", action="store_true", help="say what would change; write nothing"
+    )
     p.add_argument(
         "--untrusted",
         nargs=3,
@@ -73,7 +82,9 @@ def main():
     )
     a = p.parse_args()
     if a.untrusted:
-        print(untrust(a.data / a.untrusted[0], a.untrusted[1], a.untrusted[2], a.dry_run))
+        print(
+            untrust(a.data / a.untrusted[0], a.untrusted[1], a.untrusted[2], a.dry_run)
+        )
         return
     for line in fix(a.data, a.dry_run):
         print(line)
@@ -93,7 +104,9 @@ def untrust(path: pathlib.Path, entry: str, reason: str, dry_run: bool = False) 
         if old is not None:
             if old == reason:
                 return f"{path.name} {entry}: untrusted already"
-            raise ValueError(f"{path.name} {entry}: untrusted already, for another reason: {old}")
+            raise ValueError(
+                f"{path.name} {entry}: untrusted already, for another reason: {old}"
+            )
         if not dry_run:
             g.attrs["untrusted"] = reason
             g.attrs["adjusted_by"] = BY
@@ -104,7 +117,10 @@ def _step(group: h5py.Group, step: dict, dry_run: bool) -> str:
     """Repairs or marks one entry (`group`) for its `step` of `check_data.check()`; returns what was done."""
     if "stale?" in step["flags"]:
         if not dry_run:
-            group.attrs["untrusted"] = "stale? (check_data: its two settings put the beam too near each other to tell)"
+            # POSIT: starts with beam_image.STALE_REASON
+            group.attrs["untrusted"] = (
+                "stale? (check_data: its two settings put the beam too near each other to tell)"
+            )
             group.attrs["adjusted_by"] = BY
         return "untrusted (stale?)"
     b = step["before"]

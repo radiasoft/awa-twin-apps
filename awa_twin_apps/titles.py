@@ -30,7 +30,11 @@ def dataset(scan: str, steps: list, measured: list) -> dict:
         "axis": a,
         "screen": measured[0]["twin_screen"],
         "beam": b,
-        "title": f"{scan}: scan of {e}" if steps[0].entry is None else f"{scan}: {a}" + ("" if b else " (RF off: no beam)"),
+        "title": (
+            f"{scan}: scan of {e}"
+            if steps[0].entry is None
+            else f"{scan}: {a}" + ("" if b else " (RF off: no beam)")
+        ),
     }
     if res["screen"] is None:
         res["title"] += f" ({measured[0]['screen_name']}: not run)"
@@ -56,7 +60,11 @@ def _run_scanned(step: scans.Step) -> str | None:
         return pv_map.RUN_CAVITIES.get(d)
     if d in pv_map.RUN_SOLENOIDS:
         return pv_map.RUN_SOLENOIDS[d]
-    return pv_map.RUN_TRIMS[d].split("_")[0] if d in pv_map.RUN_TRIMS else None
+    # a trim's knob is `<trim>_strength_<plane>`, a quad's `<quad>_K1`: the element is before the first "_"
+    for m in (pv_map.RUN_TRIMS, pv_map.RUN_QUADS):
+        if d in m:
+            return m[d].split("_")[0]
+    return None
 
 
 def _scanned(steps: list) -> str:
@@ -64,6 +72,8 @@ def _scanned(steps: list) -> str:
     return min(
         pv_map.SOLENOIDS.items(),
         key=lambda kv: sum(
-            abs(s["logged"].get(kv[0], math.inf) - s["value"]) / max(abs(s["value"]), 1.0) for s in steps
+            abs(s["logged"].get(kv[0], math.inf) - s["value"])
+            / max(abs(s["value"]), 1.0)
+            for s in steps
         ),
     )[1]

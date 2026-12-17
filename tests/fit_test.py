@@ -10,17 +10,37 @@ def test_for_data():
     from awa_twin_apps import fit
 
     d = pkunit.empty_work_dir()
-    for n, data in ((9, "/a/2026_11_19_X"), (10, "/b/2026_11_19_X"), (11, "/a/2026_12_03_Y"), (2, "/a/2026_12_03_Y")):
-        d.join(f"trim_calibration_{n}_source.json").write(json.dumps({"kind": "trims", "data": [data]}))
+    for n, data in (
+        (9, "/a/2026_11_19_X"),
+        (10, "/b/2026_11_19_X"),
+        (11, "/a/2026_12_03_Y"),
+        (2, "/a/2026_12_03_Y"),
+    ):
+        d.join(f"trim_calibration_{n}_source.json").write(
+            json.dumps({"kind": "trims", "data": [data]})
+        )
     d.join("size_fit.json").write("{}")
-    pkunit.pkeq("trim_calibration_10_source.json", fit.for_data("/elsewhere/2026_11_19_X", d).name)
-    pkunit.pkeq("trim_calibration_11_source.json", fit.for_data("/x/2026_12_03_Y/", d).name)
-    pkunit.pkeq("trim_calibration_11_source.json", fit.for_data("/x/2027_01_01_Z", d).name)
+    pkunit.pkeq(
+        "trim_calibration_10_source.json",
+        fit.for_data("/elsewhere/2026_11_19_X", d).name,
+    )
+    pkunit.pkeq(
+        "trim_calibration_11_source.json", fit.for_data("/x/2026_12_03_Y/", d).name
+    )
+    pkunit.pkeq(
+        "trim_calibration_11_source.json", fit.for_data("/x/2027_01_01_Z", d).name
+    )
     with pkunit.pkexcept(FileNotFoundError):
         fit.for_data("/x", pkunit.empty_work_dir())
     # the repo's: each day its own
-    pkunit.pkeq("trim_calibration_24_source.json", fit.for_data("/x/2026_12_03_BAX_Centering_and_Phase").name)
-    pkunit.pkeq("trim_calibration_23_source.json", fit.for_data("/x/2026_11_19_CenteringAndDataCollection").name)
+    pkunit.pkeq(
+        "trim_calibration_26_source.json",
+        fit.for_data("/x/2026_12_03_BAX_Centering_and_Phase").name,
+    )
+    pkunit.pkeq(
+        "trim_calibration_23_source.json",
+        fit.for_data("/x/2026_11_19_CenteringAndDataCollection").name,
+    )
 
 
 def test_line():
@@ -82,7 +102,12 @@ def test_load():
     pkunit.pkeq({"YAG2": {"x": -0.2, "y": -3.9}}, r["offsets"])
     # each trim's own scale where it is determined (DT6's is not)
     pkunit.pkeq(
-        {"DT1_strength_x": 0.30, "DT5_strength_x": 0.20, "DT8_strength_x": 0.92, "DT8_strength_y": -0.57},
+        {
+            "DT1_strength_x": 0.30,
+            "DT5_strength_x": 0.20,
+            "DT8_strength_x": 0.92,
+            "DT8_strength_y": -0.57,
+        },
         r["scales"],
     )
     p.write(json.dumps({"scales": {"a": {"value": 1.0, "error": 0.5}}, "offsets": {}}))
@@ -107,7 +132,10 @@ def test_load_calibration():
     }
     p.write(json.dumps(c))
     r = fit.load(p)
-    pkunit.pkeq((0.244, {"YAG5": {"x": 0.1, "y": -0.2}}, {}), (r["scale"], r["offsets"], r["misalignments"]))
+    pkunit.pkeq(
+        (0.244, {"YAG5": {"x": 0.1, "y": -0.2}}, {}),
+        (r["scale"], r["offsets"], r["misalignments"]),
+    )
     # a calibration's fitted offsets, as the twin's misalignments take them
     p.write(json.dumps({**c, "misalign_mm": {"DQ1": [5.3, -7.9]}}))
     pkunit.pkeq({"DQ1": {"dx_mm": 5.3, "dy_mm": -7.9}}, fit.load(p)["misalignments"])
