@@ -75,9 +75,18 @@ def elements(state: dict, z_start: float) -> list:
         if a >= z_start:
             cav.append(("cavity", a, a + LINAC_L, state["lags_deg"].get(k, 0.0)))
     two = _zone2()
-    scr = [("screen", z, z, n) for n, z in {**{s: p[s] for s in p if s.startswith("YAG")}, **two["screens"]}.items()
-           if n in state["screens"] and z > z_start]
-    quads = [("quad", z, z + l, (state["quads_k1"].get(n, 0.0), l)) for n, z, l in two["quads"]]
+    scr = [
+        ("screen", z, z, n)
+        for n, z in {
+            **{s: p[s] for s in p if s.startswith("YAG")},
+            **two["screens"],
+        }.items()
+        if n in state["screens"] and z > z_start
+    ]
+    quads = [
+        ("quad", z, z + l, (state["quads_k1"].get(n, 0.0), l))
+        for n, z, l in two["quads"]
+    ]
     out = list(cav) + scr + [q for q in quads if q[3][0]]
     z, end = z_start, p["YAG4"]
     while z < end - 1e-9:
@@ -96,7 +105,12 @@ def elements(state: dict, z_start: float) -> list:
 
 def field(state: dict, z: float) -> float:
     """The solenoids' on-axis Bz [T] at `z` [m] at the state's currents."""
-    return float(sum(numpy.interp(z, zz, b * state["solenoids_a"][n], 0.0, 0.0) for zz, b, n in _maps()))
+    return float(
+        sum(
+            numpy.interp(z, zz, b * state["solenoids_a"][n], 0.0, 0.0)
+            for zz, b, n in _maps()
+        )
+    )
 
 
 def half_drift(x, y, t, px, py, pz, dz: float):
@@ -161,10 +175,16 @@ def linac_steps(dz: float | None = None) -> tuple:
     dz = float(zz[-1] / n)
     m = (numpy.arange(n) + 0.5) * dz
     s = LINAC_MV_M * 1e6
-    return dz, tuple(float(v) for v in numpy.interp(m, zz, e) * s), tuple(float(v) for v in numpy.interp(m, zz, de) * s)
+    return (
+        dz,
+        tuple(float(v) for v in numpy.interp(m, zz, e) * s),
+        tuple(float(v) for v in numpy.interp(m, zz, de) * s),
+    )
 
 
-def carry(state: dict, particles: beam.Particles, z: float, charge_pc: float) -> beam.Result:
+def carry(
+    state: dict, particles: beam.Particles, z: float, charge_pc: float
+) -> beam.Result:
     """`particles` (of `charge_pc` [pC] in all), at `z` [m] from the cathode, carried on in Cheetah to YAG5 at
     `state`: the beam at the state's screens past `z`."""
     import cheetah
@@ -177,7 +197,12 @@ def carry(state: dict, particles: beam.Particles, z: float, charge_pc: float) ->
     # canonical: the field's vector potential's part (k = B/(2 B rho)) of each particle's transverse momentum
     p[:, 1] = p[:, 1] + k0 * p[:, 2]
     p[:, 3] = p[:, 3] - k0 * p[:, 0]
-    b = cheetah.ParticleBeam(particles=p, energy=b.energy, particle_charges=b.particle_charges, dtype=torch.float64)
+    b = cheetah.ParticleBeam(
+        particles=p,
+        energy=b.energy,
+        particle_charges=b.particle_charges,
+        dtype=torch.float64,
+    )
     env, scr = [], {}
     yag4 = code_state.positions()["YAG4"]
     for kind, a, e, x in elements(state, z):
@@ -190,8 +215,13 @@ def carry(state: dict, particles: beam.Particles, z: float, charge_pc: float) ->
         b = _linac(b, x) if kind == "cavity" else _element(kind, e - a, x, b)
         z = e
         env.append(_point(z, b))
-    e = {k: numpy.array([q[i] for q in env]) for i, k in enumerate(("z_m", "rms_x_mm", "rms_y_mm", "energy_mev"))}
-    return beam.Result(scr, e, time.time() - t0, "Cheetah, space charge " + "x".join(map(str, SC_GRID)))
+    e = {
+        k: numpy.array([q[i] for q in env])
+        for i, k in enumerate(("z_m", "rms_x_mm", "rms_y_mm", "energy_mev"))
+    }
+    return beam.Result(
+        scr, e, time.time() - t0, "Cheetah, space charge " + "x".join(map(str, SC_GRID))
+    )
 
 
 def run(state: dict, cathode, out, handover: str) -> beam.Result:
@@ -202,9 +232,17 @@ def run(state: dict, cathode, out, handover: str) -> beam.Result:
     d = out / "opal"
     if not (d / f"{handover}.h5").exists():
         opal.run(state, cathode, d)
-    r = carry(state, opal.handover(d, handover), z_m(state, handover), state["charge_pc"])
-    return beam.Result(r.screens, r.envelope, time.time() - t0, f"OPAL to Cheetah {handover} ({z_m(state, handover)}"
-                       + " m), space charge " + "x".join(map(str, SC_GRID)))
+    r = carry(
+        state, opal.handover(d, handover), z_m(state, handover), state["charge_pc"]
+    )
+    return beam.Result(
+        r.screens,
+        r.envelope,
+        time.time() - t0,
+        f"OPAL to Cheetah {handover} ({z_m(state, handover)}"
+        + " m), space charge "
+        + "x".join(map(str, SC_GRID)),
+    )
 
 
 def z_m(state: dict, handover: str) -> float:
@@ -221,7 +259,9 @@ def _drift(b, length: float, dz: float):
         return b
     n = max(1, int(numpy.ceil(length / dz)))
     for _ in range(n):
-        b = cheetah.Drift(length=torch.tensor(length / n, dtype=torch.float64), dtype=torch.float64).track(b)
+        b = cheetah.Drift(
+            length=torch.tensor(length / n, dtype=torch.float64), dtype=torch.float64
+        ).track(b)
         b = _sc(b, length / n)
     return b
 
@@ -234,10 +274,15 @@ def _element(kind: str, length: float, x, b):
     f = torch.float64
     if kind == "quad":
         pm = float(numpy.sqrt(float(b.energy) ** 2 - M_E_EV**2)) / 1e6
-        b = cheetah.Quadrupole(length=torch.tensor(length, dtype=f), k1=torch.tensor(x[0] * P_DESIGN_MEV / pm, dtype=f),
-                               dtype=f).track(b)
+        b = cheetah.Quadrupole(
+            length=torch.tensor(length, dtype=f),
+            k1=torch.tensor(x[0] * P_DESIGN_MEV / pm, dtype=f),
+            dtype=f,
+        ).track(b)
         return _sc(b, length)
-    b = cheetah.Solenoid(length=torch.tensor(length, dtype=f), k=torch.tensor(_k(x, b), dtype=f), dtype=f).track(b)
+    b = cheetah.Solenoid(
+        length=torch.tensor(length, dtype=f), k=torch.tensor(_k(x, b), dtype=f), dtype=f
+    ).track(b)
     return _sc(b, length)
 
 
@@ -251,12 +296,24 @@ def _from_opal(p: beam.Particles, charge_pc: float):
     beta = (pp / numpy.sqrt(1 + pp**2)).mean()
     si = M_E_KG * C
     xp = numpy.stack(
-        [p.x, p.px * si, p.y, p.py * si, -(p.t - p.t.mean()) * beta * C, p.pz * si, numpy.ones(len(pp))], axis=1
+        [
+            p.x,
+            p.px * si,
+            p.y,
+            p.py * si,
+            -(p.t - p.t.mean()) * beta * C,
+            p.pz * si,
+            numpy.ones(len(pp)),
+        ],
+        axis=1,
     )
     p0 = pp.mean() * M_E_EV
     return cheetah.ParticleBeam.from_xyz_pxpypz(
-        torch.tensor(xp, dtype=torch.float64), energy=torch.tensor(numpy.hypot(p0, M_E_EV), dtype=torch.float64),
-        particle_charges=torch.full((len(pp),), charge_pc * 1e-12 / len(pp), dtype=torch.float64),
+        torch.tensor(xp, dtype=torch.float64),
+        energy=torch.tensor(numpy.hypot(p0, M_E_EV), dtype=torch.float64),
+        particle_charges=torch.full(
+            (len(pp),), charge_pc * 1e-12 / len(pp), dtype=torch.float64
+        ),
         dtype=torch.float64,
     )
 
@@ -270,10 +327,24 @@ def _from_track(x, y, px, py, pz, t, charges):
     pp = torch.sqrt(px**2 + py**2 + pz**2)
     beta = (pp / torch.sqrt(1 + pp**2)).mean()
     si = M_E_KG * C
-    xp = torch.stack([x, px * si, y, py * si, -(t - t.mean()) * beta * C, pz * si, torch.ones_like(x)], dim=1)
+    xp = torch.stack(
+        [
+            x,
+            px * si,
+            y,
+            py * si,
+            -(t - t.mean()) * beta * C,
+            pz * si,
+            torch.ones_like(x),
+        ],
+        dim=1,
+    )
     p0 = pp.mean() * M_E_EV
     return cheetah.ParticleBeam.from_xyz_pxpypz(
-        xp, energy=torch.sqrt(p0**2 + M_E_EV**2), particle_charges=charges, dtype=torch.float64
+        xp,
+        energy=torch.sqrt(p0**2 + M_E_EV**2),
+        particle_charges=charges,
+        dtype=torch.float64,
     )
 
 
@@ -308,7 +379,9 @@ def _linac(b, lag_deg):
         px, py, pz = linac_kick(x, y, px, py, pz, t, ez[i], dez[i], dz, phi)
         x, y, t = half_drift(x, y, t, px, py, pz, dz)
         if (i + 1) % every == 0 or i == n - 1:
-            c = _sc(_from_track(x, y, px, py, pz, t, q), dz * ((i + 1) % every or every))
+            c = _sc(
+                _from_track(x, y, px, py, pz, t, q), dz * ((i + 1) % every or every)
+            )
             # Cheetah's times are from the bunch's centre: the linac's phase needs the clock it was on
             t0 = t.mean()
             x, y, px, py, pz, t = _to_track(c)
@@ -335,9 +408,16 @@ def _maps() -> list:
     p = code_state.positions()
     res = []
     for f, peak, ref, n, at, offset in SOLENOID_MAPS:
-        l = (code_state.LATTICES / "opal" / "awa_fieldmaps_2D" / f).read_bytes().decode().splitlines()
+        l = (
+            (code_state.LATTICES / "opal" / "awa_fieldmaps_2D" / f)
+            .read_bytes()
+            .decode()
+            .splitlines()
+        )
         r, g = l[1].split(), l[2].split()
-        d = numpy.array([[float(x) for x in t.split()] for t in l[3:] if t.strip()]).reshape(-1, int(r[2]) + 1, 2)
+        d = numpy.array(
+            [[float(x) for x in t.split()] for t in l[3:] if t.strip()]
+        ).reshape(-1, int(r[2]) + 1, 2)
         b = d[:, 0, 1]
         z0 = 0.0 if at is None else p[at] - offset
         zz = numpy.linspace(float(g[0]), float(g[1]), int(g[2]) + 1) / 100 + z0
@@ -347,7 +427,12 @@ def _maps() -> list:
 
 def _point(z: float, b) -> tuple:
     """(z, rms x, rms y [mm], mean kinetic energy [MeV]) of the beam `b` at `z`."""
-    return (z, float(b.sigma_x) * 1e3, float(b.sigma_y) * 1e3, (float(b.energy) - M_E_EV) / 1e6)
+    return (
+        z,
+        float(b.sigma_x) * 1e3,
+        float(b.sigma_y) * 1e3,
+        (float(b.energy) - M_E_EV) / 1e6,
+    )
 
 
 def _sc(b, length: float):
@@ -356,8 +441,11 @@ def _sc(b, length: float):
 
     if length <= 1e-12:
         return b
-    return cheetah.SpaceChargeKick(effect_length=torch.tensor(length, dtype=torch.float64), grid_shape=SC_GRID,
-                                   dtype=torch.float64).track(b)
+    return cheetah.SpaceChargeKick(
+        effect_length=torch.tensor(length, dtype=torch.float64),
+        grid_shape=SC_GRID,
+        dtype=torch.float64,
+    ).track(b)
 
 
 def _to_track(b) -> tuple:
@@ -367,7 +455,14 @@ def _to_track(b) -> tuple:
     si = M_E_KG * C
     pz = xp[:, 5] / si
     g = (1 + (xp[:, 1] / si) ** 2 + (xp[:, 3] / si) ** 2 + pz**2).sqrt()
-    return xp[:, 0], xp[:, 2], xp[:, 1] / si, xp[:, 3] / si, pz, -xp[:, 4] / (C * pz.mean() / g.mean())
+    return (
+        xp[:, 0],
+        xp[:, 2],
+        xp[:, 1] / si,
+        xp[:, 3] / si,
+        pz,
+        -xp[:, 4] / (C * pz.mean() / g.mean()),
+    )
 
 
 @functools.cache
@@ -378,5 +473,7 @@ def _zone2() -> dict:
     e = [x for x in layout.elements(code_state.TWIN_DIR) if x["zone"] == 2]
     return {
         "screens": {x["name"]: x["z_m"] for x in e if x["kind"] == "screen"},
-        "quads": [(x["name"], x["z_m"], x["width_m"]) for x in e if x["kind"] == "quadrupole"],
+        "quads": [
+            (x["name"], x["z_m"], x["width_m"]) for x in e if x["kind"] == "quadrupole"
+        ],
     }

@@ -40,7 +40,9 @@ KICK_X_SIGN = -1.0
 LINAC_DZ = 0.005
 # The elements a model may offset (`TrimModel`'s `misaligned`): the linac solenoids, the linacs, zone 2's quads before
 # YAG5.
-MISALIGNABLE = ("SolL1", "SolL2", "SolL4", "L1", "L2", "L3", "L4", "L5", "L6") + tuple(f"DQ{i}" for i in range(1, 8))
+MISALIGNABLE = ("SolL1", "SolL2", "SolL4", "L1", "L2", "L3", "L4", "L5", "L6") + tuple(
+    f"DQ{i}" for i in range(1, 8)
+)
 # The screens a step may be on.
 SCREENS = ("YAG1", "YAG2", "YAG3", "YAG4", "YAG5")
 # The source's parameters a launch is made of (`TrimModel`'s with a response), the twin's knobs of the same names: the
@@ -63,7 +65,9 @@ INPUTS = (
 class TrimModel(LUMEModel, torch.nn.Module):
     """See the module's docstring: inputs `INPUTS` (tensors (B,), a step each), out `screen_mu` (B, 2) [mm]."""
 
-    def __init__(self, state=None, runs: tuple = ("all",), response=None, misaligned: tuple = ()):
+    def __init__(
+        self, state=None, runs: tuple = ("all",), response=None, misaligned: tuple = ()
+    ):
         """
         Raises:
             ValueError: `response`'s shape is not (runs, 4, 4), or `misaligned` has an element not in `MISALIGNABLE`
@@ -75,12 +79,22 @@ class TrimModel(LUMEModel, torch.nn.Module):
         if u:
             raise ValueError(f"not misalignable: {sorted(u)}")
         self.misaligned = tuple(misaligned)
-        self.misalign = torch.nn.Parameter(torch.zeros(len(self.misaligned), 2, dtype=torch.float64))
-        self.offsets = torch.nn.Parameter(torch.zeros(len(SCREENS), 2, dtype=torch.float64))
-        self.response = None if response is None else torch.as_tensor(response, dtype=torch.float64)
+        self.misalign = torch.nn.Parameter(
+            torch.zeros(len(self.misaligned), 2, dtype=torch.float64)
+        )
+        self.offsets = torch.nn.Parameter(
+            torch.zeros(len(SCREENS), 2, dtype=torch.float64)
+        )
+        self.response = (
+            None if response is None else torch.as_tensor(response, dtype=torch.float64)
+        )
         if self.response is not None and self.response.shape != (len(self.runs), 4, 4):
-            raise ValueError(f"response's shape {tuple(self.response.shape)}, not ({len(self.runs)}, 4, 4)")
-        self.laser = torch.nn.Parameter(torch.zeros(len(self.runs), 2, dtype=torch.float64))
+            raise ValueError(
+                f"response's shape {tuple(self.response.shape)}, not ({len(self.runs)}, 4, 4)"
+            )
+        self.laser = torch.nn.Parameter(
+            torch.zeros(len(self.runs), 2, dtype=torch.float64)
+        )
         self.gun = torch.nn.Parameter(torch.zeros(2, dtype=torch.float64))
         self._values = {}
         self._out = None
@@ -100,7 +114,9 @@ class TrimModel(LUMEModel, torch.nn.Module):
     @property
     def supported_variables(self):
         v = {n: TorchScalarVariable(name=n) for n in INPUTS}
-        v["screen_mu"] = TorchNDVariable(name="screen_mu", shape=(2,), read_only=True, dtype=torch.float64)
+        v["screen_mu"] = TorchNDVariable(
+            name="screen_mu", shape=(2,), read_only=True, dtype=torch.float64
+        )
         return v
 
     def _get(self, names):
@@ -114,13 +130,23 @@ class TrimModel(LUMEModel, torch.nn.Module):
         currents), per step."""
         if kind == "linac" or kind == "quad":
             n = par[0] if kind == "linac" else par
-            return self.misalign[self.misaligned.index(n)] * 1e-3 if n in self.misaligned else None
+            return (
+                self.misalign[self.misaligned.index(n)] * 1e-3
+                if n in self.misaligned
+                else None
+            )
         if kind != "sol" or not any(s in self.misaligned for s, _ in par):
             return None
         w = [(s, torch.abs(b * values[f"{s}_current"])) for s, b in par]
         t = sum(x for _, x in w) + 1e-30
         return [
-            sum(x * self.misalign[self.misaligned.index(s), j] for s, x in w if s in self.misaligned) / t * 1e-3
+            sum(
+                x * self.misalign[self.misaligned.index(s), j]
+                for s, x in w
+                if s in self.misaligned
+            )
+            / t
+            * 1e-3
             for j in range(2)
         ]
 
@@ -140,7 +166,10 @@ class TrimModel(LUMEModel, torch.nn.Module):
         t = torch.zeros(n, dtype=torch.float64)
         # each trim's kick in beta gamma: B L [T m] c / (m c^2 / e)
         u = 1e-3 * hybrid.C / (beam.M_E_MEV * 1e6)
-        kicks = {k: (KICK_X_SIGN * v[f"{k}_strength_x"] * u, v[f"{k}_strength_y"] * u) for k in TRIMS}
+        kicks = {
+            k: (KICK_X_SIGN * v[f"{k}_strength_x"] * u, v[f"{k}_strength_y"] * u)
+            for k in TRIMS
+        }
         at = {}
         for kind, a, e, par in self._lattice:
             d = self._offset(kind, par, v)
@@ -156,9 +185,13 @@ class TrimModel(LUMEModel, torch.nn.Module):
                 if par[1] == 0:
                     # the crest is for a particle entering at t = 0
                     t = torch.zeros_like(t)
-                x, y, t, px, py, pz = _linac_step(x, y, t, px, py, pz, par, v[f"{par[0]}_on"])
+                x, y, t, px, py, pz = _linac_step(
+                    x, y, t, px, py, pz, par, v[f"{par[0]}_on"]
+                )
             elif kind == "sol":
-                x, y, px, py = _solenoid(x, y, px, py, pz, e - a, sum(b * v[f"{s}_current"] for s, b in par))
+                x, y, px, py = _solenoid(
+                    x, y, px, py, pz, e - a, sum(b * v[f"{s}_current"] for s, b in par)
+                )
             else:
                 x, px, y, py = _quad(x, px, y, py, pz, e - a, v[f"{par}_K1"])
             if d is not None:
@@ -171,6 +204,7 @@ class TrimModel(LUMEModel, torch.nn.Module):
 def inputs(steps: list, runs: tuple = ("all",)) -> dict:
     """The model's inputs ({name: tensor (B,)}) of `steps` (`fitting.steps.load()`'s), their runs' indices in `runs`
     (a step's `run`; a step without one is the first run's)."""
+
     def _v(s, n):
         if n == "screen_index":
             return SCREENS.index(s["screen"])
@@ -182,7 +216,9 @@ def inputs(steps: list, runs: tuple = ("all",)) -> dict:
             return s["trims_a"].get(n, 0.0)
         return s["knobs"].get(n, 0.0)
 
-    return {n: torch.tensor([_v(s, n) for s in steps], dtype=torch.float64) for n in INPUTS}
+    return {
+        n: torch.tensor([_v(s, n) for s in steps], dtype=torch.float64) for n in INPUTS
+    }
 
 
 def model(
@@ -196,16 +232,23 @@ def model(
     """The `TrimModel` of `runs` (a launch each, from the source if `response`, else none; the elements `misaligned`
     offset) wrapped with a
     `TorchAffineTransform` on each trim's current: its scale the kick per ampere [T mm/A] (`per_a`'s, else
-    `pv_map.TRIM_T_MM_PER_A`), its offset the steady steering [T mm] (`steering`'s, else 0)."""
-    from lume_applications.model_calibration import TorchAffineTransform, TorchModelWithTransforms
+    `pv_map.TRIM_T_MM_PER_A`), its offset the steady steering [T mm] (`steering`'s, else 0).
+    """
+    from lume_applications.model_calibration import (
+        TorchAffineTransform,
+        TorchModelWithTransforms,
+    )
 
     p = per_a or {}
     s = steering or {}
     return TorchModelWithTransforms(
         TrimModel(state, runs, response, misaligned),
         {
-            n: TorchAffineTransform(scale=p.get(n, pv_map.TRIM_T_MM_PER_A), offset=s.get(n, 0.0))
-            for n in INPUTS if "_strength_" in n
+            n: TorchAffineTransform(
+                scale=p.get(n, pv_map.TRIM_T_MM_PER_A), offset=s.get(n, 0.0)
+            )
+            for n in INPUTS
+            if "_strength_" in n
         },
     )
 
@@ -218,16 +261,26 @@ def parameters(wrapped) -> dict:
     m = wrapped.model
     res = {
         "per_a": {n: float(t.scale.detach()) for n, t in wrapped.transforms.items()},
-        "offsets_mm": {s: [float(v) for v in m.offsets[i].detach()] for i, s in enumerate(SCREENS)},
-        "steering_T_mm": {n: float(t.offset.detach()) for n, t in wrapped.transforms.items()},
-        "misalign_mm": {e: [float(v) for v in m.misalign[i].detach()] for i, e in enumerate(m.misaligned)},
+        "offsets_mm": {
+            s: [float(v) for v in m.offsets[i].detach()] for i, s in enumerate(SCREENS)
+        },
+        "steering_T_mm": {
+            n: float(t.offset.detach()) for n, t in wrapped.transforms.items()
+        },
+        "misalign_mm": {
+            e: [float(v) for v in m.misalign[i].detach()]
+            for i, e in enumerate(m.misaligned)
+        },
     }
     if m.response is None:
         return res
     g = m.gun.detach()
     res["source"] = {
         "gun_mrad": {"pitch": float(g[0]), "yaw": float(g[1])},
-        "laser_mm": {r: dict(zip(("x", "y"), (float(v) for v in m.laser[i].detach()))) for i, r in enumerate(m.runs)},
+        "laser_mm": {
+            r: dict(zip(("x", "y"), (float(v) for v in m.laser[i].detach())))
+            for i, r in enumerate(m.runs)
+        },
         "response": {r: m.response[i].tolist() for i, r in enumerate(m.runs)},
     }
     return res
@@ -236,16 +289,26 @@ def parameters(wrapped) -> dict:
 def _lattice(state: dict) -> list:
     """The centroid model's steps from the handover to YAG5, in order: (kind, z start, z end, parameter); kinds
     `drift`, `kick` (its trim), `screen` (its name), `linac` (its name, the step's index, the step, Ez, dEz/dz, its
-    crest), `sol` ([(solenoid, Bz [T/A])]: its slice's field per ampere of each), `quad` (its name)."""
+    crest), `sol` ([(solenoid, Bz [T/A])]: its slice's field per ampere of each), `quad` (its name).
+    """
     from awa_twin_apps import layout
 
     z0 = float(state["handover_m"][HANDOVER])
     p = code_state.positions()
     el = layout.elements(code_state.TWIN_DIR)
-    kicks = [("kick", e["z_m"] + e["width_m"] / 2, None, e["name"]) for e in el if e["name"] in TRIMS]
-    screens = [("screen", e["z_m"], None, e["name"]) for e in el if e["name"] in SCREENS]
-    quads = [("quad", e["z_m"], e["z_m"] + e["width_m"], e["name"]) for e in el
-             if e["kind"] == "quadrupole" and e["name"] in {f"DQ{i}" for i in range(1, 8)}]
+    kicks = [
+        ("kick", e["z_m"] + e["width_m"] / 2, None, e["name"])
+        for e in el
+        if e["name"] in TRIMS
+    ]
+    screens = [
+        ("screen", e["z_m"], None, e["name"]) for e in el if e["name"] in SCREENS
+    ]
+    quads = [
+        ("quad", e["z_m"], e["z_m"] + e["width_m"], e["name"])
+        for e in el
+        if e["kind"] == "quadrupole" and e["name"] in {f"DQ{i}" for i in range(1, 8)}
+    ]
     dz, ez, dez = hybrid.linac_steps(LINAC_DZ)
     g0 = HANDOVER_MEV / beam.M_E_MEV + 1
     linacs, pz = [], float(numpy.sqrt(g0**2 - 1))
@@ -276,7 +339,9 @@ def _lattice(state: dict) -> list:
             z = e
         for i in range(len(ez)):
             _to(a + i * dz)
-            out.append(("linac", a + i * dz, a + (i + 1) * dz, (n, i, dz, ez[i], dez[i], c)))
+            out.append(
+                ("linac", a + i * dz, a + (i + 1) * dz, (n, i, dz, ez[i], dez[i], c))
+            )
             z = a + (i + 1) * dz
     for q in quads:
         _to(q[1])
@@ -320,8 +385,11 @@ def _sol_slices(z: float, a: float) -> list:
     while z < a - 1e-9:
         dz = min(hybrid.SOL_DZ, a - z)
         m = z + dz / 2
-        b = [(n, float(numpy.interp(m, zz, bb, 0.0, 0.0))) for zz, bb, n in hybrid._maps()
-             if n in ("SolL1", "SolL2", "SolL4")]
+        b = [
+            (n, float(numpy.interp(m, zz, bb, 0.0, 0.0)))
+            for zz, bb, n in hybrid._maps()
+            if n in ("SolL1", "SolL2", "SolL4")
+        ]
         b = [x for x in b if abs(x[1]) > 1e-10]
         if b:
             res.append((z, z + dz, b))

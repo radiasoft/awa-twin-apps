@@ -42,7 +42,7 @@ cavities:
     metadata:
       area: Zone_1
       beam_path: ['Straight_Through', 'EEX']
-      sum_l_meters: 1.1875
+      sum_l_meters: null  # K2 powers Linac1 & Linac2; no single position
 
   K3:
     controls_information:
@@ -55,7 +55,7 @@ cavities:
     metadata:
       area: Zone_1
       beam_path: ['Straight_Through', 'EEX']
-      sum_l_meters: 3.8545
+      sum_l_meters: null  # K3 powers Linac3 & Linac5; no single position
 
   K4:
     controls_information:
@@ -68,7 +68,7 @@ cavities:
     metadata:
       area: Zone_1
       beam_path: ['Straight_Through', 'EEX']
-      sum_l_meters: 5.4039
+      sum_l_meters: null  # K4 powers Linac4 & Linac6; no single position
 
 mirrors:
   M1:
@@ -159,7 +159,8 @@ magnets:
       beam_path: ['Straight_Through', 'EEX']
       b_tolerance: 2  # for solenoids
       type: solenoid
-      sum_l_meters: 0.246
+      l_eff: 0.0
+      sum_l_meters: 0.301667  # RF-Track field center of sol_matching_m440A.dat
       bmax: null
       bmin: null
       hardware:
@@ -179,7 +180,7 @@ magnets:
       area: Zone_1
       beam_path: ['Straight_Through', 'EEX']
       type: short_trim
-      l_eff: 0.0
+      l_eff: 0.0381
       b_tolerance: 0.3  # for trim magnets
       sum_l_meters: 0.720852
       bmax: null
@@ -199,7 +200,7 @@ magnets:
       area: Zone_1
       beam_path: ['Straight_Through', 'EEX']
       type: short_trim
-      l_eff: 0.0
+      l_eff: 0.0381
       b_tolerance: 0.3  # for trim magnets
       sum_l_meters: 0.720852
       bmax: null
@@ -219,9 +220,9 @@ magnets:
       area: Zone_1
       beam_path: ['Straight_Through', 'EEX']
       type: short_trim
-      l_eff: 0.0
+      l_eff: 0.0381
       b_tolerance: 0.3  # for trim magnets
-      sum_l_meters: 1.6543
+      sum_l_meters: 1.654302
       bmax: null
       bmin: null
       hardware:
@@ -239,9 +240,9 @@ magnets:
       area: Zone_1
       beam_path: ['Straight_Through', 'EEX']
       type: short_trim
-      l_eff: 0.0
+      l_eff: 0.0381
       b_tolerance: 0.3
-      sum_l_meters: 1.6543
+      sum_l_meters: 1.654302
       bmax: null
       bmin: null
       hardware:
@@ -259,9 +260,9 @@ magnets:
       area: Zone_1
       beam_path: ['Straight_Through', 'EEX']
       type: solenoid
-      l_eff: 0.0
+      l_eff: 0.187452
       b_tolerance: 2  # for solenoids
-      sum_l_meters: 2.0671
+      sum_l_meters: 2.067052
       bmax: null
       bmin: null
       hardware:
@@ -281,9 +282,9 @@ magnets:
       area: Zone_1
       beam_path: ['Straight_Through', 'EEX']
       type: short_trim
-      l_eff: 0.0
+      l_eff: 0.0381
       b_tolerance: 0.3
-      sum_l_meters: 4.3244
+      sum_l_meters: 4.32435
       bmax: null
       bmin: null
       hardware:
@@ -301,9 +302,9 @@ magnets:
       area: Zone_1
       beam_path: ['Straight_Through', 'EEX']
       type: short_trim
-      l_eff: 0.0
+      l_eff: 0.0381
       b_tolerance: 0.3
-      sum_l_meters: 4.3244
+      sum_l_meters: 4.32435
       bmax: null
       bmin: null
       hardware:
@@ -321,8 +322,9 @@ magnets:
       area: Zone_1
       beam_path: ['Straight_Through', 'EEX']
       type: solenoid
+      l_eff: 0.15875
       b_tolerance: 2
-      sum_l_meters: 4.588
+      sum_l_meters: 4.588002
       bmax: null
       bmin: null
       hardware:
@@ -342,7 +344,7 @@ magnets:
       area: Zone_1
       beam_path: ['Straight_Through', 'EEX']
       type: short_trim
-      l_eff: 0.0
+      l_eff: 0.0381
       b_tolerance: 0.3
       sum_l_meters: 5.8674
       bmax: null
@@ -362,7 +364,7 @@ magnets:
       area: Zone_1
       beam_path: ['Straight_Through', 'EEX']
       type: short_trim
-      l_eff: 0.0
+      l_eff: 0.0381
       b_tolerance: 0.3
       sum_l_meters: 5.8674
       bmax: null
@@ -383,8 +385,9 @@ magnets:
       area: Zone_1
       beam_path: ['Straight_Through', 'EEX']
       type: solenoid
+      l_eff: 0.15875
       b_tolerance: 2
-      sum_l_meters: 6.6231
+      sum_l_meters: 6.62305
       bmax: null
       bmin: null
       hardware:
@@ -404,9 +407,9 @@ magnets:
       area: Zone_1
       beam_path: ['Straight_Through', 'EEX']
       type: short_trim
-      l_eff: 0.0
+      l_eff: 0.0381
       b_tolerance: 0.3
-      sum_l_meters: 7.0549
+      sum_l_meters: 7.05485
       bmax: null
       bmin: null
       hardware:
@@ -424,9 +427,9 @@ magnets:
       area: Zone_1
       beam_path: ['Straight_Through', 'EEX']
       type: short_trim
-      l_eff: 0.0
+      l_eff: 0.0381
       b_tolerance: 0.3
-      sum_l_meters: 7.0549
+      sum_l_meters: 7.05485
       bmax: null
       bmin: null
       hardware:
@@ -444,9 +447,9 @@ magnets:
       area: Zone_1
       beam_path: ['Straight_Through', 'EEX']
       type: short_trim
-      l_eff: 0.0
+      l_eff: 0.0381
       b_tolerance: 0.3
-      sum_l_meters: 9.8108
+      sum_l_meters: 9.81075
       bmax: null
       bmin: null
       hardware:
@@ -464,9 +467,9 @@ magnets:
       area: Zone_1
       beam_path: ['Straight_Through', 'EEX']
       type: short_trim
-      l_eff: 0.0
+      l_eff: 0.0381
       b_tolerance: 0.3
-      sum_l_meters: 9.8108
+      sum_l_meters: 9.81075
       bmax: null
       bmin: null
       hardware:

@@ -30,7 +30,11 @@ def camera_calibration(screen: str, resolution: float, path=None) -> dict | None
     c = load(path).get("camera_calibrations", {}).get(screen)
     if c is None or abs(float(resolution) - c["recorded"]) > 1e-9:
         return None
-    return {"resolution": float(c["resolution"]), "center": list(c["center"]), "radius": float(c["radius"])}
+    return {
+        "resolution": float(c["resolution"]),
+        "center": list(c["center"]),
+        "radius": float(c["radius"]),
+    }
 
 
 def charge_scale(saved: datetime.datetime, path=None) -> float:
@@ -106,7 +110,9 @@ def load(path=None) -> dict:
         h = yaml.safe_load(f)
     for s, c in h["cameras"].items():
         if c["rotation_deg"] % 90:
-            raise ValueError(f"{s}: rotation_deg {c['rotation_deg']} is not a multiple of 90")
+            raise ValueError(
+                f"{s}: rotation_deg {c['rotation_deg']} is not a multiple of 90"
+            )
     return h
 
 
@@ -129,7 +135,10 @@ def state_not_logged(saved: datetime.datetime, path=None) -> dict:
     for h in load(path)["state_not_logged"].values():
         if h["from"] <= saved <= h["to"]:
             # POSIT: the gun's solenoids, `pv_map.GUN_SOLENOIDS` (pv_map imports this module)
-            s = {"SolBF_current": gun_solenoid_scale(path), "SolM_current": gun_solenoid_scale(path)}
+            s = {
+                "SolBF_current": gun_solenoid_scale(path),
+                "SolM_current": gun_solenoid_scale(path),
+            }
             s["charge_pC"] = charge_scale(saved, path)
             return {k: float(v) * s.get(k, 1.0) for k, v in h["knobs"].items()}
     return {}

@@ -19,7 +19,13 @@ from awa_twin_apps.codes import beam, state as code_state
 # The lattice's own screens (it ends at YAG4).
 SCREENS = ("YAG1", "YAG2", "YAG3", "YAG4")
 # The state's solenoids as the lattice's current parameters.
-SOLENOIDS = {"SolBF": "i_bf", "SolM": "i_m", "SolL1": "i_sl1", "SolL2": "i_sl2", "SolL4": "i_sl4"}
+SOLENOIDS = {
+    "SolBF": "i_bf",
+    "SolM": "i_m",
+    "SolL1": "i_sl1",
+    "SolL2": "i_sl2",
+    "SolL4": "i_sl4",
+}
 # The OPAL lattice's positions.
 SOURCE = "rftrack"
 
@@ -33,7 +39,9 @@ def read_monitor(path: pathlib.Path) -> beam.Particles:
     """An OPAL monitor file's particles (its last step)."""
     with h5py.File(path, "r") as f:
         g = f[sorted(f, key=lambda n: int(n.split("#")[1]))[-1]]
-        return beam.Particles(**{k: g[k][:] for k in ("x", "y", "px", "py", "pz")}, t=g["time"][:])
+        return beam.Particles(
+            **{k: g[k][:] for k in ("x", "y", "px", "py", "pz")}, t=g["time"][:]
+        )
 
 
 def run(state: dict, cathode, out, ranks: int = 14) -> beam.Result:
@@ -50,9 +58,16 @@ def run(state: dict, cathode, out, ranks: int = 14) -> beam.Result:
     def _with_handovers(source, values):
         t = lattice(source, values)
         h = state["handover_m"]
-        m = "".join(f'{n}: MONITOR, ORIGIN = {{0, 0, {z}}}, OUTFN = "{n}.h5";\n' for n, z in h.items())
+        m = "".join(
+            f'{n}: MONITOR, ORIGIN = {{0, 0, {z}}}, OUTFN = "{n}.h5";\n'
+            for n, z in h.items()
+        )
         t = t.replace("YAG1: MONITOR", m + "YAG1: MONITOR", 1)
-        return t.replace("Z1: Line = (GUN, SolBF, SolM, ", f"Z1: Line = (GUN, SolBF, SolM, {', '.join(h)}, ", 1)
+        return t.replace(
+            "Z1: Line = (GUN, SolBF, SolM, ",
+            f"Z1: Line = (GUN, SolBF, SolM, {', '.join(h)}, ",
+            1,
+        )
 
     run_zone1.lattice = _with_handovers
     try:
@@ -61,7 +76,12 @@ def run(state: dict, cathode, out, ranks: int = 14) -> beam.Result:
         run_zone1.lattice = lattice
     s = {n: read_monitor(out / f"{n}.h5") for n in SCREENS if n in state["screens"]}
     g = state["grid"]
-    return beam.Result(s, _envelope(out / "z1.stat"), time.time() - t0, f"OPAL, space charge {g[0]}x{g[0]}x{g[1]}")
+    return beam.Result(
+        s,
+        _envelope(out / "z1.stat"),
+        time.time() - t0,
+        f"OPAL, space charge {g[0]}x{g[0]}x{g[1]}",
+    )
 
 
 def values(state: dict, cathode) -> dict:
@@ -76,7 +96,9 @@ def values(state: dict, cathode) -> dict:
         cathode=str(cathode),
         charge_C=state["charge_pc"] * 1e-12,
     )
-    v.update({f"l{i}_on": 0 if f"L{i}" in state["linacs_off"] else 1 for i in range(1, 7)})
+    v.update(
+        {f"l{i}_on": 0 if f"L{i}" in state["linacs_off"] else 1 for i in range(1, 7)}
+    )
     return v
 
 
@@ -99,7 +121,12 @@ def _envelope(path: pathlib.Path) -> dict:
                 pass
     a = numpy.array(rows)
     c = {n: a[:, names.index(n)] for n in ("s", "rms_x", "rms_y", "energy")}
-    return {"z_m": c["s"], "rms_x_mm": c["rms_x"] * 1e3, "rms_y_mm": c["rms_y"] * 1e3, "energy_mev": c["energy"]}
+    return {
+        "z_m": c["s"],
+        "rms_x_mm": c["rms_x"] * 1e3,
+        "rms_y_mm": c["rms_y"] * 1e3,
+        "energy_mev": c["energy"],
+    }
 
 
 def _run_zone1():

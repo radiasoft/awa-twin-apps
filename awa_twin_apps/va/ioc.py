@@ -147,7 +147,9 @@ class Beams:
                 return self._cache[k], True
             if self._running is None:
                 self._running = k
-                threading.Thread(target=self._run, args=(k, dict(knobs), screen), daemon=True).start()
+                threading.Thread(
+                    target=self._run, args=(k, dict(knobs), screen), daemon=True
+                ).start()
             return self._latest.get(screen), False
 
     def busy(self) -> bool:
@@ -158,7 +160,9 @@ class Beams:
         t = time.monotonic()
         try:
             b = self._twin.run(knobs, screen)
-        except Exception as e:  # noqa: BLE001 the run's error is the machine's: a frame with no beam, and logged
+        except (
+            Exception
+        ) as e:  # noqa: BLE001 the run's error is the machine's: a frame with no beam, and logged
             pkdlog("twin run failed at {}: {}", screen, e)
             b = awa_twin.Beam(x_mm=numpy.zeros(0), y_mm=numpy.zeros(0), charge_pc=0.0)
         with self._lock:
@@ -167,8 +171,15 @@ class Beams:
             while len(self._cache) > awa_twin.MAX_CACHE:
                 self._cache.popitem(last=False)
             self._running = None
-            self.runs.append({"screen": screen, "seconds": time.monotonic() - t, "knobs": knobs})
-        pkdlog("twin ran {} in {:.1f} s ({} macroparticles there)", screen, time.monotonic() - t, b.x_mm.size)
+            self.runs.append(
+                {"screen": screen, "seconds": time.monotonic() - t, "knobs": knobs}
+            )
+        pkdlog(
+            "twin ran {} in {:.1f} s ({} macroparticles there)",
+            screen,
+            time.monotonic() - t,
+            b.x_mm.size,
+        )
 
 
 class Machine(LUMEModel):
@@ -187,7 +198,13 @@ class Machine(LUMEModel):
     """
 
     def __init__(
-        self, yaml_dir, beam, start: dict, fit_values: dict | None = None, seed: int = 0, config: dict | None = None
+        self,
+        yaml_dir,
+        beam,
+        start: dict,
+        fit_values: dict | None = None,
+        seed: int = 0,
+        config: dict | None = None,
     ):
         self.frames = 0
         self._beam = beam
@@ -219,7 +236,11 @@ class Machine(LUMEModel):
             s = self._screens.get(self._values.get(FRAME_GRABBER_PVS["source"]))
             if s is None:
                 return False
-            on = s["yag"] in self._actuators and self._actuators[s["yag"]].inserted() and self._shutter_open()
+            on = (
+                s["yag"] in self._actuators
+                and self._actuators[s["yag"]].inserted()
+                and self._shutter_open()
+            )
             k = self.knobs() if on else None
         b, c = self._beam(k, s["twin"]) if on and s["twin"] else (None, True)
         if on and s["twin"] and b is None:
@@ -230,7 +251,12 @@ class Machine(LUMEModel):
         with self._lock:
             self._images[s["image"]] = f
             self.frames += 1
-            self._diagnostics = {"current": float(c), "frames": float(self.frames), "x_mm": t[0], "y_mm": t[1]}
+            self._diagnostics = {
+                "current": float(c),
+                "frames": float(self.frames),
+                "x_mm": t[0],
+                "y_mm": t[1],
+            }
         return True
 
     def devices(self) -> dict:
@@ -239,7 +265,8 @@ class Machine(LUMEModel):
 
     def get(self, names) -> dict:
         """`LUMEModel.get()` of `names`, any iterable of names: lume-pva's Runner (0.2.1.dev3) asks for
-        `supported_variables` itself, a dict, which lume-base's `get()` refuses (it takes a list only)."""
+        `supported_variables` itself, a dict, which lume-base's `get()` refuses (it takes a list only).
+        """
         return super().get(list(names))
 
     def knobs(self) -> dict:
@@ -250,7 +277,9 @@ class Machine(LUMEModel):
             if d in pv_map.RUN_TRIMS:
                 k[pv_map.RUN_TRIMS[d]] = _trim_scale(self._fit, pv_map.RUN_TRIMS[d]) * i
             elif d in pv_map.RUN_SOLENOIDS:
-                k[f"{pv_map.RUN_SOLENOIDS[d]}_current"] = pv_map.solenoid_current(pv_map.RUN_SOLENOIDS[d], i)
+                k[f"{pv_map.RUN_SOLENOIDS[d]}_current"] = pv_map.solenoid_current(
+                    pv_map.RUN_SOLENOIDS[d], i
+                )
             elif d in pv_map.RUN_QUADS:
                 k[pv_map.RUN_QUADS[d]] = pv_map.quad_k1(d, i)
         for n, v in ((self._fit or {}).get("steering") or {}).items():
@@ -258,7 +287,10 @@ class Machine(LUMEModel):
         k[awa_twin.EEX_KNOB] = hints.eex_p_mev()
         for d, pv in self._klystrons.items():
             # the linacs' klystrons only, as `pv_map.settings()`: the gun's (G4) is never taken as off
-            if d != "G4" and float(self._values.get(pv, 0.0)) < pv_map.KLYSTRONS[d]["off_below"]:
+            if (
+                d != "G4"
+                and float(self._values.get(pv, 0.0)) < pv_map.KLYSTRONS[d]["off_below"]
+            ):
                 for n in pv_map.KLYSTRONS[d]["linacs"]:
                     k[f"{n}_P_actual"] = 0.0
         return {n: v for n, v in k.items() if n in awa_twin.KNOBS}
@@ -272,7 +304,12 @@ class Machine(LUMEModel):
         """
         with self._lock:
             self._rng = numpy.random.default_rng(self._seed)
-            self._diagnostics = {"current": 0.0, "frames": 0.0, "x_mm": math.nan, "y_mm": math.nan}
+            self._diagnostics = {
+                "current": 0.0,
+                "frames": 0.0,
+                "x_mm": math.nan,
+                "y_mm": math.nan,
+            }
             self._actuators = {}
             self._devices = {}
             self._images = {}
@@ -285,7 +322,9 @@ class Machine(LUMEModel):
             self._values[FRAME_GRABBER_PVS["source"]] = -1.0
             self._pvs.update({p: ("diagnostic", k) for k, p in DIAGNOSTIC_PVS.items()})
             for a in AREAS:
-                for section, devices in yaml.safe_load((self._yaml_dir / f"{a}.yaml").read_text()).items():
+                for section, devices in yaml.safe_load(
+                    (self._yaml_dir / f"{a}.yaml").read_text()
+                ).items():
                     for n, d in (devices or {}).items():
                         self._device(section, n, d)
             if self._shutter["pv"] is not None:
@@ -303,13 +342,31 @@ class Machine(LUMEModel):
         `fit.CALIBRATIONS`; None, none), launch, exposure (the starting state's), pvs (every magnet's and mirror's
         setpoint, every other PV a client may set but the frame grabber's, and the ICT's charge without its jitter, at
         their values now: {PV: value})}."""
-        f = pathlib.Path(self._fit["path"]) if self._fit and self._fit.get("path") else None
+        f = (
+            pathlib.Path(self._fit["path"])
+            if self._fit and self._fit.get("path")
+            else None
+        )
         with self._lock:
             r = {p: s.target for p, (k, s) in self._pvs.items() if k == "setpoint"}
-            r.update({p: float(v) for p, v in self._values.items() if p not in FRAME_GRABBER_PVS.values()})
+            r.update(
+                {
+                    p: float(v)
+                    for p, v in self._values.items()
+                    if p not in FRAME_GRABBER_PVS.values()
+                }
+            )
             r[pv_map.CHARGE_PV] = self._start["charge_pc"] / pv_map.CHARGE_PC_PER_UNIT
         return {
-            "fit": None if f is None else f.name if f.parent.resolve() == fit.CALIBRATIONS.resolve() else str(f),
+            "fit": (
+                None
+                if f is None
+                else (
+                    f.name
+                    if f.parent.resolve() == fit.CALIBRATIONS.resolve()
+                    else str(f)
+                )
+            ),
             "launch": self._start.get("launch"),
             "exposure": {k: float(v) for k, v in self._start["exposure"].items()},
             "pvs": dict(sorted(r.items())),
@@ -330,13 +387,21 @@ class Machine(LUMEModel):
                 s = next(x for x in self._screens.values() if x["image"] == pv)
                 n = s["n_col"] * s["n_row"]
                 r[pv] = NDVariable(
-                    name=pv, shape=(n,), dtype=numpy.int32, default_value=numpy.zeros(n, numpy.int32), read_only=True
+                    name=pv,
+                    shape=(n,),
+                    dtype=numpy.int32,
+                    default_value=numpy.zeros(n, numpy.int32),
+                    read_only=True,
                 )
             elif kind == "ready":
-                r[pv] = EnumVariable(name=pv, options=list(READY), default_value=READY[1], read_only=True)
+                r[pv] = EnumVariable(
+                    name=pv, options=list(READY), default_value=READY[1], read_only=True
+                )
             else:
                 r[pv] = ScalarVariable(
-                    name=pv, default_value=0.0, read_only=kind in ("readback", "moving", "charge", "diagnostic")
+                    name=pv,
+                    default_value=0.0,
+                    read_only=kind in ("readback", "moving", "charge", "diagnostic"),
                 )
         for pv in self._values:
             if pv not in r:
@@ -350,35 +415,53 @@ class Machine(LUMEModel):
             self._stop.wait(max(0.0, n - time.monotonic()))
             try:
                 self.capture()
-            except Exception as e:  # noqa: BLE001 the camera keeps running, as the machine's does
+            except (
+                Exception
+            ) as e:  # noqa: BLE001 the camera keeps running, as the machine's does
                 pkdlog("capture failed: {}", e)
 
     def _device(self, section: str, name: str, device: dict) -> None:
         pvs = {
-            r: p for r, p in ((device.get("controls_information") or {}).get("PVs") or {}).items() if p and p != PLACEHOLDER_PV
+            r: p
+            for r, p in (
+                (device.get("controls_information") or {}).get("PVs") or {}
+            ).items()
+            if p and p != PLACEHOLDER_PV
         }
         m = device.get("metadata") or {}
         self._devices.update({p: name for p in pvs.values()})
         if section in ("magnets", "mirrors"):
             # a state file's setpoint, under the starting state's current by device (the overrides, a data step's)
-            v = (self._start.get("pvs") or {}).get(pvs.get("bctrl" if section == "magnets" else "mctrl"), 0.0)
+            v = (self._start.get("pvs") or {}).get(
+                pvs.get("bctrl" if section == "magnets" else "mctrl"), 0.0
+            )
             if section == "magnets":
                 v = self._start["magnets"].get(name, v)
             kind = _magnet_kind(name) if section == "magnets" else None
             c = self._config
             s = _Supply(
                 v,
-                m.get("b_tolerance" if section == "magnets" else "m_tolerance") or c["tolerance"],
+                m.get("b_tolerance" if section == "magnets" else "m_tolerance")
+                or c["tolerance"],
                 self._rng,
                 None if section == "magnets" else c["mirror_units_per_s"],
                 c["settle_s"].get(kind, c["settle_s"]["trim"]),
-                self._rng.uniform(*c["trim_readback_offset_a"]) if kind == "trim" else 0.0,
+                (
+                    self._rng.uniform(*c["trim_readback_offset_a"])
+                    if kind == "trim"
+                    else 0.0
+                ),
                 c["mirror_backlash_s"],
             )
             if section == "magnets":
                 self._magnets[name] = s
             for r, p in pvs.items():
-                k = {"bctrl": "setpoint", "mctrl": "setpoint", "bact": "readback", "mact": "readback"}.get(r)
+                k = {
+                    "bctrl": "setpoint",
+                    "mctrl": "setpoint",
+                    "bact": "readback",
+                    "mact": "readback",
+                }.get(r)
                 self._pvs[p] = (k or ("ready" if section == "magnets" else "moving"), s)
         elif section == "screens":
             if "image" not in pvs:
@@ -400,19 +483,30 @@ class Machine(LUMEModel):
                         "center": (float(c[0]), float(c[1])),
                         "radius": float(m.get("radius") or 0.0),
                         # a back-mounted screen's pixels are smaller than the YAML's (`beam_image.resolution()`)
-                        "resolution": beam_image.resolution({"screen_name": name, "resolution": float(m["resolution"])}),
+                        "resolution": beam_image.resolution(
+                            {"screen_name": name, "resolution": float(m["resolution"])}
+                        ),
                     }
                 ),
                 # the twin's screen, None for one it does not have (no beam on it)
                 "twin": t,
             }
             self._pvs[pvs["image"]] = ("image", None)
-            self._images.setdefault(pvs["image"], numpy.zeros(int(m["n_col"]) * int(m["n_row"]), numpy.int32))
+            self._images.setdefault(
+                pvs["image"],
+                numpy.zeros(int(m["n_col"]) * int(m["n_row"]), numpy.int32),
+            )
             if pvs.get("yag"):
                 self._values.setdefault(pvs["yag"], 0.0)
-                self._actuators[pvs["yag"]] = _Actuator(self._config["screen_in_s"], self._config["screen_out_s"])
+                self._actuators[pvs["yag"]] = _Actuator(
+                    self._config["screen_in_s"], self._config["screen_out_s"]
+                )
         elif section == "lasers" and "shutter" in pvs:
-            self._shutter = {"pv": pvs["shutter"], "open": m.get("shutter_open", 1), "closed": m.get("shutter_closed", 0)}
+            self._shutter = {
+                "pv": pvs["shutter"],
+                "open": m.get("shutter_open", 1),
+                "closed": m.get("shutter_closed", 0),
+            }
         elif section == "charges":
             for p in pvs.values():
                 self._pvs[p] = ("charge", None)
@@ -422,7 +516,9 @@ class Machine(LUMEModel):
                     self._klystrons[name] = pvs["amplitude"]
                 for r in ("amplitude", "phase"):
                     if r in pvs:
-                        self._values[pvs[r]] = float(self._start["cavities"].get(name, {}).get(r, 0.0))
+                        self._values[pvs[r]] = float(
+                            self._start["cavities"].get(name, {}).get(r, 0.0)
+                        )
             for p in pvs.values():
                 self._values.setdefault(p, 0.0)
 
@@ -431,22 +527,41 @@ class Machine(LUMEModel):
         `flat.reshape(n_row, n_col).T`), and the beam's centroid [mm] on the screen without the shot's jitter (NaN
         without a beam)."""
         e = self._start["exposure"]
-        im = e["level"] + e["noise"] * self._rng.standard_normal((screen["n_col"], screen["n_row"]))
+        im = e["level"] + e["noise"] * self._rng.standard_normal(
+            (screen["n_col"], screen["n_row"])
+        )
         t = (math.nan, math.nan)
         if beam is not None and beam.x_mm.size:
-            o = ((self._fit or {}).get("offsets") or {}).get(screen["twin"]) or {"x": 0.0, "y": 0.0}
-            j = self._rng.normal(0.0, self._config["jitter_mm"].get(screen["twin"], (0.0, 0.0)))
+            o = ((self._fit or {}).get("offsets") or {}).get(screen["twin"]) or {
+                "x": 0.0,
+                "y": 0.0,
+            }
+            j = self._rng.normal(
+                0.0, self._config["jitter_mm"].get(screen["twin"], (0.0, 0.0))
+            )
             t = (float(beam.x_mm.mean() + o["x"]), float(beam.y_mm.mean() + o["y"]))
-            r, c = synthetic_camera.to_pixels(screen["camera"], beam.x_mm + o["x"] + j[0], beam.y_mm + o["y"] + j[1])
+            r, c = synthetic_camera.to_pixels(
+                screen["camera"], beam.x_mm + o["x"] + j[0], beam.y_mm + o["y"] + j[1]
+            )
             h = numpy.histogram2d(
                 r,
                 c,
-                bins=(numpy.arange(screen["n_col"] + 1) - 0.5, numpy.arange(screen["n_row"] + 1) - 0.5),
+                bins=(
+                    numpy.arange(screen["n_col"] + 1) - 0.5,
+                    numpy.arange(screen["n_row"] + 1) - 0.5,
+                ),
             )[0]
-            im += scipy.ndimage.gaussian_filter(h, _smoothing_px(beam, screen["camera"]["resolution"])) * (
+            im += scipy.ndimage.gaussian_filter(
+                h, _smoothing_px(beam, screen["camera"]["resolution"])
+            ) * (
                 e["counts"] * beam.charge_pc / self._start["charge_pc"] / beam.x_mm.size
             )
-        return numpy.clip(numpy.rint(im), 0, synthetic_camera.CLIP_COUNTS).astype(numpy.int32).T.ravel(), t
+        return (
+            numpy.clip(numpy.rint(im), 0, synthetic_camera.CLIP_COUNTS)
+            .astype(numpy.int32)
+            .T.ravel(),
+            t,
+        )
 
     def _get(self, names: list) -> dict:
         r = {}
@@ -468,7 +583,11 @@ class Machine(LUMEModel):
                 elif k == "charge":
                     j = self._config["charge_jitter"]
                     r[n] = (
-                        self._start["charge_pc"] * 1e-12 * self._rng.uniform(1 - j, 1 + j) if self._shutter_open() else 0.0
+                        self._start["charge_pc"]
+                        * 1e-12
+                        * self._rng.uniform(1 - j, 1 + j)
+                        if self._shutter_open()
+                        else 0.0
                     )
                 else:
                     r[n] = self._values.get(n, 0.0)
@@ -486,7 +605,10 @@ class Machine(LUMEModel):
                         self._actuators[n].set(v)
 
     def _shutter_open(self) -> bool:
-        return self._shutter["pv"] is None or self._values.get(self._shutter["pv"]) != self._shutter["closed"]
+        return (
+            self._shutter["pv"] is None
+            or self._values.get(self._shutter["pv"]) != self._shutter["closed"]
+        )
 
     def _start_values(self, pvs: dict) -> None:
         """The starting state's values of the PVs that are not a magnet's or mirror's setpoint (`_device()` starts
@@ -500,23 +622,42 @@ class Machine(LUMEModel):
             if k in ("setpoint", "charge"):
                 continue
             if k is not None or p not in self._values:
-                raise ValueError(f"{p}: " + ("not a PV of the machine" if k is None else f"a {k}, not set by a client"))
+                raise ValueError(
+                    f"{p}: "
+                    + (
+                        "not a PV of the machine"
+                        if k is None
+                        else f"a {k}, not set by a client"
+                    )
+                )
             self._values[p] = float(v)
             if p in self._actuators:
                 self._actuators[p].set(v)
                 self._actuators[p].t0 = -math.inf
 
 
-def design(defaults: dict, fit_values: dict | None = None, config: dict | None = None) -> dict:
+def design(
+    defaults: dict, fit_values: dict | None = None, config: dict | None = None
+) -> dict:
     """The starting state of the twin at its design, `defaults` (`awa_twin.Twin.defaults()`'s): each magnet at the
     current that gives its design knob (a trim's kick over its kick per ampere, `fit_values`' as `Machine` takes it; a
     solenoid's current over `pv_map.solenoid_scale()`; a quad's K1 over `pv_map.quad_k1()` per unit), the klystrons as
     `config`'s `design` (every linac on), the design charge, `config`'s exposure, and no launch (the laser's offset and
-    the gun's tilt nominal). A calibration's steady steering and misalignments are its errors, added to the design."""
+    the gun's tilt nominal). A calibration's steady steering and misalignments are its errors, added to the design.
+    """
     c = config or load_config()
-    m = {d: defaults[k] / _trim_scale(fit_values, k) for d, k in pv_map.RUN_TRIMS.items()}
-    m.update({d: defaults[f"{k}_current"] / pv_map.solenoid_scale(k) for d, k in pv_map.RUN_SOLENOIDS.items()})
-    m.update({d: defaults[k] / pv_map.quad_k1(d, 1.0) for d, k in pv_map.RUN_QUADS.items()})
+    m = {
+        d: defaults[k] / _trim_scale(fit_values, k) for d, k in pv_map.RUN_TRIMS.items()
+    }
+    m.update(
+        {
+            d: defaults[f"{k}_current"] / pv_map.solenoid_scale(k)
+            for d, k in pv_map.RUN_SOLENOIDS.items()
+        }
+    )
+    m.update(
+        {d: defaults[k] / pv_map.quad_k1(d, 1.0) for d, k in pv_map.RUN_QUADS.items()}
+    )
     return {
         "magnets": m,
         "cavities": {k: dict(v) for k, v in c["design"]["cavities"].items()},
@@ -564,7 +705,12 @@ def main():
         help="a calibration or `trim_fit` JSON file, or a calibration's name in fits/ (default the newest calibration "
         + "of the data's delivery, fit.for_data(); a state file's; none for the design)",
     )
-    p.add_argument("--particles", type=int, default=500, help="the twin's macroparticles (default %(default)s)")
+    p.add_argument(
+        "--particles",
+        type=int,
+        default=500,
+        help="the twin's macroparticles (default %(default)s)",
+    )
     p.add_argument(
         "--run",
         help=f"the run file in DATA whose step is the starting state (default {DEFAULT_RUN})",
@@ -583,9 +729,23 @@ def main():
         type=pathlib.Path,
         help="a state file, every PV's starting value (read_state(); --write-state writes one), in place of DATA",
     )
-    p.add_argument("--step", type=int, default=0, help="the starting step's index in --run (default %(default)s)")
-    p.add_argument("--threads", type=int, default=4, help="RF-Track's threads (default %(default)s)")
-    p.add_argument("--twin-dir", type=pathlib.Path, help=f"the AWA twin's twin/ directory (default {awa_twin.TWIN_DIR})")
+    p.add_argument(
+        "--step",
+        type=int,
+        default=0,
+        help="the starting step's index in --run (default %(default)s)",
+    )
+    p.add_argument(
+        "--threads",
+        type=int,
+        default=4,
+        help="RF-Track's threads (default %(default)s)",
+    )
+    p.add_argument(
+        "--twin-dir",
+        type=pathlib.Path,
+        help=f"the AWA twin's twin/ directory (default {awa_twin.TWIN_DIR})",
+    )
     p.add_argument(
         "--write-state",
         type=pathlib.Path,
@@ -628,7 +788,9 @@ def main():
     for x in a.set:
         d, v = x.split("=", 1)
         s["magnets"][d] = float(v)
-    m = Machine(a.yaml_dir, Beams(t) if t else None, s, fit_values=f, seed=a.seed, config=c)
+    m = Machine(
+        a.yaml_dir, Beams(t) if t else None, s, fit_values=f, seed=a.seed, config=c
+    )
     if a.write_state:
         write_state(a.write_state, m)
         pkdlog("wrote {}", a.write_state)
@@ -652,7 +814,9 @@ def read_state(path, config: dict | None = None) -> dict:
     d = yaml.safe_load(pathlib.Path(path).read_text()) or {}
     x = set(d) - {"pvs", *STATE_KEYS}
     if x:
-        raise KeyError(f"{path}: not keys of a state file: {sorted(x)} (pvs, {', '.join(STATE_KEYS)})")
+        raise KeyError(
+            f"{path}: not keys of a state file: {sorted(x)} (pvs, {', '.join(STATE_KEYS)})"
+        )
     v = {str(k): float(x) for k, x in (d.get("pvs") or {}).items()}
     if v.get(pv_map.CHARGE_PV, 0.0) <= 0.0:
         raise ValueError(f"{path}: no charge ({pv_map.CHARGE_PV} [C])")
@@ -731,7 +895,10 @@ def write_state(path, machine: Machine) -> None:
         + yaml.safe_dump({k: v for k, v in s.items() if k != "pvs"}, sort_keys=False)
         + "pvs:\n"
         + "".join(
-            "  " + yaml.safe_dump({p: v}).rstrip("\n") + (f"  # {n[p]}" if p in n else "") + "\n"
+            "  "
+            + yaml.safe_dump({p: v}).rstrip("\n")
+            + (f"  # {n[p]}" if p in n else "")
+            + "\n"
             for p, v in s["pvs"].items()
         )
     )
@@ -786,10 +953,14 @@ class _Supply:
 
     def output(self) -> float:
         """What the device puts out now: the old value until it has settled at the new."""
-        return self.target if time.monotonic() - self.t0 >= self.settle else self.previous
+        return (
+            self.target if time.monotonic() - self.t0 >= self.settle else self.previous
+        )
 
     def readback(self) -> float:
-        return float(self.output() + self._offset + self._rng.normal(0.0, self._tolerance / 10))
+        return float(
+            self.output() + self._offset + self._rng.normal(0.0, self._tolerance / 10)
+        )
 
     def ready(self) -> bool:
         return abs(self.readback() - self.target) < self._tolerance
@@ -801,7 +972,9 @@ class _Supply:
             return
         self.previous, self.target, self.t0 = self.output(), v, time.monotonic()
         d = math.copysign(1.0, v - self.previous)
-        self.settle = abs(v - self.previous) / self._speed if self._speed else self._settle_s
+        self.settle = (
+            abs(v - self.previous) / self._speed if self._speed else self._settle_s
+        )
         if self._speed and self._direction and d != self._direction:
             self.settle += self._backlash_s
         self._direction = d
@@ -836,10 +1009,16 @@ def _exposure(steps: list) -> dict:
         d = beam_image.read_step(s)
         m = synthetic_camera.measure(d)
         if m is not None:
-            r.append(synthetic_camera.exposure(d, m, beam_image.screen_mask(d.images.shape[1:], d.metadata)))
+            r.append(
+                synthetic_camera.exposure(
+                    d, m, beam_image.screen_mask(d.images.shape[1:], d.metadata)
+                )
+            )
     c = [e for e in r if all(math.isfinite(v) for v in e.values())]
     if not c:
-        raise ValueError("no step with a beam and a level to take the camera's exposure from")
+        raise ValueError(
+            "no step with a beam and a level to take the camera's exposure from"
+        )
     m = float(numpy.median([e["counts"] for e in r]))
     return min(c, key=lambda e: abs(e["counts"] - m))
 
@@ -872,13 +1051,17 @@ def _magnets(step_data) -> dict:
 def _overlay(base: dict, update, where: str) -> None:
     """Overlay `update` on `base` (`load_config()`'s rules), `where` the keys to it ("a.b.") for errors."""
     if not isinstance(update, dict):
-        raise ValueError(f"{where.rstrip('.') or 'the configuration'}: not a mapping: {update!r}")
+        raise ValueError(
+            f"{where.rstrip('.') or 'the configuration'}: not a mapping: {update!r}"
+        )
     for k, v in update.items():
         w = f"{where}{k}"
         if where.rstrip(".") in _OPEN:
             base[k] = _value(_OPEN[where.rstrip(".")], v, w)
         elif k not in base:
-            raise KeyError(f"{w}: not a key of the configuration (one of {sorted(base)})")
+            raise KeyError(
+                f"{w}: not a key of the configuration (one of {sorted(base)})"
+            )
         elif isinstance(base[k], dict):
             _overlay(base[k], v, w + ".")
         else:
@@ -887,7 +1070,8 @@ def _overlay(base: dict, update, where: str) -> None:
 
 def _pool(args, fit_values: dict | None, config: dict):
     """The twin (a `twin_process.Pool`, built: a minute or more) for `main()`'s `args`, misaligned by the
-    calibration's fitted offsets and then the configuration's, which replace an element's."""
+    calibration's fitted offsets and then the configuration's, which replace an element's.
+    """
     from awa_twin_apps import twin_process
 
     m = {**((fit_values or {}).get("misalignments") or {}), **config["misalignments"]}
@@ -912,7 +1096,9 @@ def _smoothing_px(beam: awa_twin.Beam, resolution: float) -> float:
     N^(-1/6)."""
     if beam.x_mm.size < 2:
         return 0.0
-    return float(min(beam.x_mm.std(), beam.y_mm.std()) / resolution * beam.x_mm.size ** (-1 / 6))
+    return float(
+        min(beam.x_mm.std(), beam.y_mm.std()) / resolution * beam.x_mm.size ** (-1 / 6)
+    )
 
 
 def _trim_scale(fit_values: dict | None, knob: str) -> float:
@@ -932,10 +1118,16 @@ def _value(example, value, where: str):
     """
     n = (int, float)
     if isinstance(example, dict):
-        if isinstance(value, dict) and all(isinstance(x, n) and not isinstance(x, bool) for x in value.values()):
+        if isinstance(value, dict) and all(
+            isinstance(x, n) and not isinstance(x, bool) for x in value.values()
+        ):
             return {str(a): float(x) for a, x in value.items()}
     elif isinstance(example, list):
-        if isinstance(value, list) and len(value) == len(example) and all(isinstance(x, n) and not isinstance(x, bool) for x in value):
+        if (
+            isinstance(value, list)
+            and len(value) == len(example)
+            and all(isinstance(x, n) and not isinstance(x, bool) for x in value)
+        ):
             return [float(x) for x in value]
     elif isinstance(value, n) and not isinstance(value, bool):
         return float(value)

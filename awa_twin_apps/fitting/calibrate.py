@@ -117,10 +117,21 @@ def fit(
         ValueError: `tied` with `adam`, or `per_day` not `tied`
     """
     if tied and method == "adam":
-        raise ValueError("a tied fit is by lsq or nm (calibrate_model sets the inputs once)")
+        raise ValueError(
+            "a tied fit is by lsq or nm (calibrate_model sets the inputs once)"
+        )
     if per_day and not tied:
         raise ValueError("per_day is a tied fit's")
-    p = _Problem(steps, tied, response, gun, hold_steering, misaligned, per_day, misalign_prior_mm)
+    p = _Problem(
+        steps,
+        tied,
+        response,
+        gun,
+        hold_steering,
+        misaligned,
+        per_day,
+        misalign_prior_mm,
+    )
     t0 = time.time()
     {"lsq": _lsq, "adam": _adam, "nm": _nm}[method](p, max_steps)
     with torch.no_grad():
@@ -140,13 +151,31 @@ def fit(
         "per_day": list(per_day),
         "steps": len(steps),
         "rms_mm": {
-            **{s: float(numpy.sqrt((r[scr == s] ** 2).sum(axis=1).mean())) for s in trims.SCREENS if (scr == s).any()},
-            **({} if d is None else {x: float(numpy.sqrt((r[d == x] ** 2).sum(axis=1).mean())) for x in p.days}),
+            **{
+                s: float(numpy.sqrt((r[scr == s] ** 2).sum(axis=1).mean()))
+                for s in trims.SCREENS
+                if (scr == s).any()
+            },
+            **(
+                {}
+                if d is None
+                else {
+                    x: float(numpy.sqrt((r[d == x] ** 2).sum(axis=1).mean()))
+                    for x in p.days
+                }
+            ),
             "all": float(numpy.sqrt((r**2).sum(axis=1).mean())),
         },
-        "misses_mm": {_label(i, s): [float(v) for v in r[i]] for i, s in enumerate(steps)},
+        "misses_mm": {
+            _label(i, s): [float(v) for v in r[i]] for i, s in enumerate(steps)
+        },
         "worst": [
-            {"step": _label(i, steps[i]), "screen": steps[i]["screen"], "miss_mm": [float(v) for v in r[i]], "mm": float(n[i])}
+            {
+                "step": _label(i, steps[i]),
+                "screen": steps[i]["screen"],
+                "miss_mm": [float(v) for v in r[i]],
+                "mm": float(n[i]),
+            }
             for i in numpy.argsort(-n)[:WORST_STEPS]
         ],
     }
@@ -155,11 +184,22 @@ def fit(
 
 def main():
     a = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    a.add_argument("data", type=pathlib.Path, nargs="+", help="the directories of the (repaired) run files, fitted together")
-    a.add_argument("out", type=pathlib.Path, help="the calibration file to write (JSON)")
+    a.add_argument(
+        "data",
+        type=pathlib.Path,
+        nargs="+",
+        help="the directories of the (repaired) run files, fitted together",
+    )
+    a.add_argument(
+        "out", type=pathlib.Path, help="the calibration file to write (JSON)"
+    )
     a.add_argument("--method", choices=("lsq", "adam", "nm"), default="lsq")
     a.add_argument("--steps", type=int, help="the most iterations (method's default)")
-    a.add_argument("--tied", action="store_true", help="one kick per ampere for each trim type, the hints' signs")
+    a.add_argument(
+        "--tied",
+        action="store_true",
+        help="one kick per ampere for each trim type, the hints' signs",
+    )
     a.add_argument(
         "--per-day",
         nargs="+",
@@ -218,7 +258,10 @@ def main():
     if o.fit_gun:
         o.gun = None
     s = steady(
-        sorted((x for d in o.data for x in fit_steps.load(d, trims.SCREENS)), key=lambda x: x["time"]),
+        sorted(
+            (x for d in o.data for x in fit_steps.load(d, trims.SCREENS)),
+            key=lambda x: x["time"],
+        ),
         tuple(o.misalign),
     )
     c, summary = fit(
@@ -240,10 +283,26 @@ def main():
                 "made": datetime.datetime.now().isoformat(timespec="seconds"),
                 "data": [str(d.resolve()) for d in o.data],
                 "model": f"fitting.trims.TrimModel from {trims.HANDOVER}, the launch from the source"
-                + ("" if o.gun is None else f", the gun's tilt held at {o.gun[0]}, {o.gun[1]} mrad")
-                + ("" if not o.hold_steering else f", steering held at 0 at {', '.join(o.hold_steering)}")
-                + ("" if not o.misalign else f", offset {', '.join(o.misalign)} (prior {o.misalign_prior} mm)")
-                + ("" if not o.per_day else f", a kick per ampere per day for {', '.join(o.per_day)}"),
+                + (
+                    ""
+                    if o.gun is None
+                    else f", the gun's tilt held at {o.gun[0]}, {o.gun[1]} mrad"
+                )
+                + (
+                    ""
+                    if not o.hold_steering
+                    else f", steering held at 0 at {', '.join(o.hold_steering)}"
+                )
+                + (
+                    ""
+                    if not o.misalign
+                    else f", offset {', '.join(o.misalign)} (prior {o.misalign_prior} mm)"
+                )
+                + (
+                    ""
+                    if not o.per_day
+                    else f", a kick per ampere per day for {', '.join(o.per_day)}"
+                ),
                 **c,
                 "summary": summary,
             },
@@ -267,10 +326,14 @@ def steady(steps: list, misaligned: tuple = ()) -> list:
     """`steps` less those of runs that steer the laser (`LASER_STEERED`), less those whose gun solenoids are off their run's setting (the median of its steps') by more than
     `source.SETTING_A`: a solenoid scan's steps (2026-12-03's MSol and BAX scans), whose launch changes with them, where
     a run has one source response; and less those with a quad before their screen on (`QUAD_K1_OFF`) that is not
-    `misaligned` (a fit's offset quads, whose offsets move the beam as the model has it)."""
+    `misaligned` (a fit's offset quads, whose offsets move the beam as the model has it).
+    """
     k = fit_source.GUN_SOLENOIDS
     m = {
-        r: numpy.median([[s["knobs"][n] for n in k] for s in steps if s.get("run", "all") == r], axis=0)
+        r: numpy.median(
+            [[s["knobs"][n] for n in k] for s in steps if s.get("run", "all") == r],
+            axis=0,
+        )
         for r in runs(steps)
     }
     q = _quads_before()
@@ -278,8 +341,15 @@ def steady(steps: list, misaligned: tuple = ()) -> list:
         s
         for s in steps
         if not s.get("scan", "").startswith(LASER_STEERED)
-        and all(abs(s["knobs"].get(f"{n}_K1", 0.0)) <= QUAD_K1_OFF for n in q[s["screen"]] if n not in misaligned)
-        and all(abs(s["knobs"][n] - m[s.get("run", "all")][i]) <= fit_source.SETTING_A for i, n in enumerate(k))
+        and all(
+            abs(s["knobs"].get(f"{n}_K1", 0.0)) <= QUAD_K1_OFF
+            for n in q[s["screen"]]
+            if n not in misaligned
+        )
+        and all(
+            abs(s["knobs"][n] - m[s.get("run", "all")][i]) <= fit_source.SETTING_A
+            for i, n in enumerate(k)
+        )
     ]
 
 
@@ -301,43 +371,68 @@ class _Problem:
         self.x = trims.inputs(steps, r)
         self.tgt = torch.tensor([s["position_mm"] for s in steps], dtype=torch.float64)
         knobs = [n for n in trims.INPUTS if "_strength_" in n]
-        self.free = [n for n in knobs if float(self.x[n].max() - self.x[n].min()) >= MIN_RANGE_A]
+        self.free = [
+            n for n in knobs if float(self.x[n].max() - self.x[n].min()) >= MIN_RANGE_A
+        ]
         self.tied = tied
         self.misalign_prior_mm = misalign_prior_mm
         # each knob's (type, its kick per ampere or None, its sign)
-        self.kind = {n: (*hints.trim_type(n.split("_")[0]), hints.trim_sign(n)) for n in knobs}
-        start = {n: s * (k or pv_map.TRIM_T_MM_PER_A) for n, (_, k, s) in self.kind.items()}
+        self.kind = {
+            n: (*hints.trim_type(n.split("_")[0]), hints.trim_sign(n)) for n in knobs
+        }
+        start = {
+            n: s * (k or pv_map.TRIM_T_MM_PER_A) for n, (_, k, s) in self.kind.items()
+        }
         self.types = sorted({self.kind[n][0] for n in self.free}) if tied else []
         # the planes a tied fit's type gains drive: every plane of a fitted type, varied or not
         self.typed = [n for n in knobs if self.kind[n][0] in self.types]
         # the days of the steps (none unless `per_day`), each step's, and the gains fitted: each type's, or for a
         # `per_day` type one per day (`labels`, of type `label_types`); `label_of[t][day]` the gain of type t that day
         self.days = sorted({_day(s) for s in steps}) if per_day else []
-        self.day = torch.tensor([self.days.index(_day(s)) for s in steps] if per_day else [0] * len(steps))
+        self.day = torch.tensor(
+            [self.days.index(_day(s)) for s in steps] if per_day else [0] * len(steps)
+        )
         self.labels, self.label_types, self.label_of = [], [], {}
         for t in self.types:
             n = len(self.days) if t in per_day else 1
             i = len(self.labels)
             self.labels += [f"{t} {d}" for d in self.days] if t in per_day else [t]
             self.label_types += [t] * n
-            self.label_of[t] = torch.tensor(list(range(i, i + n)) if n > 1 else [i] * max(1, len(self.days)))
+            self.label_of[t] = torch.tensor(
+                list(range(i, i + n)) if n > 1 else [i] * max(1, len(self.days))
+            )
         self.m = trims.model(
-            per_a={**start, **{n: 1.0 for n in self.typed}}, runs=r, response=response, misaligned=misaligned
+            per_a={**start, **{n: 1.0 for n in self.typed}},
+            runs=r,
+            response=response,
+            misaligned=misaligned,
         )
         for n, t in self.m.transforms.items():
             t.scale.requires_grad_(n in self.free and not tied)
         self.factors = torch.nn.Parameter(
-            torch.tensor([self._type_start(t) for t in self.label_types], dtype=torch.float64)
+            torch.tensor(
+                [self._type_start(t) for t in self.label_types], dtype=torch.float64
+            )
         )
         g = [self.factors] if tied else [self.m.transforms[n].scale for n in self.free]
-        self.steering = [self.m.transforms[n].offset for n in knobs if n.split("_")[0] not in hold_steering]
+        self.steering = [
+            self.m.transforms[n].offset
+            for n in knobs
+            if n.split("_")[0] not in hold_steering
+        ]
         m = self.m.model
         self.gun_fixed = gun is not None
         if self.gun_fixed:
             with torch.no_grad():
                 m.gun.copy_(torch.as_tensor(gun, dtype=torch.float64))
-        s = [] if m.response is None else [m.laser] + ([] if self.gun_fixed else [m.gun])
-        self.params = g + [m.offsets, *s] + self.steering + ([m.misalign] if misaligned else [])
+        s = (
+            []
+            if m.response is None
+            else [m.laser] + ([] if self.gun_fixed else [m.gun])
+        )
+        self.params = (
+            g + [m.offsets, *s] + self.steering + ([m.misalign] if misaligned else [])
+        )
 
     def calibration(self) -> dict:
         """`trims.parameters()` with the fitted gains (a tied fit's: each plane's type's, with its sign; a `per_day`
@@ -347,15 +442,29 @@ class _Problem:
         s = self.sigmas()
         if self.m.model.misaligned:
             # POSIT: the offsets are the last of `params`
-            v = numpy.sqrt(numpy.diag(self._covariance())[-2 * len(self.m.model.misaligned) :]).reshape(-1, 2)
-            c["misalign_sigma_mm"] = {e: [float(x) for x in v[i]] for i, e in enumerate(self.m.model.misaligned)}
+            v = numpy.sqrt(
+                numpy.diag(self._covariance())[-2 * len(self.m.model.misaligned) :]
+            ).reshape(-1, 2)
+            c["misalign_sigma_mm"] = {
+                e: [float(x) for x in v[i]]
+                for i, e in enumerate(self.m.model.misaligned)
+            }
         if not self.tied:
             return {**c, "fitted": self.free, "per_a_sigma": dict(zip(self.free, s))}
         # each type's [gain, its standard error] on the latest day (its only one if not `per_day`)
-        f = {t: [float(self.factors[int(self.label_of[t][-1])].detach()), s[int(self.label_of[t][-1])]] for t in self.types}
+        f = {
+            t: [
+                float(self.factors[int(self.label_of[t][-1])].detach()),
+                s[int(self.label_of[t][-1])],
+            ]
+            for t in self.types
+        }
         k = {n: self.kind[n][2] * f[self.kind[n][0]][0] for n in self.typed}
         d = {
-            t: {x: [float(self.factors[int(i)].detach()), s[int(i)]] for x, i in zip(self.days, self.label_of[t])}
+            t: {
+                x: [float(self.factors[int(i)].detach()), s[int(i)]]
+                for x, i in zip(self.days, self.label_of[t])
+            }
             for t in self.types
             if len(set(self.label_of[t].tolist())) > 1
         }
@@ -371,19 +480,35 @@ class _Problem:
     def residuals(self) -> torch.Tensor:
         """Each step's miss [mm] (x, y), then the priors' (`_priors()`)."""
         if self.tied:
-            x = {n: self.x[n] * self.kind[n][2] * self.factors[self.label_of[self.kind[n][0]][self.day]]
-                 if n in self.typed else v for n, v in self.x.items()}
+            x = {
+                n: (
+                    self.x[n]
+                    * self.kind[n][2]
+                    * self.factors[self.label_of[self.kind[n][0]][self.day]]
+                    if n in self.typed
+                    else v
+                )
+                for n, v in self.x.items()
+            }
         else:
             x = self.x
         self.m.set(x)
-        return torch.cat([(self.m.get(["screen_mu"])["screen_mu"] - self.tgt).reshape(-1), self._priors()])
+        return torch.cat(
+            [
+                (self.m.get(["screen_mu"])["screen_mu"] - self.tgt).reshape(-1),
+                self._priors(),
+            ]
+        )
 
     def sigmas(self) -> list:
         """Each fitted gain's (or type's, `labels`') standard error [T mm/A]: from the residuals' Jacobian J at the fit (the priors'
         rows included), the covariance (J^T J)^-1 s^2, s^2 the residuals' sum of squares over their count less the
         parameters'."""
         c = self._covariance()
-        return [float(numpy.sqrt(c[i, i])) for i in range(len(self.labels) if self.tied else len(self.free))]
+        return [
+            float(numpy.sqrt(c[i, i]))
+            for i in range(len(self.labels) if self.tied else len(self.free))
+        ]
 
     def _covariance(self) -> numpy.ndarray:
         """The fitted parameters' covariance (`params`' order, flattened): (J^T J)^-1 s^2, J the residuals' Jacobian at
@@ -398,13 +523,20 @@ class _Problem:
         """The priors' residuals: each fitted gain's (or type's) magnitude's against its type's (`GAIN_PRIOR`; none for
         a type whose kick is not known), each offset's (`OFFSET_PRIOR_MM`), each steering
         kick's not held (`STEERING_PRIOR_T_MM`), and with a source response each laser offset's (`LASER_PRIOR_MM`) and the gun's
-        tilt's (`GUN_PRIOR_MRAD`; none if it is held), each misaligned element's offset's (`misalign_prior_mm`)."""
+        tilt's (`GUN_PRIOR_MRAD`; none if it is held), each misaligned element's offset's (`misalign_prior_mm`).
+        """
         if self.tied:
-            g = [(self.factors[i].abs() / k - 1) / GAIN_PRIOR for i, t in enumerate(self.label_types)
-                 if (k := self._type_kick(t))]
+            g = [
+                (self.factors[i].abs() / k - 1) / GAIN_PRIOR
+                for i, t in enumerate(self.label_types)
+                if (k := self._type_kick(t))
+            ]
         else:
-            g = [(self.m.transforms[n].scale.abs() / self.kind[n][1] - 1) / GAIN_PRIOR for n in self.free
-                 if self.kind[n][1]]
+            g = [
+                (self.m.transforms[n].scale.abs() / self.kind[n][1] - 1) / GAIN_PRIOR
+                for n in self.free
+                if self.kind[n][1]
+            ]
         m = self.m.model
         o = m.offsets.reshape(-1) / OFFSET_PRIOR_MM
         l = [] if m.response is None else [m.laser.reshape(-1) / LASER_PRIOR_MM]
@@ -434,10 +566,21 @@ def _adam(p: _Problem, max_steps):
         return ((a - b) ** 2).sum() + (p._priors() ** 2).sum() / n
 
     k = len(p.free)
-    o = torch.optim.Adam([{"params": p.params[:k], "lr": 0.002}, {"params": p.params[k:], "lr": 0.05}])
+    o = torch.optim.Adam(
+        [{"params": p.params[:k], "lr": 0.002}, {"params": p.params[k:], "lr": 0.05}]
+    )
     calibrate_model(
-        p.m, p.x, {"screen_mu": p.tgt}, o, steps=max_steps or 300, loss_fn=_loss, accelerator="cpu", logger=False,
-        enable_checkpointing=False, enable_progress_bar=False, enable_model_summary=False,
+        p.m,
+        p.x,
+        {"screen_mu": p.tgt},
+        o,
+        steps=max_steps or 300,
+        loss_fn=_loss,
+        accelerator="cpu",
+        logger=False,
+        enable_checkpointing=False,
+        enable_progress_bar=False,
+        enable_model_summary=False,
     )
 
 
@@ -452,7 +595,12 @@ def _flat(params) -> numpy.ndarray:
 
 def _jacobian(r: torch.Tensor, params: list) -> numpy.ndarray:
     """d`r`/d`params` (a batched backward pass of every residual), (len(r), parameters)."""
-    g = torch.autograd.grad(r, params, grad_outputs=torch.eye(len(r), dtype=torch.float64), is_grads_batched=True)
+    g = torch.autograd.grad(
+        r,
+        params,
+        grad_outputs=torch.eye(len(r), dtype=torch.float64),
+        is_grads_batched=True,
+    )
     return torch.cat([a.reshape(len(r), -1) for a in g], dim=1).detach().numpy()
 
 
@@ -475,7 +623,9 @@ def _lsq(p: _Problem, max_steps):
         _put(p.params, v)
         return _jacobian(p.residuals(), p.params)
 
-    s = scipy.optimize.least_squares(_r, _flat(p.params), jac=_j, max_nfev=max_steps or 50, x_scale="jac")
+    s = scipy.optimize.least_squares(
+        _r, _flat(p.params), jac=_j, max_nfev=max_steps or 50, x_scale="jac"
+    )
     _put(p.params, s.x)
 
 
@@ -488,8 +638,17 @@ def _nm(p: _Problem, max_steps):
         with torch.no_grad():
             return float((p.residuals() ** 2).sum())
 
-    s = scipy.optimize.minimize(_f, _flat(p.params), method="Nelder-Mead",
-                                options={"maxfev": max_steps or 3000, "xatol": 1e-5, "fatol": 1e-4, "adaptive": True})
+    s = scipy.optimize.minimize(
+        _f,
+        _flat(p.params),
+        method="Nelder-Mead",
+        options={
+            "maxfev": max_steps or 3000,
+            "xatol": 1e-5,
+            "fatol": 1e-4,
+            "adaptive": True,
+        },
+    )
     _put(p.params, s.x)
 
 
@@ -510,7 +669,10 @@ def _quads_before() -> dict:
 
     e = layout.elements(state.TWIN_DIR)
     z = {x["name"]: x["z_m"] for x in e if x["name"] in trims.SCREENS}
-    return {s: [x["name"] for x in e if x["kind"] == "quadrupole" and x["z_m"] < v] for s, v in z.items()}
+    return {
+        s: [x["name"] for x in e if x["kind"] == "quadrupole" and x["z_m"] < v]
+        for s, v in z.items()
+    }
 
 
 if __name__ == "__main__":

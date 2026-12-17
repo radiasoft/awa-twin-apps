@@ -42,23 +42,41 @@ BLOCK_PX = 4
 #   with the screen's assembly there (and DYG5's has none to see). The screen circles, fitted as
 #   ellipses, are round within 0.6-2% on DYG2 and DYG3: no stretch.
 CAMERAS = {
-    "DYG1": {"angle_deg": 1.0, "note": "strip +1.4 +- 1.5, trims 0.35 +- 2: 1.0 +- 1.2"},
-    "DYG2": {"angle_deg": 1.9, "note": "trims (XCZ1001/YCZ1001 scans) 2.0 +- 0.4, strip 1.2 +- 1: 1.9 +- 0.4"},
-    "DYG3": {"angle_deg": -2.2, "note": "trims (XCZ1005/YCZ1005 centering) -5.0 +- 2.5, strip -1.8 +- 1: -2.2 +- 0.9"},
+    "DYG1": {
+        "angle_deg": 1.0,
+        "note": "strip +1.4 +- 1.5, trims 0.35 +- 2: 1.0 +- 1.2",
+    },
+    "DYG2": {
+        "angle_deg": 1.9,
+        "note": "trims (XCZ1001/YCZ1001 scans) 2.0 +- 0.4, strip 1.2 +- 1: 1.9 +- 0.4",
+    },
+    "DYG3": {
+        "angle_deg": -2.2,
+        "note": "trims (XCZ1005/YCZ1005 centering) -5.0 +- 2.5, strip -1.8 +- 1: -2.2 +- 0.9",
+    },
     # 2026-11-30: the holder's strip above the screen (the centering runs' median frame, its brightest rows per column
     # fitted to a line) slopes -4.9 to -7.3 deg as more or less of it is taken (a camera turned +5 to +7); the trims
     # (the 247-step calibration's YAG4 positions, 8 steps of DT6 and DT5) turn by +5.2, from 0.35 mm of motion: rough
-    "DYG4": {"angle_deg": 6.0, "note": "strip +4.9 to +7.3, trims +5.2 (8 steps, 0.35 mm): 6 +- 1.5"},
+    "DYG4": {
+        "angle_deg": 6.0,
+        "note": "strip +4.9 to +7.3, trims +5.2 (8 steps, 0.35 mm): 6 +- 1.5",
+    },
     # 2026-11-30: the screen's own lines (a grid of 2.8 mm squares at its center, the holder's edges above and below
     # it, in the centering run's median frame, each angle where its projection is sharpest) are level within 0.5 deg
     # (grid 0 +- 1, top edge +0.15 +- 0.4, bottom 0 +- 0.3); the trims (the 247-step calibration's YAG5 positions:
     # all their motion there is DT8's, 18 steps) turn by -6.3 +- 1.5, which a roll of DT8's coils (its planes swapped
     # and its x reversed already) would do as well: not taken
-    "DYG5": {"angle_deg": 0.0, "note": "screen lines 0 +- 0.5; trims (DT8 alone) -6.3 +- 1.5, not taken"},
+    "DYG5": {
+        "angle_deg": 0.0,
+        "note": "screen lines 0 +- 0.5; trims (DT8 alone) -6.3 +- 1.5, not taken",
+    },
     # 2026-11-30: the K2 scan's beam (after the EEX dipole, the energy moves it in the bend's plane: across), its
     # trusted steps before the launch changed (39, x over 16 mm, y within 0.2 mm rms), runs -0.66 +- 0.3 deg from x
     # (a little curved: the dispersion's second order); its strip turns with the screen's assembly (see above)
-    "EYG1": {"angle_deg": -0.7, "note": "K2 scan's dispersion -0.66 +- 0.3, assumed in the bend's plane: -0.7 +- 0.5"},
+    "EYG1": {
+        "angle_deg": -0.7,
+        "note": "K2 scan's dispersion -0.66 +- 0.3, assumed in the bend's plane: -0.7 +- 0.5",
+    },
 }
 # the camera's range, 10 bits
 CLIP_COUNTS = 1023.0
@@ -123,15 +141,26 @@ def compare(
 
     Returns {chi2 (per block), blocks, scale, pedestal, x_mm, data_x, model_x, y_mm, data_y, model_y}: lineouts through
     the data's center, `LINEOUT_BLOCKS` blocks wide, along the frame's u and v (the beam's x and y but for `CAMERAS`'
-    small angles) [mm from the center], NaN where a block was left out (a saturated core shows as a gap)."""
+    small angles) [mm from the center], NaN where a block was left out (a saturated core shows as a gap).
+    """
     dy = int(round(data["row"] - model["row"]))
     dx = int(round(data["column"] - model["column"]))
     m = beam_image._shift(model["image"], dy, dx)
     w = data["window"] & ~data["saturated"]
-    d, s, mm, n = (_blocks(a, w, block) for a in (data["image"], data["spread"] ** 2, m, w.astype(float)))
+    d, s, mm, n = (
+        _blocks(a, w, block)
+        for a in (data["image"], data["spread"] ** 2, m, w.astype(float))
+    )
     ok = n == block * block
-    sig2 = s[ok] * (1 + 1 / max(data["n"], 1)) + (model_error * d[ok]) ** 2 + (noise * block * block) ** 2
-    a = numpy.column_stack([mm[ok]] + ([numpy.ones(ok.sum())] if pedestal else [])) / numpy.sqrt(sig2)[:, None]
+    sig2 = (
+        s[ok] * (1 + 1 / max(data["n"], 1))
+        + (model_error * d[ok]) ** 2
+        + (noise * block * block) ** 2
+    )
+    a = (
+        numpy.column_stack([mm[ok]] + ([numpy.ones(ok.sum())] if pedestal else []))
+        / numpy.sqrt(sig2)[:, None]
+    )
     p = numpy.linalg.lstsq(a, d[ok] / numpy.sqrt(sig2), rcond=None)[0]
     k, b = p[0], (p[1] if pedestal else 0.0)
     fit = k * mm + b * block * block
@@ -147,10 +176,12 @@ def compare(
             "blocks": int(ok.sum()),
             "scale": float(k),
             "pedestal": float(b),
-            "x_mm": (numpy.arange(d.shape[1]) * block + c - data["column"]) * data["resolution"],
+            "x_mm": (numpy.arange(d.shape[1]) * block + c - data["column"])
+            * data["resolution"],
             "data_x": dd[br - h : br + h + 1].mean(axis=0),
             "model_x": ff[br - h : br + h + 1].mean(axis=0),
-            "y_mm": (data["row"] - (numpy.arange(d.shape[0]) * block + c)) * data["resolution"],
+            "y_mm": (data["row"] - (numpy.arange(d.shape[0]) * block + c))
+            * data["resolution"],
             "data_y": dd[:, bc - h : bc + h + 1].mean(axis=1),
             "model_y": ff[:, bc - h : bc + h + 1].mean(axis=1),
         }
@@ -197,7 +228,8 @@ def frames(
     """A step of `shots` frames (`shape`) of the beam whose particles are at (`x_mm`, `y_mm`) on the screen, seen by
     camera `cam` (`camera()`): the particles' counts (`counts` in all, per shot), blurred by a Gaussian of `psf_px`,
     each shot moved by a normal jitter of `jitter_mm` in x and y, on `level` with a normal `noise`, clipped to the
-    camera's range. As `beam_image.cleaner()`, `shot_positions()` and `improved()` read a step (no background)."""
+    camera's range. As `beam_image.cleaner()`, `shot_positions()` and `improved()` read a step (no background).
+    """
     g = numpy.random.default_rng(seed)
     md = {
         "screen_name": cam["screen"],
@@ -219,7 +251,9 @@ def frames(
     return types.SimpleNamespace(images=numpy.array(out), metadata=md, background=None)
 
 
-def measure(r, opts: tuple = beam_image.DEFAULTS, static: dict | None = None) -> dict | None:
+def measure(
+    r, opts: tuple = beam_image.DEFAULTS, static: dict | None = None
+) -> dict | None:
     """The data's pipeline on step `r` (as `frames()` makes it, or a data step): `beam_image.improved()` of its shots,
     cleaned as `opts` and `static` say (`beam_image.cleaner()`: the data viewers' default, or, for a data step,
     `("away", False)` with its dataset's `beam_image.dataset_frames()` to take the screen's glow off), or None if it
@@ -267,7 +301,9 @@ def sizes(imp: dict, cam: dict) -> dict | None:
     for p in RADIUS_FRACTIONS:
         # the first radius the counts reach the fraction at (they are below 0 in places, so the sum is not monotonic);
         # none for a window whose counts sum to 0 or less
-        res["r%d" % round(100 * p)] = float(d[o][numpy.argmax(c >= p * c[-1])]) if c[-1] > 0 else None
+        res["r%d" % round(100 * p)] = (
+            float(d[o][numpy.argmax(c >= p * c[-1])]) if c[-1] > 0 else None
+        )
     return res
 
 
@@ -315,7 +351,9 @@ def to_pixels(cam: dict, x_mm, y_mm) -> tuple:
     """The frame's (row, column) [px] of the beam's (`x_mm`, `y_mm`) on camera `cam` (`camera()`)."""
     x, y = numpy.asarray(x_mm, dtype=float), numpy.asarray(y_mm, dtype=float)
     u, v = cam["matrix"] @ numpy.array([x.ravel(), y.ravel()])
-    return (cam["center"][0] - v).reshape(x.shape), (cam["center"][1] + u).reshape(x.shape)
+    return (cam["center"][0] - v).reshape(x.shape), (cam["center"][1] + u).reshape(
+        x.shape
+    )
 
 
 def _blocks(a: numpy.ndarray, w: numpy.ndarray, block: int) -> numpy.ndarray:
@@ -328,7 +366,9 @@ def _blocks(a: numpy.ndarray, w: numpy.ndarray, block: int) -> numpy.ndarray:
 
 def _core(imp: dict, cam: dict, window: numpy.ndarray) -> dict:
     """`sizes()`' core of the improved stack `imp` within `window`, seen by camera `cam`."""
-    a = scipy.ndimage.gaussian_filter(numpy.asarray(imp["image"], dtype=float), CORE_SMOOTH_PX)
+    a = scipy.ndimage.gaussian_filter(
+        numpy.asarray(imp["image"], dtype=float), CORE_SMOOTH_PX
+    )
     k = window & (a >= CORE_FRACTION * numpy.percentile(a[window], CORE_PERCENTILE))
     n, c = scipy.ndimage.label(k)
     if c > 1:
@@ -345,7 +385,9 @@ def _filled(imp: dict) -> numpy.ndarray:
     s = imp["saturated"]
     if s is not None and s.any():
         yy, xx = numpy.nonzero(s)
-        img[s] = numpy.maximum(img[s], beam_image._gauss_model(imp["fit"]["model"], yy, xx))
+        img[s] = numpy.maximum(
+            img[s], beam_image._gauss_model(imp["fit"]["model"], yy, xx)
+        )
     return img
 
 
@@ -357,7 +399,9 @@ def _matrix(m: numpy.ndarray) -> dict:
         "xy": float(m[0, 1]),
         "sigma_x": float(math.sqrt(max(m[0, 0], 0.0))),
         "sigma_y": float(math.sqrt(max(m[1, 1], 0.0))),
-        "tilt_deg": float(math.degrees(0.5 * math.atan2(2 * m[0, 1], m[0, 0] - m[1, 1]))),
+        "tilt_deg": float(
+            math.degrees(0.5 * math.atan2(2 * m[0, 1], m[0, 0] - m[1, 1]))
+        ),
     }
 
 
@@ -377,9 +421,18 @@ def _moments(x, y, w, box: numpy.ndarray) -> dict:
 
 def _window(imp: dict) -> numpy.ndarray:
     """True in the fit's window (`beam_image.GAUSS_WINDOW_SIGMAS` of its major sigma about its center, at least
-    `beam_image.GAUSS_MIN_WINDOW`) of the improved stack, as `beam_image.improved()` takes it."""
+    `beam_image.GAUSS_MIN_WINDOW`) of the improved stack, as `beam_image.improved()` takes it.
+    """
     f = imp["fit"]
-    h = int(max(beam_image.GAUSS_WINDOW_SIGMAS * f["sigma_major"], beam_image.GAUSS_MIN_WINDOW))
+    h = int(
+        max(
+            beam_image.GAUSS_WINDOW_SIGMAS * f["sigma_major"],
+            beam_image.GAUSS_MIN_WINDOW,
+        )
+    )
     w = numpy.zeros(imp["image"].shape, dtype=bool)
-    w[max(int(f["row"]) - h, 0) : int(f["row"]) + h + 1, max(int(f["column"]) - h, 0) : int(f["column"]) + h + 1] = True
+    w[
+        max(int(f["row"]) - h, 0) : int(f["row"]) + h + 1,
+        max(int(f["column"]) - h, 0) : int(f["column"]) + h + 1,
+    ] = True
     return w

@@ -6,7 +6,8 @@ _TWIN_PARTICLES = 300
 
 def test_gun_3d():
     """AWA's 3D gun map converted (utils/field_maps_3d.py) and built (zone_model._gun_3d): cropped to the cathode's
-    side, scaled to the 1D gun's peak and turned to its phase, an RF_FieldMap_1d of the same on-axis Ez"""
+    side, scaled to the 1D gun's peak and turned to its phase, an RF_FieldMap_1d of the same on-axis Ez
+    """
     import importlib.util
     import pathlib
     import sys
@@ -22,22 +23,31 @@ def test_gun_3d():
     import zone_model
 
     u = importlib.util.spec_from_file_location(
-        "field_maps_3d", pathlib.Path(__file__).parents[1] / "utils" / "field_maps_3d.py"
+        "field_maps_3d",
+        pathlib.Path(__file__).parents[1] / "utils" / "field_maps_3d.py",
     )
     c = importlib.util.module_from_spec(u)
     u.loader.exec_module(c)
     d = pathlib.Path(pkunit.empty_work_dir())
     # a 10 mm grid, x and y +-30 mm, z +-20 mm: Ez on the cathode's side only, turned 0.7 rad, B a standing wave's
-    g = numpy.linspace(-0.03, 0.03, 7), numpy.linspace(-0.03, 0.03, 7), numpy.linspace(-0.02, 0.02, 5)
+    g = (
+        numpy.linspace(-0.03, 0.03, 7),
+        numpy.linspace(-0.03, 0.03, 7),
+        numpy.linspace(-0.02, 0.02, 5),
+    )
     x, y, z = (a.ravel() for a in numpy.meshgrid(*g, indexing="ij"))
     ez = 3e7 * numpy.cos(z / 0.04) * (1 - (x**2 + y**2)) * numpy.exp(0.7j)
 
     def _write(behind):
         e = numpy.where((z >= 0) | behind, ez, 0)
         for n, f in (("E", [0 * e, 0 * e, e]), ("B", [1e-9j * e, 0 * e, 0 * e])):
-            a = numpy.column_stack([x, y, z, *(v.real for v in f), *(v.imag for v in f)])
+            a = numpy.column_stack(
+                [x, y, z, *(v.real for v in f), *(v.imag for v in f)]
+            )
             (d / c.FILES[n]).write_text(
-                "x y z ...\n7 7 5\n" + "\n".join(" ".join(f"{v:.9g}" for v in r) for r in a) + "\n"
+                "x y z ...\n7 7 5\n"
+                + "\n".join(" ".join(f"{v:.9g}" for v in r) for r in a)
+                + "\n"
             )
 
     _write(False)
@@ -45,12 +55,21 @@ def test_gun_3d():
     # +-20 mm of 10 mm steps, and z from the cathode
     pkunit.pkeq((5, 5, 3, 3), f["E"].shape)
     pkunit.pkeq(-0.02, round(float(f["x0_m"]), 9))
-    s = PKDict(rescale_mode="peak", target_field=8e7, cubic=False, frequency_hz=1.3e9, phase_deg=0.0)
+    s = PKDict(
+        rescale_mode="peak",
+        target_field=8e7,
+        cubic=False,
+        frequency_hz=1.3e9,
+        phase_deg=0.0,
+    )
     e = zone_model._gun_3d(s, d / "out")
-    o = rft.RF_FieldMap_1d((8e7 * numpy.cos(g[2][2:] / 0.04)).astype(complex), 0.01, 0.02, 1.3e9, +1)
+    o = rft.RF_FieldMap_1d(
+        (8e7 * numpy.cos(g[2][2:] / 0.04)).astype(complex), 0.01, 0.02, 1.3e9, +1
+    )
     for t in (0.0, 50.0, 100.0):
         pkunit.pkok(
-            abs(e.get_field(0, 0, 5, t)[0][2] - o.get_field(0, 0, 5, t)[0][2]) < 1e-3 * 8e7,
+            abs(e.get_field(0, 0, 5, t)[0][2] - o.get_field(0, 0, 5, t)[0][2])
+            < 1e-3 * 8e7,
             "t={} 3d={} 1d={}",
             t,
             e.get_field(0, 0, 5, t)[0],
@@ -117,14 +136,20 @@ def test_misalignments():
         pytest.skip("the twin's tracking: set $AWA_TWIN_TEST")
     k = {"DQ1_K1": 2.0}
     a = twin.Twin(n_particles=300, threads=4).run(k, "YAG5")
-    t = twin.Twin(n_particles=300, threads=4, misalignments={"DQ1": {"dx_mm": 1.0, "roll_mrad": 400.0}})
+    t = twin.Twin(
+        n_particles=300,
+        threads=4,
+        misalignments={"DQ1": {"dx_mm": 1.0, "roll_mrad": 400.0}},
+    )
     b = t.run(k, "YAG5")
     # thin lens: K1 L dx over the drift to YAG5 (DQ1 0.1016 m long, its centre 4.28 m before YAG5): 0.86 mm, the kick
     # turned by twice the roll, cos(0.8) of it in x
     p = t.positions()
     e = 2.0 * 0.1016 * 1.0 * (p["YAG5"] - p["DQ1"] - 0.0508) * math.cos(0.8)
     d = b.x_mm.mean() - a.x_mm.mean()
-    pkunit.pkok(abs(d / e - 1) < 0.15, "DQ1 1 mm off moved the beam {} mm, the kick's {}", d, e)
+    pkunit.pkok(
+        abs(d / e - 1) < 0.15, "DQ1 1 mm off moved the beam {} mm, the kick's {}", d, e
+    )
     # the roll couples the beam's larger y into x (x rms 0.41 to 0.58 mm, y 0.71 to 0.64, 2026-12-14)
     pkunit.pkok(
         b.x_mm.std() > 1.25 * a.x_mm.std() and b.y_mm.std() < a.y_mm.std(),
@@ -139,7 +164,8 @@ def test_misalignments():
 
 def test_zone2_rotation():
     """A zone 2 element is rotated by its angle about its center, as AWA's own zone 2 places it (RF-Track's
-    `Lattice.append(..., "center")`): the entrance moves by half the length times the angle."""
+    `Lattice.append(..., "center")`): the entrance moves by half the length times the angle.
+    """
     import math
     import sys
 
@@ -157,11 +183,22 @@ def test_zone2_rotation():
     l = m.ELEMENTS[i].l
     o = m.build_beamline().get_elements_offsets()[i]
     # (x, y, z) of the entrance [mm], then the rotation as a quaternion (w, x, y, z)
-    pkunit.pkok(abs(2 * math.acos(o[3]) - 0.05) < 1e-9, "rotated {} rad, not 0.05", 2 * math.acos(o[3]))
+    pkunit.pkok(
+        abs(2 * math.acos(o[3]) - 0.05) < 1e-9,
+        "rotated {} rad, not 0.05",
+        2 * math.acos(o[3]),
+    )
     pkunit.pkok(abs(o[4] - math.sin(0.025)) < 1e-9, "not about x: {}", o[3:])
     pkunit.pkok(abs(o[0] - 1.0) < 1e-9, "x {} mm, not 1", o[0])
-    pkunit.pkok(abs(abs(o[1]) - 1000 * l / 2 * math.sin(0.05)) < 1e-6, "the entrance's y {} mm: not about the center", o[1])
-    pkunit.pkok(numpy.all(m.build_beamline().get_elements_offsets()[i + 1, :3] == 0), "the next element moved")
+    pkunit.pkok(
+        abs(abs(o[1]) - 1000 * l / 2 * math.sin(0.05)) < 1e-6,
+        "the entrance's y {} mm: not about the center",
+        o[1],
+    )
+    pkunit.pkok(
+        numpy.all(m.build_beamline().get_elements_offsets()[i + 1, :3] == 0),
+        "the next element moved",
+    )
 
 
 def test_particle_stats_and_render():
@@ -245,7 +282,9 @@ def test_settings():
             "AWAVXI11ICT:Ch1": numpy.array([5.0e-10, 5.2e-10]),
         },
         # a day whose charge is the ICT's (`hints.charge_scale()`)
-        step=types.SimpleNamespace(time=datetime.datetime(2026, 11, 19, 22).timestamp()),
+        step=types.SimpleNamespace(
+            time=datetime.datetime(2026, 11, 19, 22).timestamp()
+        ),
     )
     s = pv_map.settings(d)
     # the charge is the ICT's mean, in pC
@@ -254,7 +293,9 @@ def test_settings():
     g = hints.gun_solenoid_scale()
     pkunit.pkeq({"SolBF_current": 552.5 * g, "SolM_current": 270.0 * g}, s)
     del d.readbacks["AWAVXI11ICT:Ch1"]
-    pkunit.pkeq({"SolBF_current": 552.5 * g, "SolM_current": 270.0 * g}, pv_map.settings(d))
+    pkunit.pkeq(
+        {"SolBF_current": 552.5 * g, "SolM_current": 270.0 * g}, pv_map.settings(d)
+    )
 
 
 def test_settings_run():
@@ -291,7 +332,9 @@ def test_settings_run():
             "cavities/K2/phase": numpy.array([77.0, 77.0]),
         },
         # a day whose charge is the ICT's (`hints.charge_scale()`)
-        step=types.SimpleNamespace(time=datetime.datetime(2026, 11, 19, 22).timestamp()),
+        step=types.SimpleNamespace(
+            time=datetime.datetime(2026, 11, 19, 22).timestamp()
+        ),
     )
     k = pv_map.TRIM_T_MM_PER_A
     pkunit.pkeq(
@@ -355,8 +398,8 @@ def test_twin_run():
     pkunit.pkeq(("corrector", "screen"), (k["DT8"], k["YAG5"]))
     pkunit.pkok(z["YAG4"] < z["DT8"] < z["YAG5"], "{}", z)
     pkunit.pkok(all(x["width_m"] > 0 for x in e), "{}", e)
-    # a field map where its field is, as the layout places it (L1's at 1.18 m, its file starts at 0.58)
-    pkunit.pkok(abs(z["L1"] - 1.18) < 1e-3, "{}", z)
+    # a field map where its field is, as the layout places it (L1's at 1.1875 m, its file starts at 0.584)
+    pkunit.pkok(abs(z["L1"] - 1.1875) < 1e-3, "{}", z)
     d = t.defaults()
     pkunit.pkeq(list(twin.KNOBS), list(d))
     pkunit.pkeq(
@@ -372,7 +415,15 @@ def test_twin_run():
     # the cathode bunch's source settings, from the source's `BUNCH`
     pkunit.pkeq(
         (1.875, 6.0, 0.3, 3.5),
-        tuple(round(d[k], 9) for k in ("laser_sigma_mm", "laser_length_ps", "laser_rise_ps", "work_function_eV")),
+        tuple(
+            round(d[k], 9)
+            for k in (
+                "laser_sigma_mm",
+                "laser_length_ps",
+                "laser_rise_ps",
+                "work_function_eV",
+            )
+        ),
     )
     base = {"SolBF_current": 550.0, "SolM_current": 440.0, "SolL2_current": 1.0}
     a = t.run(base)
@@ -380,7 +431,11 @@ def test_twin_run():
     pkunit.pkok(a.x_mm.size > 100, "too few particles at the screen: {}", a.x_mm.size)
     # within one macroparticle's charge: a particle may be lost at an aperture (RF-Track 2.7.4 loses one where 2.7.3
     # does not)
-    pkunit.pkok(abs(a.charge_pc - 1000.0) <= 1000.0 / _TWIN_PARTICLES + 1e-6, "charge {}", a.charge_pc)
+    pkunit.pkok(
+        abs(a.charge_pc - 1000.0) <= 1000.0 / _TWIN_PARTICLES + 1e-6,
+        "charge {}",
+        a.charge_pc,
+    )
     # the same values come from the cache, and the knobs not given are nominal
     pkunit.pkeq(True, t.run(dict(base)) is a)
     pkunit.pkeq(True, t.run({"SolM_current": 440.0}) is a)
@@ -388,8 +443,14 @@ def test_twin_run():
         t.run({"SolM": 440.0})
     # the knobs reach their elements, in one track: a solenoid and the charge change the size, a corrector moves the
     # beam, the charge is the one asked for
-    b = t.run({**base, "SolM_current": 270.0, "DT1_strength_x": 0.05, "charge_pC": 520.0})
-    pkunit.pkok(abs(b.charge_pc - 520.0) <= 520.0 / _TWIN_PARTICLES + 1e-6, "charge {}", b.charge_pc)
+    b = t.run(
+        {**base, "SolM_current": 270.0, "DT1_strength_x": 0.05, "charge_pC": 520.0}
+    )
+    pkunit.pkok(
+        abs(b.charge_pc - 520.0) <= 520.0 / _TWIN_PARTICLES + 1e-6,
+        "charge {}",
+        b.charge_pc,
+    )
     pkunit.pkok(
         abs(b.x_mm.std() - a.x_mm.std()) > 0.02 * a.x_mm.std(),
         "rms x did not change: {} {}",
@@ -399,7 +460,11 @@ def test_twin_run():
     pkunit.pkok(abs(b.x_mm.mean() - a.x_mm.mean()) > 0.1, "DT1 did not move the beam")
     # the laser spot builds the cathode bunch again: a smaller spot, another size
     c = t.run({**base, "laser_sigma_mm": 1.5})
-    pkunit.pkok(abs(c.x_mm.std() / a.x_mm.std() - 1) > 0.02, "the spot did not change the size: {}", c.x_mm.std())
+    pkunit.pkok(
+        abs(c.x_mm.std() / a.x_mm.std() - 1) > 0.02,
+        "the spot did not change the size: {}",
+        c.x_mm.std(),
+    )
     with pkunit.pkexcept("emits nothing"):
         t.run({**base, "work_function_eV": 5.0})
     # the laser spot's shape: nominal the hints', and shape D's (thinned, stretched) keeps the particles (moved, not taken: within 1%,
@@ -408,9 +473,26 @@ def test_twin_run():
         tuple(hints.laser_spot()[k[len("laser_") :]] for k in twin.LASER_SHAPE_KNOBS),
         tuple(d[k] for k in twin.LASER_SHAPE_KNOBS),
     )
-    c = t.run({**base, "laser_thin": 0.2, "laser_thin_deg": 150.0, "laser_scale_x": 0.97, "laser_scale_y": 1.08})
-    pkunit.pkok(abs(a.x_mm.size - c.x_mm.size) <= 0.01 * c.x_mm.size, "particles {} {}", a.x_mm.size, c.x_mm.size)
-    pkunit.pkok(abs(c.y_mm.std() / a.y_mm.std() - 1) > 0.02, "the spot's shape did not change the size: {}", c.y_mm.std())
+    c = t.run(
+        {
+            **base,
+            "laser_thin": 0.2,
+            "laser_thin_deg": 150.0,
+            "laser_scale_x": 0.97,
+            "laser_scale_y": 1.08,
+        }
+    )
+    pkunit.pkok(
+        abs(a.x_mm.size - c.x_mm.size) <= 0.01 * c.x_mm.size,
+        "particles {} {}",
+        a.x_mm.size,
+        c.x_mm.size,
+    )
+    pkunit.pkok(
+        abs(c.y_mm.std() / a.y_mm.std() - 1) > 0.02,
+        "the spot's shape did not change the size: {}",
+        c.y_mm.std(),
+    )
     # the laser's offset moves the cathode bunch, and the gun's tilt (zone 1 built again) moves the beam. The offset at
     # SolM 350 A: near 440 A the solenoids image the cathode's offset to almost nothing on YAG1 (0.5 mm moves the beam
     # 0.07 mm there, 0.72 mm at 350 A, turned toward y, 2026-12-14)
@@ -424,10 +506,18 @@ def test_twin_run():
         (c.x_mm.mean(), c.y_mm.mean()),
     )
     c = t.run({**base, "gun_yaw_mrad": 1.0})
-    pkunit.pkok(abs(c.x_mm.mean() - a.x_mm.mean()) > 0.05, "the gun's tilt did not move the beam")
+    pkunit.pkok(
+        abs(c.x_mm.mean() - a.x_mm.mean()) > 0.05,
+        "the gun's tilt did not move the beam",
+    )
     # the cathode bunch is born on the tilted gun's cathode: none of it is lost there (a fifth was, born behind it; within
     # 1%, as a particle may be lost on the way)
-    pkunit.pkok(abs(a.x_mm.size - c.x_mm.size) <= 0.01 * a.x_mm.size, "particles {} {}", a.x_mm.size, c.x_mm.size)
+    pkunit.pkok(
+        abs(a.x_mm.size - c.x_mm.size) <= 0.01 * a.x_mm.size,
+        "particles {} {}",
+        a.x_mm.size,
+        c.x_mm.size,
+    )
     # a run does not keep an earlier run's edits: without the cache it is the same as the first
     t._cache.clear()
     again = t.run(base)

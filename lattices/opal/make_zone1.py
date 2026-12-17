@@ -25,11 +25,19 @@ SOLM_PEAK = 0.310
 PARAMETERS = (
     ("n_particles", 20000, "particles"),
     ("charge_C", 2.0e-9, "bunch charge [C]"),
-    ("spot_m", 2.0e-3, "laser spot: the Gaussian's sigma (DIST GAUSS) or the radius (FLATTOP) [m]"),
+    (
+        "spot_m",
+        2.0e-3,
+        "laser spot: the Gaussian's sigma (DIST GAUSS) or the radius (FLATTOP) [m]",
+    ),
     ("cut_r", 3.0, "the Gaussian spot's cut [sigmas]"),
     ("t_fwhm", 6.0e-12, "laser plateau [s]"),
     ("t_rise", 0.3e-12, "laser rise and fall [s]"),
-    ("e_kin", 0.615, "emission's kinetic energy [eV]: half of 4.73 - 3.5, for the twin's thermal emittance (README)"),
+    (
+        "e_kin",
+        0.615,
+        "emission's kinetic energy [eV]: half of 4.73 - 3.5, for the twin's thermal emittance (README)",
+    ),
     ("mx", 8, "space-charge grid, transverse"),
     ("mt", 16, "space-charge grid, longitudinal"),
     ("gun_mv_m", 80.0, "gun peak field [MV/m]"),
@@ -82,13 +90,28 @@ def lattice(source: str, positions: dict) -> str:
         )
     )
     mons = "\n".join(
-        f'{s}: MONITOR, ORIGIN = {{0, 0, {_at(s):.4f}}}, OUTFN = "{s}.h5";' for s in SCREENS
+        f'{s}: MONITOR, ORIGIN = {{0, 0, {_at(s):.4f}}}, OUTFN = "{s}.h5";'
+        for s in SCREENS
     )
     pars = "\n".join(
         f"REAL {n} = {v};" + (f"  // {c}" if c else "") for n, v, c in PARAMETERS
     )
     order = sorted(
-        [(_at(n), n) for n in ("L1", "L2", "L3", "L4", "L5", "L6", "SolL1", "SolL2", "SolL4", *SCREENS)]
+        [
+            (_at(n), n)
+            for n in (
+                "L1",
+                "L2",
+                "L3",
+                "L4",
+                "L5",
+                "L6",
+                "SolL1",
+                "SolL2",
+                "SolL4",
+                *SCREENS,
+            )
+        ]
     )
     return f"""// Zone 1, the cathode to YAG4, at the {source} positions (lattices/zone1_positions.json): made by make_zone1.py
 // from AWA's awaDrive_CathodetoYag4.in with the twin's G4 gun. Edit the generator, or this file for a one-off.

@@ -16,7 +16,11 @@ from awa_twin_apps.codes import beam, state as code_state
 # The apertures' radius [mm]: wide, so no code clips the beam where another does not.
 APERTURE_MM = 60.0
 # The phase knobs of each klystron's linacs (the twin's `<linac>_phid`).
-LINAC_PHASES = {"Gun": ["Gun_phid"], "K2": ["L1_phid", "L2_phid"], "K3": ["L3_phid", "L5_phid"]}
+LINAC_PHASES = {
+    "Gun": ["Gun_phid"],
+    "K2": ["L1_phid", "L2_phid"],
+    "K3": ["L3_phid", "L5_phid"],
+}
 # mm/c to s.
 MM_C_S = 1e-3 / 299792458.0
 
@@ -29,7 +33,13 @@ def run(state: dict, cathode, out=None, threads: int = 14) -> beam.Result:
     v = values(state)
     for k in v:
         awa_twin.KNOBS.setdefault(k, (k, "deg", "from the autophased phase"))
-    t = awa_twin.Twin(code_state.TWIN_DIR, state["particles"], threads, APERTURE_MM, cathode=str(cathode))
+    t = awa_twin.Twin(
+        code_state.TWIN_DIR,
+        state["particles"],
+        threads,
+        APERTURE_MM,
+        cathode=str(cathode),
+    )
     t.run(v, "YAG5")
     s, env = {}, []
     for z, z0 in ((t._zone1, 0.0), (t._zone2, t.positions()["YAG4"])):
@@ -40,7 +50,12 @@ def run(state: dict, cathode, out=None, threads: int = 14) -> beam.Result:
         env.append(_envelope(bl, z0))
     e = {k: numpy.concatenate([x[k] for x in env]) for k in env[0]}
     g = t.space_charge.get("grid")
-    return beam.Result(s, e, time.time() - t0, f"RF-Track (the twin), space charge {'x'.join(map(str, g))}")
+    return beam.Result(
+        s,
+        e,
+        time.time() - t0,
+        f"RF-Track (the twin), space charge {'x'.join(map(str, g))}",
+    )
 
 
 def values(state: dict) -> dict:
@@ -52,7 +67,9 @@ def values(state: dict) -> dict:
         if x:
             v.update({p: x for p in LINAC_PHASES[k]})
     v.update({f"{n}_P_actual": 0.0 for n in state["linacs_off"]})
-    v.update({f"DQ{i}_K1": float(state["quads_k1"].get(f"DQ{i}", 0.0)) for i in range(1, 11)})
+    v.update(
+        {f"DQ{i}_K1": float(state["quads_k1"].get(f"DQ{i}", 0.0)) for i in range(1, 11)}
+    )
     return v
 
 
@@ -63,18 +80,34 @@ def _envelope(beamline, z0: float) -> dict:
 
     v = isinstance(beamline, rft.Volume)
     a = numpy.asarray(
-        beamline.get_transport_table("%mean_S %sigma_X %sigma_Y %mean_K" if v else "%S %sigma_x %sigma_y %mean_K")
+        beamline.get_transport_table(
+            "%mean_S %sigma_X %sigma_Y %mean_K" if v else "%S %sigma_x %sigma_y %mean_K"
+        )
     )
-    return {"z_m": a[:, 0] * (1e-3 if v else 1.0) + z0, "rms_x_mm": a[:, 1], "rms_y_mm": a[:, 2], "energy_mev": a[:, 3]}
+    return {
+        "z_m": a[:, 0] * (1e-3 if v else 1.0) + z0,
+        "rms_x_mm": a[:, 1],
+        "rms_y_mm": a[:, 2],
+        "energy_mev": a[:, 3],
+    }
 
 
 def _particles(b) -> beam.Particles:
     """An RF-Track bunch's good particles as `beam.Particles`."""
     import RF_Track as rft
 
-    q = "%X %Px %Y %Py %Pz %t" if isinstance(b, rft.Bunch6dT) else "%x %Px %y %Py %Pz %t"
+    q = (
+        "%X %Px %Y %Py %Pz %t"
+        if isinstance(b, rft.Bunch6dT)
+        else "%x %Px %y %Py %Pz %t"
+    )
     a = numpy.asarray(b.get_phase_space(q)).reshape(-1, 6)
     m = beam.M_E_MEV
     return beam.Particles(
-        x=a[:, 0] * 1e-3, y=a[:, 2] * 1e-3, px=a[:, 1] / m, py=a[:, 3] / m, pz=a[:, 4] / m, t=a[:, 5] * MM_C_S
+        x=a[:, 0] * 1e-3,
+        y=a[:, 2] * 1e-3,
+        px=a[:, 1] / m,
+        py=a[:, 3] / m,
+        pz=a[:, 4] / m,
+        t=a[:, 5] * MM_C_S,
     )

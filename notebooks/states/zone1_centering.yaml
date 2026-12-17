@@ -3,7 +3,7 @@
 # written by awa-virtual-accelerator DATA --run centering_DYG1_20261203_180734 --write-state zone1_centering.yaml
 # awa-virtual-accelerator's starting state (--state): every PV a client may set, the ICT's charge [C], and the
 # calibration, its launch and the camera's exposure
-fit: trim_calibration_25_source.json
+fit: trim_calibration_26_source.json
 launch: centering_DYG1_20261203_180734
 exposure:
   level: 84.0

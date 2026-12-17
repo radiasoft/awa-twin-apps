@@ -3,7 +3,6 @@
 ######################
 
 
-#Missing Mask Location
 #Missing ICTS/BPMS
 #Missing Trims
 #Missing Screen PVs
@@ -33,7 +32,7 @@ screens:
       - 319.914212224451
       - 243.6740
       radius: 205.85773229262045
-      sum_l_meters: 11.3729
+      sum_l_meters: 11.37285
 
   DYG5:
     controls_information:
@@ -58,7 +57,7 @@ screens:
       - 259.4541998
       - 246.9337796
       radius: 207.4145191
-      sum_l_meters: 16.484
+      sum_l_meters: 16.4846
 
   DYG6:
     controls_information:
@@ -83,7 +82,7 @@ screens:
       - 329.28924906582466
       - 247.35220321018724
       radius: 200.16282884747125
-      sum_l_meters: 17.792
+      sum_l_meters: 17.7927
 
   EYG1:
     controls_information:
@@ -120,7 +119,7 @@ charges:
     metadata:
       area: Zone_2
       beam_path: ['Straight_Through', 'EEX']
-      sum_l_meters: 11.373
+      sum_l_meters: 11.541252
 
   BPM1:
     controls_information:
@@ -131,7 +130,7 @@ charges:
       area: Zone_2
       beam_path: ['Straight_Through', 'EEX']
       type: stripline
-      sum_l_meters: 11.748
+      sum_l_meters: 11.7475
 
   BPM2:
     controls_information:
@@ -142,7 +141,16 @@ charges:
       area: Zone_2
       beam_path: ['EEX']
       type: button
-      sum_l_meters: 17.577
+      sum_l_meters: 17.5768
+
+masks:
+  MASKS:
+    metadata:
+      area: Zone_2
+      beam_path: ['Straight_Through', 'EEX']
+      type: slit
+      l_eff: 0.0
+      sum_l_meters: 14.9225
 
 magnets:
   YCZ2001:
@@ -156,7 +164,7 @@ magnets:
       area: Zone_2
       beam_path: ['Straight_Through', 'EEX']
       type: long_trim
-      l_eff: 0.0
+      l_eff: 0.085852
       b_tolerance: 0.3
       sum_l_meters: 11.1633
       bmax: null
@@ -176,7 +184,7 @@ magnets:
       area: Zone_2
       beam_path: ['Straight_Through', 'EEX']
       type: long_trim
-      l_eff: 0.0
+      l_eff: 0.085852
       b_tolerance: 0.3
       sum_l_meters: 11.1633
       bmax: null
@@ -196,7 +204,7 @@ magnets:
       area: Zone_2
       beam_path: ['Straight_Through', 'EEX']
       type: long_trim
-      l_eff: 0.0
+      l_eff: 0.085852
       b_tolerance: 0.3
       sum_l_meters: 12.0142
       bmax: null
@@ -216,7 +224,7 @@ magnets:
       area: Zone_2
       beam_path: ['Straight_Through', 'EEX']
       type: long_trim
-      l_eff: 0.0
+      l_eff: 0.085852
       b_tolerance: 0.3
       sum_l_meters: 12.0142
       bmax: null
@@ -236,9 +244,9 @@ magnets:
       area: Zone_2
       beam_path: ['Straight_Through', 'EEX']
       type: long_trim
-      l_eff: 0.0
+      l_eff: 0.085852
       b_tolerance: 0.3
-      sum_l_meters: 13.1128
+      sum_l_meters: 13.11275
       bmax: null
       bmin: null
       hardware:
@@ -256,9 +264,9 @@ magnets:
       area: Zone_2
       beam_path: ['Straight_Through', 'EEX']
       type: long_trim
-      l_eff: 0.0
+      l_eff: 0.085852
       b_tolerance: 0.3
-      sum_l_meters: 13.1128
+      sum_l_meters: 13.11275
       bmax: null
       bmin: null
       hardware:
@@ -276,9 +284,9 @@ magnets:
       area: Zone_2
       beam_path: ['Straight_Through', 'EEX']
       type: long_trim
-      l_eff: 0.0
+      l_eff: 0.085852
       b_tolerance: 0.3
-      sum_l_meters: 13.3414
+      sum_l_meters: 13.34135
       bmax: null
       bmin: null
       hardware:
@@ -296,9 +304,9 @@ magnets:
       area: Zone_2
       beam_path: ['Straight_Through', 'EEX']
       type: long_trim
-      l_eff: 0.0
+      l_eff: 0.085852
       b_tolerance: 0.3
-      sum_l_meters: 13.3414
+      sum_l_meters: 13.34135
       bmax: null
       bmin: null
       hardware:
@@ -316,9 +324,9 @@ magnets:
       area: Zone_2
       beam_path: ['EEX']
       type: long_trim
-      l_eff: 0.0
+      l_eff: 0.085852
       b_tolerance: 0.3
-      sum_l_meters: 16.1481
+      sum_l_meters: 16.14805
       bmax: null
       bmin: null
       hardware:
@@ -336,9 +344,9 @@ magnets:
       area: Zone_2
       beam_path: ['EEX']
       type: long_trim
-      l_eff: 0.0
+      l_eff: 0.085852
       b_tolerance: 0.3
-      sum_l_meters: 16.1481
+      sum_l_meters: 16.14805
       bmax: null
       bmin: null
       hardware:
@@ -356,7 +364,7 @@ magnets:
       area: Zone_2
       beam_path: ['EEX']
       type: long_trim
-      l_eff: 0.0
+      l_eff: 0.085852
       b_tolerance: 0.3
       sum_l_meters: 17.2085
       bmax: null
@@ -376,7 +384,7 @@ magnets:
       area: Zone_2
       beam_path: ['EEX']
       type: long_trim
-      l_eff: 0.0
+      l_eff: 0.085852
       b_tolerance: 0.3
       sum_l_meters: 17.2085
       bmax: null
@@ -398,7 +406,7 @@ magnets:
       orientation: regular
       plot_color: red
       type: rectangular_skew_quad
-      l_eff: 0.15
+      l_eff: 0.1016
       b_tolerance: 0.01
       sum_l_meters: 12.2555
       bmax: null
@@ -421,9 +429,9 @@ magnets:
       orientation: skew
       plot_color: red
       type: rectangular_skew_quad
-      l_eff: 0.15
+      l_eff: 0.1016
       b_tolerance: 0.01
-      sum_l_meters: 12.5001
+      sum_l_meters: 12.500102
       bmax: null
       bmin: null
       hardware:
@@ -444,9 +452,9 @@ magnets:
       orientation: skew
       plot_color: red
       type: rectangular_skew_quad
-      l_eff: 0.15
+      l_eff: 0.1016
       b_tolerance: 0.01
-      sum_l_meters: 12.8842
+      sum_l_meters: 12.88415
       bmax: null
       bmin: null
       hardware:
@@ -467,9 +475,9 @@ magnets:
       orientation: regular
       plot_color: blue
       type: Big_IMP_quad
-      l_eff: 0.12
+      l_eff: 0.168402
       b_tolerance: 0.01
-      sum_l_meters: 13.5923
+      sum_l_meters: 13.592302
       bmax: null
       bmin: null
       hardware:
@@ -490,7 +498,7 @@ magnets:
       orientation: regular
       plot_color: blue
       type: Big_IMP_quad
-      l_eff: 0.12
+      l_eff: 0.168402
       b_tolerance: 0.01
       sum_l_meters: 13.8557
       bmax: null
@@ -513,7 +521,7 @@ magnets:
       orientation: regular
       plot_color: blue
       type: Big_IMP_quad
-      l_eff: 0.12
+      l_eff: 0.168402
       b_tolerance: 0.01
       sum_l_meters: 14.1097
       bmax: null
@@ -536,9 +544,9 @@ magnets:
       orientation: regular
       plot_color: blue
       type: Big_IMP_quad
-      l_eff: 0.12
+      l_eff: 0.168402
       b_tolerance: 0.01
-      sum_l_meters: 14.3828
+      sum_l_meters: 14.38275
       bmax: null
       bmin: null
       hardware:
@@ -559,9 +567,9 @@ magnets:
       orientation: regular
       plot_color: pink
       type: Peach_quad
-      l_eff: 0.0845
+      l_eff: 0.0762
       b_tolerance: 0.01
-      sum_l_meters: 16.7069
+      sum_l_meters: 16.70685
       bmax: null
       bmin: null
       hardware:
@@ -582,7 +590,7 @@ magnets:
       orientation: regular
       plot_color: pink
       type: Peach_quad
-      l_eff: 0.0845
+      l_eff: 0.0762
       b_tolerance: 0.01
       sum_l_meters: 17.0561
       bmax: null
@@ -605,9 +613,9 @@ magnets:
       orientation: regular
       plot_color: pink
       type: Peach_quad
-      l_eff: 0.0845
+      l_eff: 0.0762
       b_tolerance: 0.01
-      sum_l_meters: 17.3642
+      sum_l_meters: 17.364202
       bmax: null
       bmin: null
       hardware:
@@ -626,6 +634,7 @@ magnets:
       area: Zone_2
       beam_path: ['Straight_Through', 'EEX']
       type: Dipole_eex
+      l_eff: 0.250952
       b_tolerance: 0.1
       sum_l_meters: 15.4686
       bmax: null

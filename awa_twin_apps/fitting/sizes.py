@@ -83,7 +83,12 @@ HANDOVER_M = float(code_state.load()["handover_m"]["after_solenoids"])
 # the hybrid's Cheetah steps, coarser than `codes.hybrid`'s (its space charge's grid and step, the linacs' and the
 # solenoids' steps): 4.8 s where those take 46, the sizes at YAG1, YAG3 and YAG5 the same within 2-4% (1000
 # macroparticles, 2026-11-30)
-HYBRID_STEPS = {"SC_GRID": (16, 16, 16), "SC_DZ": 0.05, "LINAC_DZ": 0.005, "SOL_DZ": 0.02}
+HYBRID_STEPS = {
+    "SC_GRID": (16, 16, 16),
+    "SC_DZ": 0.05,
+    "LINAC_DZ": 0.005,
+    "SOL_DZ": 0.02,
+}
 # the cathode's macroparticles: the twin viewer's full twin's
 PARTICLES = 2000
 # the size measures fitted (`synthetic_camera.sizes()`' keys): the Gaussian's, or the core's (its flat top: the halo
@@ -178,7 +183,10 @@ def fit(
     seen = []
     b = {**nominal(), **{k: float(v) for k, v in (start or {}).items()}}
     with concurrent.futures.ProcessPoolExecutor(
-        jobs or len(obs), mp_context=ctx, initializer=_start, initargs=(str(twin_dir), particles, code)
+        jobs or len(obs),
+        mp_context=ctx,
+        initializer=_start,
+        initargs=(str(twin_dir), particles, code),
     ) as x:
 
         def _cost(v):
@@ -190,8 +198,18 @@ def fit(
             c = float((r**2).sum())
             seen.append((c, p, m))
             if log:
-                print(json.dumps({"eval": len(seen), "cost": round(c, 4), **{k: round(a, 4) for k, a in p.items()},
-                                  "model": m}), file=log, flush=True)
+                print(
+                    json.dumps(
+                        {
+                            "eval": len(seen),
+                            "cost": round(c, 4),
+                            **{k: round(a, 4) for k, a in p.items()},
+                            "model": m,
+                        }
+                    ),
+                    file=log,
+                    flush=True,
+                )
             return c
 
         s = scipy.optimize.minimize(
@@ -200,7 +218,9 @@ def fit(
             method="Nelder-Mead",
             options={
                 "maxfev": evals,
-                "initial_simplex": _simplex([b[k] for k in free], [k in (start or {}) for k in free], free),
+                "initial_simplex": _simplex(
+                    [b[k] for k in free], [k in (start or {}) for k in free], free
+                ),
                 "xatol": 0.01,
                 "fatol": 0.01,
             },
@@ -222,13 +242,32 @@ def fit(
 
 def main():
     a = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    a.add_argument("data", type=pathlib.Path, help="the directory of the (repaired) run files")
+    a.add_argument(
+        "data", type=pathlib.Path, help="the directory of the (repaired) run files"
+    )
     a.add_argument("out", type=pathlib.Path, help="the fit to write (JSON)")
-    a.add_argument("--twin-dir", type=pathlib.Path, default=code_state.TWIN_DIR, help="the twin (default %(default)s)")
-    a.add_argument("--particles", type=int, default=PARTICLES, help="macroparticles (default %(default)s)")
+    a.add_argument(
+        "--twin-dir",
+        type=pathlib.Path,
+        default=code_state.TWIN_DIR,
+        help="the twin (default %(default)s)",
+    )
+    a.add_argument(
+        "--particles",
+        type=int,
+        default=PARTICLES,
+        help="macroparticles (default %(default)s)",
+    )
     a.add_argument("--jobs", type=int, help="processes, one an observation by default")
-    a.add_argument("--evals", type=int, default=60, help="the most evaluations (default %(default)s)")
-    a.add_argument("--code", choices=CODES, default="twin", help="the model (default %(default)s)")
+    a.add_argument(
+        "--evals",
+        type=int,
+        default=60,
+        help="the most evaluations (default %(default)s)",
+    )
+    a.add_argument(
+        "--code", choices=CODES, default="twin", help="the model (default %(default)s)"
+    )
     a.add_argument(
         "--free",
         nargs="+",
@@ -236,11 +275,26 @@ def main():
         default=list(DEFAULT_FREE),
         help="the parameters fitted (default all but the gun's tilt: %(default)s)",
     )
-    a.add_argument("--start", type=pathlib.Path, help="a previous fit (JSON) whose parameters to start from")
-    a.add_argument("--tilt", action="store_true", help="fit the beams' tilts (correlations) too")
-    a.add_argument("--measure", choices=MEASURES, default="fit", help="the size measure (default %(default)s)")
     a.add_argument(
-        "--scans", nargs="+", default=[], metavar="PREFIX", help="only the datasets whose names start with one of these"
+        "--start",
+        type=pathlib.Path,
+        help="a previous fit (JSON) whose parameters to start from",
+    )
+    a.add_argument(
+        "--tilt", action="store_true", help="fit the beams' tilts (correlations) too"
+    )
+    a.add_argument(
+        "--measure",
+        choices=MEASURES,
+        default="fit",
+        help="the size measure (default %(default)s)",
+    )
+    a.add_argument(
+        "--scans",
+        nargs="+",
+        default=[],
+        metavar="PREFIX",
+        help="only the datasets whose names start with one of these",
     )
     o = a.parse_args()
     obs = observations(o.data, measure=o.measure, prefixes=tuple(o.scans))
@@ -268,13 +322,30 @@ def main():
                 "twin": str(o.twin_dir),
                 "code": o.code,
                 "particles": o.particles,
-                "observations": [{k: v for k, v in x.items() if k not in ("knobs", "metadata")} for x in obs],
+                "observations": [
+                    {k: v for k, v in x.items() if k not in ("knobs", "metadata")}
+                    for x in obs
+                ],
                 **r,
             },
             indent=1,
         )
     )
-    print(json.dumps({k: r[k] for k in ("parameters", "misses", "rms_sigmas", "evaluations", "seconds")}, indent=1))
+    print(
+        json.dumps(
+            {
+                k: r[k]
+                for k in (
+                    "parameters",
+                    "misses",
+                    "rms_sigmas",
+                    "evaluations",
+                    "seconds",
+                )
+            },
+            indent=1,
+        )
+    )
     print(f"wrote {o.out}")
 
 
@@ -283,13 +354,16 @@ def nominal() -> dict:
     return {k: 0.0 if k in TILTS else 1.0 for k in PARAMETERS}
 
 
-def observations(data: pathlib.Path, screens=SCREENS, measure: str = "fit", prefixes: tuple = ()) -> list:
+def observations(
+    data: pathlib.Path, screens=SCREENS, measure: str = "fit", prefixes: tuple = ()
+) -> list:
     """The data's beam sizes the fit is to (see the module), by `measure` (`MEASURES`), of the datasets whose names
     start with one of `prefixes` (all if none): each {screen, run, measure, steps,
     sigma_mm [x, y], spread_mm [x, y], error_mm [x, y], rho (the median correlation, `size()`'s) and its rho_error, charge_pc, counts (the Gaussian's counts, the median step's), shape (the frame's), knobs (the run's
     twin knobs, the trims off), metadata (the camera's: a step's)}, by screen, run and setting (`_settings()`: a
     solenoid scan's steps each their own). The steps whose gun solenoids or
-    charge are the hints' (`hints.state_not_logged()`) are left out: the sizes are fitted where they were logged."""
+    charge are the hints' (`hints.state_not_logged()`) are left out: the sizes are fitted where they were logged.
+    """
     s = [
         x
         for x in fit_steps.load(data, screens)
@@ -307,8 +381,15 @@ def observations(data: pathlib.Path, screens=SCREENS, measure: str = "fit", pref
             continue
         groups.setdefault((x["screen"], x["run"]), []).append((x, m))
     res = []
-    for (screen, run), g in [(k, a) for k, v in sorted(groups.items()) for a in _settings(v)]:
-        z = numpy.array([[m["sizes"][measure]["sigma_x"], m["sizes"][measure]["sigma_y"]] for _, m in g])
+    for (screen, run), g in [
+        (k, a) for k, v in sorted(groups.items()) for a in _settings(v)
+    ]:
+        z = numpy.array(
+            [
+                [m["sizes"][measure]["sigma_x"], m["sizes"][measure]["sigma_y"]]
+                for _, m in g
+            ]
+        )
         sig = numpy.median(z, axis=0)
         spread = z.std(axis=0)
         rho = numpy.array([_rho(m["sizes"][measure]) for _, m in g])
@@ -326,11 +407,22 @@ def observations(data: pathlib.Path, screens=SCREENS, measure: str = "fit", pref
                 "error_mm": [float(max(f * a, b)) for a, b in zip(sig, spread)],
                 "rho": float(numpy.median(rho)),
                 "rho_error": float(max(RHO_ERROR, rho.std())),
-                "charge_pc": float(numpy.median([a["knobs"]["charge_pC"] for a, _ in g])),
-                "counts": float(2 * numpy.pi * m["fit"]["peak"] * m["fit"]["sigma_major"] * m["fit"]["sigma_minor"]),
+                "charge_pc": float(
+                    numpy.median([a["knobs"]["charge_pC"] for a, _ in g])
+                ),
+                "counts": float(
+                    2
+                    * numpy.pi
+                    * m["fit"]["peak"]
+                    * m["fit"]["sigma_major"]
+                    * m["fit"]["sigma_minor"]
+                ),
                 "shape": list(r.images.shape[1:]),
                 "knobs": {k: v for k, v in x["knobs"].items() if "_strength_" not in k},
-                "metadata": {k: r.metadata[k] for k in ("screen_name", "center", "radius", "resolution")},
+                "metadata": {
+                    k: r.metadata[k]
+                    for k in ("screen_name", "center", "radius", "resolution")
+                },
             }
         )
     return res
@@ -369,13 +461,17 @@ def _knobs(knobs: dict, p: dict) -> dict:
     """A run's twin `knobs` at the parameters `p`: the gun's solenoids' currents times `gun_sol`, its power (nominal 1
     where not logged) times `gun_gain` squared, its phase `gun_phase` times AWA's offset past the twin's zero crossing,
     the linac solenoids' currents times `linac_sol`, the linacs' power (nominal 1 where not logged; one off stays off)
-    times `linac_gain` squared, the gun's tilt `gun_pitch`, `gun_yaw` [mrad] (`TILTS`)."""
+    times `linac_gain` squared, the gun's tilt `gun_pitch`, `gun_yaw` [mrad] (`TILTS`).
+    """
     k = dict(knobs)
     for n in GUN_SOLENOIDS:
         if f"{n}_current" in k:
             k[f"{n}_current"] *= p["gun_sol"]
     k["Gun_P_actual"] = k.get("Gun_P_actual", 1.0) * p["gun_gain"] ** 2
-    k["Gun_phid"] = awa_twin.GUN_ZERO_CROSSING_DEG + hints.gun_from_zero_crossing_deg() * p["gun_phase"]
+    k["Gun_phid"] = (
+        awa_twin.GUN_ZERO_CROSSING_DEG
+        + hints.gun_from_zero_crossing_deg() * p["gun_phase"]
+    )
     for n in LINAC_SOLENOIDS:
         if f"{n}_current" in k:
             k[f"{n}_current"] *= p["linac_sol"]
@@ -403,11 +499,14 @@ def _misses(obs: list, model: list) -> list:
 
 def _residuals(p: dict, obs: list, model: list, tilt: bool = False) -> numpy.ndarray:
     """The misses over their errors (a beam the camera does not show: 10 errors each), the tilts' (correlations') too
-    if `tilt`, and the priors (each parameter's distance from its nominal, `nominal()`, over its prior)."""
+    if `tilt`, and the priors (each parameter's distance from its nominal, `nominal()`, over its prior).
+    """
     r = []
     for o, m in zip(obs, model):
         for i in range(2):
-            r.append(10.0 if m is None else (m[i] - o["sigma_mm"][i]) / o["error_mm"][i])
+            r.append(
+                10.0 if m is None else (m[i] - o["sigma_mm"][i]) / o["error_mm"][i]
+            )
         if tilt:
             r.append(10.0 if m is None else (m[2] - o["rho"]) / o["rho_error"])
     n = nominal()
@@ -421,7 +520,8 @@ def _rho(fit: dict) -> float:
 
 def _settings(group: list) -> list:
     """The steps of `group` ([(fit step, measured step)], one screen's and run's) by setting: those whose solenoids'
-    currents all agree within `SETTING_A` of the first's, in the order of their first step."""
+    currents all agree within `SETTING_A` of the first's, in the order of their first step.
+    """
     res = []
     for x, m in group:
         c = {k: v for k, v in x["knobs"].items() if k.endswith("_current")}
@@ -437,7 +537,8 @@ def _settings(group: list) -> list:
 
 def _simplex(start: list, fitted: list, names: tuple) -> numpy.ndarray:
     """Nelder-Mead's first simplex from `start` (the parameters `names`): it and each parameter up, 5% if `fitted`
-    (from a previous fit), else 20%; a tilt (`TILTS`) by `TILT_STEP_MRAD` (a quarter of it if fitted)."""
+    (from a previous fit), else 20%; a tilt (`TILTS`) by `TILT_STEP_MRAD` (a quarter of it if fitted).
+    """
     n = len(start)
     s = numpy.array(start, dtype=float)
     res = [s]
@@ -486,16 +587,31 @@ def _size(task: tuple) -> list | None:
         hybrid.linac_steps.cache_clear()
     with torch.no_grad():
         s = hybrid.carry(_state(k), h, HANDOVER_M, q).screens.get(o["screen"])
-    return size(awa_twin.Beam(s.x * 1e3, s.y * 1e3, q) if s is not None else awa_twin.Beam(numpy.empty(0), numpy.empty(0), 0.0), o)
+    return size(
+        (
+            awa_twin.Beam(s.x * 1e3, s.y * 1e3, q)
+            if s is not None
+            else awa_twin.Beam(numpy.empty(0), numpy.empty(0), 0.0)
+        ),
+        o,
+    )
 
 
 def _state(knobs: dict) -> dict:
     """The codes' state (`codes.state`' default's) at a run's twin `knobs`: its solenoids, its linacs off (no power),
     its quads, for `codes.hybrid.carry()`."""
     s = code_state.load()
-    s["solenoids_a"] = {n: float(knobs.get(f"{n}_current", v)) for n, v in s["solenoids_a"].items()}
-    s["linacs_off"] = [f"L{i}" for i in range(1, 7) if knobs.get(f"L{i}_P_actual", 1.0) == 0.0]
-    s["quads_k1"] = {k[: -len("_K1")]: float(v) for k, v in knobs.items() if k.startswith("DQ") and k.endswith("_K1") and v}
+    s["solenoids_a"] = {
+        n: float(knobs.get(f"{n}_current", v)) for n, v in s["solenoids_a"].items()
+    }
+    s["linacs_off"] = [
+        f"L{i}" for i in range(1, 7) if knobs.get(f"L{i}_P_actual", 1.0) == 0.0
+    ]
+    s["quads_k1"] = {
+        k[: -len("_K1")]: float(v)
+        for k, v in knobs.items()
+        if k.startswith("DQ") and k.endswith("_K1") and v
+    }
     return s
 
 

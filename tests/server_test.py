@@ -51,7 +51,10 @@ def test_step():
     # the twin's over the same area, in bins of two of the shown pixels (`_bins()`: Scott's rule, 9, does not cap it)
     b = round(r["twin"]["bin_mm"] / r["display_pixel_mm"])
     pkunit.pkeq(2, b)
-    pkunit.pkeq((math.ceil(80 / b), math.ceil(60 / b)), (len(r["twin"]["image"]), len(r["twin"]["image"][0])))
+    pkunit.pkeq(
+        (math.ceil(80 / b), math.ceil(60 / b)),
+        (len(r["twin"]["image"]), len(r["twin"]["image"][0])),
+    )
     pkunit.pkeq(1.0, max(max(x) for x in r["measured"]["image"]))
     # the twin's rms size is the stub's, from the matching solenoid
     pkunit.pkok(abs(r["twin"]["rms_x_mm"] / 3.0 - 1) < 0.05, "{}", r["twin"])
@@ -91,7 +94,16 @@ def test_step():
     # each row's run-file device and entry (awa_tools' device YAML), none for a knob nothing logs
     pkunit.pkeq(
         ("ICT1 charge_nC", "XCZ1001 bctrl", "MSol bact", None, None),
-        tuple(s[n]["device"] for n in ("Charge", "DT1 kick x", "SolM current", "Laser offset x", "Gun phase")),
+        tuple(
+            s[n]["device"]
+            for n in (
+                "Charge",
+                "DT1 kick x",
+                "SolM current",
+                "Laser offset x",
+                "Gun phase",
+            )
+        ),
     )
     pkunit.pkeq(False, "AWAVXI11ICT:Ch1" in s)
     # the knobs (the EEX dipole's is EYG1's alone), then the trim kick scale and the pixel size
@@ -159,10 +171,19 @@ def test_step_cached():
         _build.n_particles = n
         return _build
 
-    z = server.Viewer(v.data, _builder("standard", 7), quick=q, slow=_builder("slow", 21))
+    z = server.Viewer(
+        v.data, _builder("standard", 7), quick=q, slow=_builder("slow", 21)
+    )
     d = z.datasets()
     pkunit.pkeq(7, d["particles"])
-    pkunit.pkeq((7, 21, 1), (d["twins"]["standard"]["particles"], d["twins"]["slow"]["particles"], d["twins"]["slow"]["bin_pixels"]))
+    pkunit.pkeq(
+        (7, 21, 1),
+        (
+            d["twins"]["standard"]["particles"],
+            d["twins"]["slow"]["particles"],
+            d["twins"]["slow"]["bin_pixels"],
+        ),
+    )
     z.step("Cam_SolMScan", 1, {}, mode="quick")
     pkunit.pkeq([], built)
     z.step("Cam_SolMScan", 1, {})
@@ -174,7 +195,10 @@ def test_step_cached():
     # an address's mode, its older quick, else quick
     pkunit.pkeq(
         ["slow", "quick", "standard", "quick"],
-        [server._mode(x) for x in ({"mode": ["slow"]}, {"quick": ["1"]}, {"quick": ["0"]}, {})],
+        [
+            server._mode(x)
+            for x in ({"mode": ["slow"]}, {"quick": ["1"]}, {"quick": ["0"]}, {})
+        ],
     )
 
 
@@ -201,11 +225,16 @@ def test_lost_beam():
     n = {x["name"]: x for x in r["numbers"]}
     pkunit.pkeq((None, None), (n["rms x"]["twin"], n["rms x / y"]["twin"]))
     # a size of 0 (a beam one pixel high) or none has no ratio, not an error
-    pkunit.pkeq((None, None, 2.0), (server._ratio(1.0, 0.0), server._ratio(None, 1.0), server._ratio(2.0, 1.0)))
+    pkunit.pkeq(
+        (None, None, 2.0),
+        (server._ratio(1.0, 0.0), server._ratio(None, 1.0), server._ratio(2.0, 1.0)),
+    )
     # the curve has no twin point for it
     pkunit.pkeq(None, v.curve("Cam_SolMScan", {})["steps"][0]["twin"])
     # a beam the twin keeps has no error
-    pkunit.pkeq(None, _viewer(pkunit.empty_work_dir())[0].step("Cam_SolMScan", 0, {})["error"])
+    pkunit.pkeq(
+        None, _viewer(pkunit.empty_work_dir())[0].step("Cam_SolMScan", 0, {})["error"]
+    )
 
 
 def test_edits():
@@ -448,16 +477,25 @@ def test_run_dataset():
     # peak at its position, the twin's at its own
     pkunit.pkeq("screen", s["frame"])
     x0, x1, y0, y1 = s["measured"]["extent_mm"]
-    pkunit.pkok(abs(x0 + x1) < 1e-9 and abs(y0 + y1) < 1e-9 and y0 > 0 > y1, "{}", s["measured"]["extent_mm"])
+    pkunit.pkok(
+        abs(x0 + x1) < 1e-9 and abs(y0 + y1) < 1e-9 and y0 > 0 > y1,
+        "{}",
+        s["measured"]["extent_mm"],
+    )
 
     def _peak(image, extent):
         a = numpy.array(image, dtype=float)
         i, j = numpy.unravel_index(numpy.nanargmax(a), a.shape)
         e0, e1, f0, f1 = extent
-        return e0 + (j + 0.5) * (e1 - e0) / a.shape[1], f0 + (i + 0.5) * (f1 - f0) / a.shape[0]
+        return (
+            e0 + (j + 0.5) * (e1 - e0) / a.shape[1],
+            f0 + (i + 0.5) * (f1 - f0) / a.shape[0],
+        )
 
     px, py = _peak(s["measured"]["image"], s["measured"]["extent_mm"])
-    pkunit.pkok(abs(px - 5.0) < 1.0 and abs(py + 5.0) < 1.0, "measured peak {} {}", px, py)
+    pkunit.pkok(
+        abs(px - 5.0) < 1.0 and abs(py + 5.0) < 1.0, "measured peak {} {}", px, py
+    )
     # the twin's in bins of its own (`_bins()`), a whole number of the camera's
     b = s["twin"]["bin_mm"] / s["display_pixel_mm"]
     pkunit.pkok(abs(b - round(b)) < 1e-9 and b >= 1, "bin {}", s["twin"]["bin_mm"])
@@ -465,7 +503,8 @@ def test_run_dataset():
     o = s["position"]["offset"] or {"x": 0.0, "y": 0.0}
     pkunit.pkok(
         abs(tx - s["position"]["twin"]["x"] - o["x"]) < max(1.0, s["twin"]["bin_mm"])
-        and abs(ty - s["position"]["twin"]["y"] - o["y"]) < max(1.0, s["twin"]["bin_mm"]),
+        and abs(ty - s["position"]["twin"]["y"] - o["y"])
+        < max(1.0, s["twin"]["bin_mm"]),
         "twin peak {} {} at {} + {}",
         tx,
         ty,
@@ -534,9 +573,7 @@ def test_observations():
 
     from awa_twin_apps.twin_viewer import server
 
-    v = server.Viewer(
-        _write_carry(pkunit.empty_work_dir()), _RunTwin()
-    )
+    v = server.Viewer(_write_carry(pkunit.empty_work_dir()), _RunTwin())
     o = {(x["scan"], x["step"]): x for x in v.observations()}
     pkunit.pkeq(["a", "b"], sorted({x["scan"] for x in o.values()}))
     # a records XCZ1001 only: YCZ1001 was never set, so 0
@@ -569,9 +606,7 @@ def test_carry_and_fit():
     # with a fit: its kick per ampere replaces the default, its offset is added to the twin's position
     t = _RunTwin()
     f = {"scale": 0.5, "offsets": {"YAG2": {"x": 1.0, "y": -2.0}}, "path": "f.json"}
-    v = server.Viewer(
-        _write_carry(pkunit.empty_work_dir()), t, fit_values=f
-    )
+    v = server.Viewer(_write_carry(pkunit.empty_work_dir()), t, fit_values=f)
     pkunit.pkeq({"path": "f.json", "scale": 0.5}, v.datasets()["fit"])
     r = v.step("a", 2, {})
     pkunit.pkeq(0.7 * 0.5, t.calls[-1][0]["DT1_strength_x"])
@@ -608,27 +643,50 @@ def test_carry_and_fit():
         fit_values={
             **f,
             "steering": {"DT1_strength_x": 0.1, "DT7_strength_y": -0.2},
-            "source": {"a": {"laser_x_mm": 0.4, "gun_yaw_mrad": -0.3}, "b": {"laser_x_mm": 9.0}},
+            "source": {
+                "a": {"laser_x_mm": 0.4, "gun_yaw_mrad": -0.3},
+                "b": {"laser_x_mm": 9.0},
+            },
         },
     )
     r = v.step("a", 2, {})
     # the run's source (its laser offset and the gun's tilt) is the twin's, and shows in the settings
-    pkunit.pkeq((0.4, -0.3), (t.calls[-1][0]["laser_x_mm"], t.calls[-1][0]["gun_yaw_mrad"]))
-    pkunit.pkeq(0.4, {x["key"]: x for x in r["settings"] if x["key"]}["laser_x_mm"]["twin"])
-    pkunit.pkok(abs(t.calls[-1][0]["DT1_strength_x"] - (0.7 * 0.5 + 0.1)) < 1e-12, "{}", t.calls[-1][0])
+    pkunit.pkeq(
+        (0.4, -0.3), (t.calls[-1][0]["laser_x_mm"], t.calls[-1][0]["gun_yaw_mrad"])
+    )
+    pkunit.pkeq(
+        0.4, {x["key"]: x for x in r["settings"] if x["key"]}["laser_x_mm"]["twin"]
+    )
+    pkunit.pkok(
+        abs(t.calls[-1][0]["DT1_strength_x"] - (0.7 * 0.5 + 0.1)) < 1e-12,
+        "{}",
+        t.calls[-1][0],
+    )
     d = {x["key"]: x for x in r["settings"] if x["key"]}["DT1_strength_x"]
     pkunit.pkok(abs(d["twin"] - (0.7 * 0.5 + 0.1)) < 1e-12, "{}", d)
     pkunit.pkok(abs(d["kick"]["setpoint"]["value"] - 0.7 * 0.5) < 1e-12, "{}", d)
-    pkunit.pkeq((["setpoint", "steering"], 0.1), (sorted(d["kick"]), d["kick"]["steering"]["value"]))
+    pkunit.pkeq(
+        (["setpoint", "steering"], 0.1),
+        (sorted(d["kick"]), d["kick"]["steering"]["value"]),
+    )
     # an edit of a part replaces that part only; the kick is the parts' sum
     r = v.step("a", 2, {"DT1_strength_x.steering": 0.3})
-    pkunit.pkok(abs(t.calls[-1][0]["DT1_strength_x"] - (0.7 * 0.5 + 0.3)) < 1e-12, "{}", t.calls[-1][0])
+    pkunit.pkok(
+        abs(t.calls[-1][0]["DT1_strength_x"] - (0.7 * 0.5 + 0.3)) < 1e-12,
+        "{}",
+        t.calls[-1][0],
+    )
     d = {x["key"]: x for x in r["settings"] if x["key"]}["DT1_strength_x"]
-    pkunit.pkeq((True, False, True), (d["edited"], d["kick"]["setpoint"]["edited"], d["kick"]["steering"]["edited"]))
+    pkunit.pkeq(
+        (True, False, True),
+        (d["edited"], d["kick"]["setpoint"]["edited"], d["kick"]["steering"]["edited"]),
+    )
     pkunit.pkok(abs(d["twin"] - (0.7 * 0.5 + 0.3)) < 1e-12, "{}", d)
     # an edit of the setpoint's kick keeps the steering
     v.step("a", 2, {"DT1_strength_x": 0.2})
-    pkunit.pkok(abs(t.calls[-1][0]["DT1_strength_x"] - 0.3) < 1e-12, "{}", t.calls[-1][0])
+    pkunit.pkok(
+        abs(t.calls[-1][0]["DT1_strength_x"] - 0.3) < 1e-12, "{}", t.calls[-1][0]
+    )
     with pkunit.pkexcept("not editable"):
         v.step("a", 2, {"SolM_current.steering": 0.1})
     pkunit.pkeq(-0.2, t.calls[-1][0]["DT7_strength_y"])
@@ -676,17 +734,37 @@ def test_settings_upstream():
 
     class _Placed(_RunTwin):
         def positions(self):
-            return {"Gun": 0.0, "SolM": 0.0, "DT1": 0.7, "YAG2": 6.29, "L4": 6.99, "DT5": 7.04, "DT12": 16.06,
-                    "YAG5": 16.44}
+            return {
+                "Gun": 0.0,
+                "SolM": 0.0,
+                "DT1": 0.7,
+                "YAG2": 6.29,
+                "L4": 6.99,
+                "DT5": 7.04,
+                "DT12": 16.06,
+                "YAG5": 16.44,
+            }
 
     v = server.Viewer(_write_run(pkunit.empty_work_dir()), _Placed())
     s = v.step("run", 2, {})
     k = {x["key"] or x.get("entry") or x["name"] for x in s["settings"]}
-    for n in ("DT1_strength_x", "SolM_current", "charge_pC", "cavities/G4/amplitude",
-              "trim_T_mm_per_A", "pixel_mm"):
+    for n in (
+        "DT1_strength_x",
+        "SolM_current",
+        "charge_pC",
+        "cavities/G4/amplitude",
+        "trim_T_mm_per_A",
+        "pixel_mm",
+    ):
         pkunit.pkok(n in k, "{} not listed: {}", n, k)
     # a knob's own entry is its row, not an unused one
-    for n in ("DT5_strength_x", "L4_P_actual", "DT12_strength_y", "EEX_D1_P_MeV", "magnets/XCZ1001/bctrl"):
+    for n in (
+        "DT5_strength_x",
+        "L4_P_actual",
+        "DT12_strength_y",
+        "EEX_D1_P_MeV",
+        "magnets/XCZ1001/bctrl",
+    ):
         pkunit.pkok(n not in k, "{} listed", n)
     # EYG1's beam is the twin's at YAG5, through the EEX dipole
     p = _Placed().positions()
@@ -883,7 +961,8 @@ def _write_run(root, run_cameras=("DYG2", "DYG2", "DYG2")):
 
 def _write_carry(root, files=None):
     """Run files on DYG2, `files` [(name, trim, times, values)], by default two: `a`, three entries at 21:34:30-32
-    recording only XCZ1001 (-1, 0, 0.7 A), and `b`, two at 21:40:00-01 recording only YCZ1001 (0.2, 0.4 A)."""
+    recording only XCZ1001 (-1, 0, 0.7 A), and `b`, two at 21:40:00-01 recording only YCZ1001 (0.2, 0.4 A).
+    """
     import h5py
     import numpy
 

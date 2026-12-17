@@ -30,7 +30,11 @@ def dataset(scan: str, steps: list, measured: list) -> dict:
         "axis": a,
         "screen": measured[0]["twin_screen"],
         "beam": b,
-        "title": f"{scan}: scan of {e}" if steps[0].entry is None else f"{scan}: {a}" + ("" if b else " (RF off: no beam)"),
+        "title": (
+            f"{scan}: scan of {e}"
+            if steps[0].entry is None
+            else f"{scan}: {a}" + ("" if b else " (RF off: no beam)")
+        ),
     }
     if res["screen"] is None:
         res["title"] += f" ({measured[0]['screen_name']}: not run)"
@@ -68,6 +72,8 @@ def _scanned(steps: list) -> str:
     return min(
         pv_map.SOLENOIDS.items(),
         key=lambda kv: sum(
-            abs(s["logged"].get(kv[0], math.inf) - s["value"]) / max(abs(s["value"]), 1.0) for s in steps
+            abs(s["logged"].get(kv[0], math.inf) - s["value"])
+            / max(abs(s["value"]), 1.0)
+            for s in steps
         ),
     )[1]

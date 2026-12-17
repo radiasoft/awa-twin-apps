@@ -58,8 +58,12 @@ def from_particle_group(p) -> Particles:
     """An openPMD-beamphysics `ParticleGroup` as `Particles`."""
     m = M_E_MEV * 1e6
     return Particles(
-        x=numpy.asarray(p.x), y=numpy.asarray(p.y), px=numpy.asarray(p.px) / m, py=numpy.asarray(p.py) / m,
-        pz=numpy.asarray(p.pz) / m, t=numpy.asarray(p.t),
+        x=numpy.asarray(p.x),
+        y=numpy.asarray(p.y),
+        px=numpy.asarray(p.px) / m,
+        py=numpy.asarray(p.py) / m,
+        pz=numpy.asarray(p.pz) / m,
+        t=numpy.asarray(p.t),
     )
 
 
@@ -71,14 +75,23 @@ def load(path: pathlib.Path) -> Result | None:
         return None
     m = json.loads(j.read_text())
     a = numpy.load(p.with_suffix(".npz"))
-    s = {n: Particles(**{k: a[f"{n}/{k}"] for k in ("x", "y", "px", "py", "pz", "t")}) for n in m["screens"]}
-    return Result(s, {k: a[f"envelope/{k}"] for k in m["envelope"]}, m["seconds"], m["note"])
+    s = {
+        n: Particles(**{k: a[f"{n}/{k}"] for k in ("x", "y", "px", "py", "pz", "t")})
+        for n in m["screens"]
+    }
+    return Result(
+        s, {k: a[f"envelope/{k}"] for k in m["envelope"]}, m["seconds"], m["note"]
+    )
 
 
 def save(result: Result, path: pathlib.Path) -> None:
     """`result` to `path` (.npz of the arrays, .json of the rest: written last, so it says the run is whole)."""
     p = pathlib.Path(path)
-    a = {f"{n}/{k}": getattr(x, k) for n, x in result.screens.items() for k in ("x", "y", "px", "py", "pz", "t")}
+    a = {
+        f"{n}/{k}": getattr(x, k)
+        for n, x in result.screens.items()
+        for k in ("x", "y", "px", "py", "pz", "t")
+    }
     a.update({f"envelope/{k}": numpy.asarray(v) for k, v in result.envelope.items()})
     numpy.savez(p.with_suffix(".npz"), **a)
     p.with_suffix(".json").write_text(

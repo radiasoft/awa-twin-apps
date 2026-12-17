@@ -49,16 +49,25 @@ def load(data: pathlib.Path, screens=None) -> list:
                 history[k] = v
         if not _usable(step, m, trust) or (screens and m["twin_screen"] not in screens):
             continue
-        k = {**history, **_linacs(m), **hints.state_not_logged(datetime.datetime.fromtimestamp(m["time"]))}
+        k = {
+            **history,
+            **_linacs(m),
+            **hints.state_not_logged(datetime.datetime.fromtimestamp(m["time"])),
+        }
         res.append(
             {
                 "scan": name,
-                "run": hints.launch_group(datetime.datetime.fromtimestamp(m["time"])) or name,
+                "run": hints.launch_group(datetime.datetime.fromtimestamp(m["time"]))
+                or name,
                 "index": i,
                 "time": m["time"],
                 "screen": m["twin_screen"],
                 "position_mm": (m["position_mm"]["x"], m["position_mm"]["y"]),
-                "trims_a": {n: v / pv_map.TRIM_T_MM_PER_A for n, v in k.items() if "_strength_" in n},
+                "trims_a": {
+                    n: v / pv_map.TRIM_T_MM_PER_A
+                    for n, v in k.items()
+                    if "_strength_" in n
+                },
                 "knobs": {n: v for n, v in k.items() if "_strength_" not in n},
                 "adjusted": _attr(step, "adjusted") is not None,
             }

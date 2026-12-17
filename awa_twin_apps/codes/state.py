@@ -13,7 +13,9 @@ import pathlib
 import yaml
 
 # The default state.
-DEFAULT = pathlib.Path(__file__).resolve().parents[2] / "lattices" / "state_2026-11-19.yaml"
+DEFAULT = (
+    pathlib.Path(__file__).resolve().parents[2] / "lattices" / "state_2026-11-19.yaml"
+)
 # The repo's lattices directory: the codes' inputs, the positions and the states.
 LATTICES = DEFAULT.parent
 # The twin (RF-Track) whose positions are the source of truth.
@@ -27,7 +29,12 @@ def cathode(state: dict, out: pathlib.Path) -> pathlib.Path:
     p = pathlib.Path(out) / f"cathode_{state['particles']}_{state['charge_pc']:g}pC.h5"
     if not p.exists():
         p.parent.mkdir(parents=True, exist_ok=True)
-        laser.write(laser.twin_particles(state["particles"], state["charge_pc"] / 1e3, TWIN_DIR), p)
+        laser.write(
+            laser.twin_particles(
+                state["particles"], state["charge_pc"] / 1e3, TWIN_DIR
+            ),
+            p,
+        )
     return p
 
 

@@ -147,7 +147,11 @@ def datasets(data: pathlib.Path) -> dict[str, list[Step]]:
     res = {n: sorted(s, key=lambda x: (x.value, x.time)) for n, s in res.items()}
     n = [x.stem for x in runs]
     for p in runs:
-        res.update(_run_datasets(p, p.stem if n.count(p.stem) == 1 or p.parent == data else p.parent.name))
+        res.update(
+            _run_datasets(
+                p, p.stem if n.count(p.stem) == 1 or p.parent == data else p.parent.name
+            )
+        )
     return dict(sorted(res.items()))
 
 
@@ -250,7 +254,9 @@ def _read_entry(step: Step) -> StepData:
             if k in a
         }
         # a calibration the file records wrongly, corrected (`hints.camera_calibration()`)
-        c = "resolution" in metadata and hints.camera_calibration(yag, metadata["resolution"])
+        c = "resolution" in metadata and hints.camera_calibration(
+            yag, metadata["resolution"]
+        )
         if c:
             metadata.update(c)
         metadata["screen_name"] = yag
@@ -324,7 +330,10 @@ def _run_values(arrays: list) -> tuple:
     cavity's phase is noise; the range is circular, in degrees, and over `PHASE_MIN_RANGE_DEG`), else (None, the
     entry's index). A setting must be logged in every entry."""
     n = len(arrays)
-    for suffix, rng, floor in (("/bctrl", _range, 1e-9), ("/phase", _circular_range, PHASE_MIN_RANGE_DEG)):
+    for suffix, rng, floor in (
+        ("/bctrl", _range, 1e-9),
+        ("/phase", _circular_range, PHASE_MIN_RANGE_DEG),
+    ):
         best, size, key = None, floor, None
         for k in arrays[0] if arrays else ():
             if not k.endswith(suffix) or (suffix == "/phase" and not _rf_on(arrays, k)):

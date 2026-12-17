@@ -49,7 +49,10 @@ def test_untrust():
         pkunit.pkeq(None, f["0001_x"].attrs.get("untrusted"))
     fix_data.untrust(p, "0001_x", "bad")
     with h5py.File(p, "r") as f:
-        pkunit.pkeq(("bad", fix_data.BY), (f["0001_x"].attrs["untrusted"], f["0001_x"].attrs["adjusted_by"]))
+        pkunit.pkeq(
+            ("bad", fix_data.BY),
+            (f["0001_x"].attrs["untrusted"], f["0001_x"].attrs["adjusted_by"]),
+        )
     pkunit.pkre("already", fix_data.untrust(p, "0001_x", "bad"))
     with pkunit.pkexcept("another reason"):
         fix_data.untrust(p, "0001_x", "worse")

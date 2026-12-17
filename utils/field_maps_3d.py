@@ -44,7 +44,9 @@ def convert(source: pathlib.Path, out: pathlib.Path) -> pathlib.Path:
     """
     import sys
 
-    sys.path.insert(0, str(pathlib.Path(__file__).parents[1] / "lattices" / "rftrack" / "twin"))
+    sys.path.insert(
+        0, str(pathlib.Path(__file__).parents[1] / "lattices" / "rftrack" / "twin")
+    )
     import zone_model
 
     f = {k: _read(source, v) for k, v in FILES.items()}
@@ -62,7 +64,9 @@ def convert(source: pathlib.Path, out: pathlib.Path) -> pathlib.Path:
     a = numpy.hypot(*numpy.meshgrid(x, y, indexing="ij")) <= APERTURE_MM * 1e-3
     for n, v in f.items():
         if numpy.abs(v[1][a, :z0]).max() > BEHIND_CATHODE * m:
-            raise ValueError(f"the {n} field is not 0 behind the cathode within the aperture")
+            raise ValueError(
+                f"the {n} field is not 0 behind the cathode within the aperture"
+            )
     r = out / zone_model.GUN_3D_FILE
     out.mkdir(parents=True, exist_ok=True)
     numpy.savez(
@@ -78,7 +82,11 @@ def convert(source: pathlib.Path, out: pathlib.Path) -> pathlib.Path:
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("source", type=pathlib.Path, help="AWA's lattices' zip or their data/field_maps_3d/ directory")
+    p.add_argument(
+        "source",
+        type=pathlib.Path,
+        help="AWA's lattices' zip or their data/field_maps_3d/ directory",
+    )
     p.add_argument("out", type=pathlib.Path, help="the twin's 3D field maps' directory")
     a = p.parse_args()
     print(convert(a.source, a.out))
@@ -90,7 +98,9 @@ def _read(source: pathlib.Path, name: str) -> tuple:
         t = (source / name).read_text()
     else:
         with zipfile.ZipFile(source) as z:
-            t = z.read(next(n for n in z.namelist() if n.endswith("/field_maps_3d/" + name))).decode()
+            t = z.read(
+                next(n for n in z.namelist() if n.endswith("/field_maps_3d/" + name))
+            ).decode()
     s = io.StringIO(t)
     s.readline()
     n = tuple(int(v) for v in s.readline().split()[:3])

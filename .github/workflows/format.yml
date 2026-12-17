@@ -1,0 +1,23 @@
+# The formatting check of `pykern ci run` (black, through `pykern fmt diff`), as lume-fbpic's CI runs it, without the
+# tests: they need RF-Track, the twin's field maps and AWA's data. To format before committing: `pykern fmt run
+# awa_twin_apps lattices notebooks tests utils`.
+name: format
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      # black pinned to the version the code was formatted with, so a new release's style changes do not fail the check
+      - run: pip install --disable-pip-version-check --quiet pykern black==24.10.0
+      - run: pykern fmt diff awa_twin_apps lattices notebooks tests utils

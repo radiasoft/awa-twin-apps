@@ -102,7 +102,7 @@ awa-image-viewer $D --port 8002
 awa-data-viewer $D --port 8008
 
 # the twin, one day at a time, each with its day's newest calibration (fits/README.md; --fit for another)
-awa-twin-viewer $DEC --port 8010      # calibration 25
+awa-twin-viewer $DEC --port 8010      # calibration 26
 awa-twin-viewer $NOV --port 8010      # calibration 23
 
 # the virtual accelerator (its default starting run is 2026-11-19's; the calibration the data's, 23), the 3D gun optional
@@ -345,6 +345,13 @@ Three kinds are left out unless asked for:
 - `AWA_DATA2=<dir>`: the K2 scan test on the 2026-11-19 runs, their directory
   (`~/save/twain/awa-data/2026_11_19_CenteringAndDataCollection`);
 - `AWA_TWIN_TEST=1`: the twin's own tracking (about 35 s).
+
+The code is formatted with black (`pykern fmt`); a pull request or push to main fails the GitHub check
+(`.github/workflows/format.yml`, black 24.10.0) if any file is not. To format before committing:
+
+```bash
+pykern fmt run awa_twin_apps lattices notebooks tests utils
+```
 
 ## Adding a program
 

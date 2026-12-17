@@ -103,21 +103,65 @@ SOURCE_KNOBS = {
 # `phid` is from the autophased phase.
 KNOBS = {
     CHARGE_KNOB: ("Charge", "pC", "of the cathode bunch; the logged ICT's"),
-    "laser_sigma_mm": ("Laser spot rms", "mm", "the cathode's round disk, its radius twice this (fitted)"),
-    "laser_scale_x": ("Laser spot x scale", "", "the spot stretched in x about its center (1: round)"),
-    "laser_scale_y": ("Laser spot y scale", "", "the spot stretched in y about its center (1: round)"),
-    "laser_thin": ("Laser spot thinned", "", "the fraction taken from one side, more at its edge (0: round)"),
-    "laser_thin_deg": ("Laser spot thinned toward", "deg", "the thinned side's direction, from +x toward +y"),
-    "laser_x_mm": ("Laser offset x", "mm", "the spot's center on the cathode (the trims' calibration's, per run)"),
-    "laser_y_mm": ("Laser offset y", "mm", "the spot's center on the cathode (the trims' calibration's, per run)"),
+    "laser_sigma_mm": (
+        "Laser spot rms",
+        "mm",
+        "the cathode's round disk, its radius twice this (fitted)",
+    ),
+    "laser_scale_x": (
+        "Laser spot x scale",
+        "",
+        "the spot stretched in x about its center (1: round)",
+    ),
+    "laser_scale_y": (
+        "Laser spot y scale",
+        "",
+        "the spot stretched in y about its center (1: round)",
+    ),
+    "laser_thin": (
+        "Laser spot thinned",
+        "",
+        "the fraction taken from one side, more at its edge (0: round)",
+    ),
+    "laser_thin_deg": (
+        "Laser spot thinned toward",
+        "deg",
+        "the thinned side's direction, from +x toward +y",
+    ),
+    "laser_x_mm": (
+        "Laser offset x",
+        "mm",
+        "the spot's center on the cathode (the trims' calibration's, per run)",
+    ),
+    "laser_y_mm": (
+        "Laser offset y",
+        "mm",
+        "the spot's center on the cathode (the trims' calibration's, per run)",
+    ),
     "laser_length_ps": ("Laser pulse length", "ps", "the plateau's"),
     "laser_rise_ps": ("Laser pulse rise", "ps", "the plateau's rise and fall"),
-    "work_function_eV": ("Cathode work function", "eV", "the photons' energy less it is the excess energy at emission"),
+    "work_function_eV": (
+        "Cathode work function",
+        "eV",
+        "the photons' energy less it is the excess energy at emission",
+    ),
     "SolBF_current": ("SolBF current", "A", ""),
     "Gun_P_actual": ("Gun power", "W", "relative: 1 is the field map's power"),
-    "Gun_phid": ("Gun phase", "deg", "from the autophased crest; nominal 50 past the zero crossing (AWA's rule)"),
-    "gun_pitch_mrad": ("Gun pitch", "mrad", "its tilt about x, about the cathode (the trims' calibration's)"),
-    "gun_yaw_mrad": ("Gun yaw", "mrad", "its tilt about y, about the cathode (the trims' calibration's)"),
+    "Gun_phid": (
+        "Gun phase",
+        "deg",
+        "from the autophased crest; nominal 50 past the zero crossing (AWA's rule)",
+    ),
+    "gun_pitch_mrad": (
+        "Gun pitch",
+        "mrad",
+        "its tilt about x, about the cathode (the trims' calibration's)",
+    ),
+    "gun_yaw_mrad": (
+        "Gun yaw",
+        "mrad",
+        "its tilt about y, about the cathode (the trims' calibration's)",
+    ),
     "SolM_current": ("SolM current", "A", ""),
     "L1_P_actual": ("L1 power", "W", "relative: 1 is the field map's power"),
     "L1_phid": ("L1 phase", "deg", "from the autophased phase"),
@@ -357,10 +401,22 @@ class Twin:
         a solenoid) where its field is, as `layout.elements()` places it (RF-Track's placement is its file's start,
         0.3-0.75 m before its field)."""
         p = self.positions()
-        f = {e["name"]: e for e in layout.elements(self._path) if e["kind"] in ("cavity", "solenoid")}
-        two = [{**e, "z_m": p[e["name"]]} for e in elements(self._zone2.simulator.beamline) if e["name"] in p]
+        f = {
+            e["name"]: e
+            for e in layout.elements(self._path)
+            if e["kind"] in ("cavity", "solenoid")
+        }
+        two = [
+            {**e, "z_m": p[e["name"]]}
+            for e in elements(self._zone2.simulator.beamline)
+            if e["name"] in p
+        ]
         one = [
-            {**e, "z_m": f[e["name"]]["z_m"], "width_m": f[e["name"]]["width_m"]} if e["name"] in f else e
+            (
+                {**e, "z_m": f[e["name"]]["z_m"], "width_m": f[e["name"]]["width_m"]}
+                if e["name"] in f
+                else e
+            )
             for e in elements(self._zone1.simulator.beamline)
         ]
         return sorted(one + two, key=lambda x: x["z_m"])
@@ -400,7 +456,14 @@ class Twin:
         beta = (bg / numpy.sqrt(1 + bg**2)).mean()
         # RF-Track's bunch is at one time, each particle at its own z [mm]: a particle ahead crosses the plane earlier
         t = -(m[:, 4] - m[:, 4].mean()) / 1e3 / (beta * laser.C)
-        p = code_beam.Particles(m[:, 0] / 1e3, m[:, 2] / 1e3, m[:, 1] / mass, m[:, 3] / mass, m[:, 5] / mass, t)
+        p = code_beam.Particles(
+            m[:, 0] / 1e3,
+            m[:, 2] / 1e3,
+            m[:, 1] / mass,
+            m[:, 3] / mass,
+            m[:, 5] / mass,
+            t,
+        )
         return p, q
 
     def positions(self) -> dict:
@@ -452,7 +515,9 @@ class Twin:
             ValueError: `particles` has fewer than `n_particles`
         """
         if len(particles) < self.n_particles:
-            raise ValueError(f"a cathode of {len(particles)} macroparticles, fewer than {self.n_particles}")
+            raise ValueError(
+                f"a cathode of {len(particles)} macroparticles, fewer than {self.n_particles}"
+            )
         with self._lock:
             self._cathode = particles
             # the next run builds the bunch again (`_set_source()`), and tracks zone 1 again
@@ -462,10 +527,13 @@ class Twin:
 
     def track_plan(self, screen: str) -> dict:
         """How far a run to `screen` tracks (`_track()`): {zone1_end_m: where zone 1's tracking stops, from the cathode
-        (`PAST_SCREEN_M` past a zone 1 screen, else the zone's end), zone2: whether zone 2 is tracked after it}."""
+        (`PAST_SCREEN_M` past a zone 1 screen, else the zone's end), zone2: whether zone 2 is tracked after it}.
+        """
         n = screen in self._zone1_screens
         return {
-            "zone1_end_m": self.positions()[screen] + PAST_SCREEN_M if n else self._zone1_end,
+            "zone1_end_m": (
+                self.positions()[screen] + PAST_SCREEN_M if n else self._zone1_end
+            ),
             "zone2": not n,
         }
 
@@ -512,17 +580,24 @@ class Twin:
 
     def _build(self, gun_tilt: tuple) -> None:
         """Build the chain (`zone_model.build_chain()`) with the gun tilted by `gun_tilt` (pitch, yaw [mrad]), its space
-        charge, apertures, misalignments and field maps this twin's. The caller holds `_RFTRACK`."""
+        charge, apertures, misalignments and field maps this twin's. The caller holds `_RFTRACK`.
+        """
         import RF_Track as rft
 
         self._chain = self._zone_model.build_chain(
-            self.n_particles, self.threads, gun_tilt, self.misalignments, self.field_maps_3d
+            self.n_particles,
+            self.threads,
+            gun_tilt,
+            self.misalignments,
+            self.field_maps_3d,
         )
         self._zone1, self._zone2 = self._chain.lume_model_instances
         self._gun_tilt = tuple(gun_tilt)
         # the source's space charge, or `space_charge` over it: the engine this twin tracks with (`_track()`)
         self.space_charge = dict(
-            self._zone_model._load_generated_module("zone1_source").SETTINGS.space_charge
+            self._zone_model._load_generated_module(
+                "zone1_source"
+            ).SETTINGS.space_charge
         )
         if self._space_charge_arg:
             import lume_rftrack.utils
@@ -558,7 +633,9 @@ class Twin:
         if self._cathode is not None:
             from awa_twin_apps import laser
 
-            b = laser.rftrack_bunch(self._cathode, v[CHARGE_KNOB] / 1000.0, self.n_particles)
+            b = laser.rftrack_bunch(
+                self._cathode, v[CHARGE_KNOB] / 1000.0, self.n_particles
+            )
         else:
             g = self._source.BUNCH
             if v["work_function_eV"] >= g.e_photon:
@@ -572,7 +649,10 @@ class Twin:
             rft.rng_set_seed(g.random_seed)
             b = self._source.build_bunch()
         return _on_cathode(
-            _offset(_shaped(b, *(v[k] for k in LASER_SHAPE_KNOBS)), *(v[k] for k in LASER_OFFSET_KNOBS)),
+            _offset(
+                _shaped(b, *(v[k] for k in LASER_SHAPE_KNOBS)),
+                *(v[k] for k in LASER_OFFSET_KNOBS),
+            ),
             *self._gun_tilt,
         )
 
@@ -597,10 +677,14 @@ class Twin:
 
     def _source_defaults(self) -> dict:
         """The nominal value of each of `SOURCE_KNOBS`, the source's `BUNCH`'s in the knob's unit, of
-        `LASER_SHAPE_KNOBS`, the hints' (`hints.laser_spot()`), and of `LASER_OFFSET_KNOBS`, 0."""
+        `LASER_SHAPE_KNOBS`, the hints' (`hints.laser_spot()`), and of `LASER_OFFSET_KNOBS`, 0.
+        """
         h = hints.laser_spot()
         return {
-            **{k: float(self._source.BUNCH[n[0]]) / u for k, (n, u) in SOURCE_KNOBS.items()},
+            **{
+                k: float(self._source.BUNCH[n[0]]) / u
+                for k, (n, u) in SOURCE_KNOBS.items()
+            },
             # POSIT: each of LASER_SHAPE_KNOBS is "laser_" and the hints' name
             **{k: h[k[len("laser_") :]] for k in LASER_SHAPE_KNOBS},
             **{k: 0.0 for k in LASER_OFFSET_KNOBS},
@@ -612,7 +696,12 @@ class Twin:
         return tuple(
             sorted(
                 (k, round(float(full[k]), 9))
-                for k in (CHARGE_KNOB, *SOURCE_KNOBS, *LASER_SHAPE_KNOBS, *LASER_OFFSET_KNOBS)
+                for k in (
+                    CHARGE_KNOB,
+                    *SOURCE_KNOBS,
+                    *LASER_SHAPE_KNOBS,
+                    *LASER_OFFSET_KNOBS,
+                )
             )
         )
 
@@ -684,9 +773,16 @@ def eex_geometry(positions: dict) -> dict:
     {name, along_m}}`, the dipole's centre from zone 1's YAG4 (`positions`, `Twin.positions()`), the screen's distance
     along the bent leg from the dipole's centre."""
     return {
-        "dipole": {"name": "EEX D1", "z_m": positions["YAG4"] + 4.052774, "width_m": EEX_D1_LENGTH_M},
+        "dipole": {
+            "name": "EEX D1",
+            "z_m": positions["YAG4"] + 4.052774,
+            "width_m": EEX_D1_LENGTH_M,
+        },
         "angle_deg": float(numpy.degrees(EEX_ANGLE_RAD)),
-        "screen": {"name": EEX_SCREEN, "along_m": EEX_D1_TO_SCREEN_M + EEX_D1_LENGTH_M / 2},
+        "screen": {
+            "name": EEX_SCREEN,
+            "along_m": EEX_D1_TO_SCREEN_M + EEX_D1_LENGTH_M / 2,
+        },
     }
 
 
@@ -715,7 +811,13 @@ def image_stats(image: numpy.ndarray, pixel_mm: float, window=WINDOW) -> dict:
         w = im[y0:y1, x0:x1] - baseline
         c = _moments(w, x0, y0)
     if c is None:
-        return {"counts": 0.0, "centroid_x_mm": None, "centroid_y_mm": None, "rms_x_mm": None, "rms_y_mm": None}
+        return {
+            "counts": 0.0,
+            "centroid_x_mm": None,
+            "centroid_y_mm": None,
+            "rms_x_mm": None,
+            "rms_y_mm": None,
+        }
     return {
         "counts": c["total"],
         "centroid_x_mm": (c["x"] - (im.shape[1] - 1) / 2.0) * pixel_mm,
@@ -817,7 +919,8 @@ def _eex(bunch, kick_x: float, kick_y: float, p_mev: float) -> Beam:
 
 def _moments(w: numpy.ndarray, x0: int, y0: int) -> dict | None:
     """The centroid `x`, `y` and rms sizes `sx`, `sy` [pixels, in the full image] and `total` of
-    the weights `w`, whose top left pixel is at (`x0`, `y0`); None if they do not sum above 0 (no beam)."""
+    the weights `w`, whose top left pixel is at (`x0`, `y0`); None if they do not sum above 0 (no beam).
+    """
     total = float(w.sum())
     if not total > 0:
         return None
@@ -877,7 +980,10 @@ def _shaped(bunch, scale_x: float, scale_y: float, thin: float, thin_deg: float)
     if thin:
         r = numpy.random.default_rng(LASER_THIN_SEED)
         a = numpy.radians(thin_deg)
-        s = numpy.maximum(p[:, 0] * numpy.cos(a) + p[:, 2] * numpy.sin(a), 0.0) / numpy.hypot(p[:, 0], p[:, 2]).max()
+        s = (
+            numpy.maximum(p[:, 0] * numpy.cos(a) + p[:, 2] * numpy.sin(a), 0.0)
+            / numpy.hypot(p[:, 0], p[:, 2]).max()
+        )
         g = r.random(len(p)) < numpy.minimum(1.0, 2 * thin / (4 / (3 * numpy.pi)) * s)
         j = r.choice(numpy.flatnonzero(~g), g.sum())
         w = numpy.hypot(p[:, 0], p[:, 2]).max() / numpy.sqrt(len(p))

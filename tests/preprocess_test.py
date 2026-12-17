@@ -42,7 +42,10 @@ def test_missing():
     d = _write_run(pkunit.empty_work_dir())
     out = pkunit.work_dir().join("pre")
     # the viewers refuse data not preprocessed, and say what to run
-    pkunit.pkre("3 of 3 datasets not preprocessed.*run `awa-preprocess .*` first", preprocess.missing(d, out))
+    pkunit.pkre(
+        "3 of 3 datasets not preprocessed.*run `awa-preprocess .*` first",
+        preprocess.missing(d, out),
+    )
     preprocess._make(d, out, "run", False)
     pkunit.pkre("2 of 3 datasets", preprocess.missing(d, out))
     for n in scans.datasets(d):
@@ -83,7 +86,10 @@ def test_store():
     pkunit.pkeq(False, "image" in m)
     preprocess.load(m)
     v, image, screen = preprocess.measure(steps[2], s.frames("run", steps))
-    pkunit.pkok(numpy.allclose(m["image"], image) and numpy.allclose(m["screen_image"], screen), "images differ")
+    pkunit.pkok(
+        numpy.allclose(m["image"], image) and numpy.allclose(m["screen_image"], screen),
+        "images differ",
+    )
     pkunit.pkeq(v["fit"]["sigma_x"], m["fit"]["sigma_x"])
     # the stack the fit is of, in the camera's pixels, with its saturated pixels
     k = preprocess.stack(m)
@@ -91,8 +97,17 @@ def test_store():
     pkunit.pkeq(k["image"].shape, k["saturated"].shape)
     pkunit.pkok(v["sizes"] is not None, "no sizes")
     # the position is the shots' cores cleaned as `POSITIONED`, in the beam's frame
-    pkunit.pkok(abs(v["position"]["column"] - 100) < 1 and abs(v["position"]["row"] - 110) < 1, "{}", v["position"])
-    pkunit.pkok(abs(v["position_mm"]["x"] - v["position"]["x"]) < 1e-6, "{} {}", v["position_mm"], v["position"])
+    pkunit.pkok(
+        abs(v["position"]["column"] - 100) < 1 and abs(v["position"]["row"] - 110) < 1,
+        "{}",
+        v["position"],
+    )
+    pkunit.pkok(
+        abs(v["position_mm"]["x"] - v["position"]["x"]) < 1e-6,
+        "{} {}",
+        v["position_mm"],
+        v["position"],
+    )
     # another store reads the file as it is
     t = p.stat().st_mtime_ns
     preprocess.Store(d, out).dataset("run", steps)
@@ -122,7 +137,12 @@ def test_store():
     # on DYG3's camera (turned -2.2 deg) is at (2, 1) mm in both, the window's center the beam's position
     from awa_twin_apps import synthetic_camera
 
-    md3 = {"screen_name": "DYG3", "center": [100.0, 100.0], "radius": 80.0, "resolution": 0.1}
+    md3 = {
+        "screen_name": "DYG3",
+        "center": [100.0, 100.0],
+        "radius": 80.0,
+        "resolution": 0.1,
+    }
     # (the test's frames above are drawn without the cameras' angles)
     synthetic_camera.CAMERAS = {"DYG3": {"angle_deg": -2.2}}
     c = synthetic_camera.camera(md3)
@@ -132,7 +152,10 @@ def test_store():
     i = numpy.unravel_index(sc.argmax(), sc.shape)
     n = (sc.shape[0] - 1) // 2
     pkunit.pkeq((n - 10, n + 20), (int(i[0]), int(i[1])))
-    pkunit.pkeq((preprocess.WINDOW_PX, preprocess.WINDOW_PX), tuple(int(x) for x in numpy.unravel_index(w.argmax(), w.shape)))
+    pkunit.pkeq(
+        (preprocess.WINDOW_PX, preprocess.WINDOW_PX),
+        tuple(int(x) for x in numpy.unravel_index(w.argmax(), w.shape)),
+    )
     # what the frames share, for the data viewers
     f = s.frames("run", steps)
     pkunit.pkeq(len(steps), f["frames"])

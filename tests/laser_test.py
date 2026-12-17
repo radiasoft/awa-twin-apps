@@ -19,12 +19,26 @@ def test_image_and_with_image():
     a = laser.image(str(p))
     pkunit.pkeq((40, 60), a["image"].shape)
     pkunit.pkeq(0.0, a["image"].min())
-    pkunit.pkok(abs(a["x_mm"][1] - a["x_mm"][0] - 0.01) < 1e-12, "x pixel {}", a["x_mm"][:2])
-    pkunit.pkok(abs(a["x_mm"].mean()) < 1e-12 and abs(a["y_mm"].mean()) < 1e-12, "centered")
+    pkunit.pkok(
+        abs(a["x_mm"][1] - a["x_mm"][0] - 0.01) < 1e-12, "x pixel {}", a["x_mm"][:2]
+    )
+    pkunit.pkok(
+        abs(a["x_mm"].mean()) < 1e-12 and abs(a["y_mm"].mean()) < 1e-12, "centered"
+    )
     q = laser.with_image(_particles(20000), a, rms_mm=1.5, seed=1)
     x, y = q.x * 1e3, q.y * 1e3
-    pkunit.pkok(abs(x.mean()) < 1e-9 and abs(y.mean()) < 1e-9, "centroid {} {}", x.mean(), y.mean())
-    pkunit.pkok(abs(numpy.sqrt((x.var() + y.var()) / 2) - 1.5) < 1e-9, "rms {} {}", x.std(), y.std())
+    pkunit.pkok(
+        abs(x.mean()) < 1e-9 and abs(y.mean()) < 1e-9,
+        "centroid {} {}",
+        x.mean(),
+        y.mean(),
+    )
+    pkunit.pkok(
+        abs(numpy.sqrt((x.var() + y.var()) / 2) - 1.5) < 1e-9,
+        "rms {} {}",
+        x.std(),
+        y.std(),
+    )
     # the block is 16 pixels wide in x and 8 in y: x's rms twice y's, uniform within it
     pkunit.pkok(abs(x.std() / y.std() - 2) < 0.03, "aspect {}", x.std() / y.std())
     pkunit.pkeq(0.0, float(numpy.abs(q.t - _particles(20000).t).max()))
@@ -52,7 +66,11 @@ def test_write_load_rftrack_bunch():
     pkunit.pkok(numpy.allclose(m[:, 0], p.x[:300] * 1e3), "x")
     pkunit.pkok(numpy.allclose(m[:, 5], p.pz[:300] * 1e-6), "pz")
     pkunit.pkok(numpy.allclose(m[:, 9], p.t[:300] * laser.C * 1e3), "t0")
-    pkunit.pkok(abs(abs(b.get_total_charge()) * laser.E / 2e-9 - 1) < 1e-9, "charge {}", b.get_total_charge())
+    pkunit.pkok(
+        abs(abs(b.get_total_charge()) * laser.E / 2e-9 - 1) < 1e-9,
+        "charge {}",
+        b.get_total_charge(),
+    )
     with pkunit.pkexcept(ValueError):
         laser.rftrack_bunch(q, n=501)
     n = laser.write_opal(q, str(d.join("c.txt")))
