@@ -48,7 +48,7 @@ def test_step():
     pkunit.pkok(abs(r["measured"]["rms_x_mm"] / 0.6 - 1) < 0.03, "{}", r["measured"])
     pkunit.pkok(abs(r["measured"]["rms_y_mm"] / 0.9 - 1) < 0.03, "{}", r["measured"])
     pkunit.pkeq((80, 60), (len(r["measured"]["image"]), len(r["measured"]["image"][0])))
-    # the twin's over the same area, in bins of two of the shown pixels (`_bins()`: Scott's rule, 9, does not cap it)
+    # the twin's over the same area, in bins of two of the shown pixels (`awa_twin.histogram_bin()`: Scott's rule, 9, does not cap it)
     b = round(r["twin"]["bin_mm"] / r["display_pixel_mm"])
     pkunit.pkeq(2, b)
     pkunit.pkeq(
@@ -74,7 +74,8 @@ def test_step():
     )
     # an unused entry's row: the twin's element (a klystron's linacs by the AWA notes), its device and entry, and why
     pkunit.pkeq(
-        ("Gun", "L3, L5", "DT1 x", "SolM", "YAG1", "EEX dipole 1", None),
+        # XCZ1001 drives DT1's y (AWA's frame, `hints.yaml` trims)
+        ("Gun", "L3, L5", "DT1 y", "SolM", "YAG1", "EEX dipole 1", None),
         tuple(
             server._element(k)
             for k in (
@@ -93,7 +94,7 @@ def test_step():
     pkunit.pkeq("", server._unused_note("magnets/XCZ1001/bact"))
     # each row's run-file device and entry (awa_tools' device YAML), none for a knob nothing logs
     pkunit.pkeq(
-        ("ICT1 charge_nC", "XCZ1001 bctrl", "MSol bact", None, None),
+        ("ICT1 charge_nC", "YCZ1001 bctrl", "MSol bact", None, None),
         tuple(
             s[n]["device"]
             for n in (
@@ -468,11 +469,11 @@ def test_run_dataset():
     # the twin ran at YAG2 with the trim's kick, and the solenoid from its readback
     c = t.calls[0]
     pkunit.pkeq("YAG2", c[1])
-    pkunit.pkeq(pv_map.TRIM_T_MM_PER_A, c[0]["DT1_strength_x"])
+    pkunit.pkeq(pv_map.TRIM_T_MM_PER_A, c[0]["DT1_strength_y"])
     pkunit.pkeq(pv_map.solenoid_current("SolM", 399.0), c[0]["SolM_current"])
-    # the measured beam from the YAG's center, the twin's from its axis
+    # the measured beam from the YAG's center, the twin's from its axis, in AWA's frame (the frame's (x, y) -> (-y, x))
     pkunit.pkok(abs(s["position"]["measured"]["x"] - 5.0) < 0.1, "{}", s["position"])
-    pkunit.pkok(abs(s["position"]["measured"]["y"] + 5.0) < 0.1, "{}", s["position"])
+    pkunit.pkok(abs(s["position"]["measured"]["y"] - 5.0) < 0.1, "{}", s["position"])
     # both images over the whole screen, in mm from its center with y up, each beam where it is: the measured one's
     # peak at its position, the twin's at its own
     pkunit.pkeq("screen", s["frame"])
@@ -494,9 +495,9 @@ def test_run_dataset():
 
     px, py = _peak(s["measured"]["image"], s["measured"]["extent_mm"])
     pkunit.pkok(
-        abs(px - 5.0) < 1.0 and abs(py + 5.0) < 1.0, "measured peak {} {}", px, py
+        abs(px - 5.0) < 1.0 and abs(py - 5.0) < 1.0, "measured peak {} {}", px, py
     )
-    # the twin's in bins of its own (`_bins()`), a whole number of the camera's
+    # the twin's in bins of its own (`awa_twin.histogram_bin()`), a whole number of the camera's
     b = s["twin"]["bin_mm"] / s["display_pixel_mm"]
     pkunit.pkok(abs(b - round(b)) < 1e-9 and b >= 1, "bin {}", s["twin"]["bin_mm"])
     tx, ty = _peak(s["twin"]["image"], s["twin"]["extent_mm"])
@@ -512,7 +513,7 @@ def test_run_dataset():
         o,
     )
     pkunit.pkok(
-        abs(s["position"]["twin"]["x"] - 10.0 * pv_map.TRIM_T_MM_PER_A) < 0.1,
+        abs(s["position"]["twin"]["y"] - 10.0 * pv_map.TRIM_T_MM_PER_A) < 0.1,
         "{}",
         s["position"],
     )
@@ -524,7 +525,7 @@ def test_run_dataset():
     )
     # the trim scale edit scales the kick (twice the scale, twice the kick)
     v.step("run", 2, {"trim_T_mm_per_A": 2.0 * pv_map.TRIM_T_MM_PER_A})
-    pkunit.pkeq(2.0 * pv_map.TRIM_T_MM_PER_A, t.calls[1][0]["DT1_strength_x"])
+    pkunit.pkeq(2.0 * pv_map.TRIM_T_MM_PER_A, t.calls[1][0]["DT1_strength_y"])
     # the curve: measured everywhere, the twin's where it has been simulated
     c = v.curve("run", {})
     pkunit.pkeq("XCZ1001 setpoint [A]", c["axis"])
@@ -576,12 +577,12 @@ def test_observations():
     v = server.Viewer(_write_carry(pkunit.empty_work_dir()), _RunTwin())
     o = {(x["scan"], x["step"]): x for x in v.observations()}
     pkunit.pkeq(["a", "b"], sorted({x["scan"] for x in o.values()}))
-    # a records XCZ1001 only: YCZ1001 was never set, so 0
-    pkunit.pkeq(0.7, o[("a", 2)]["trims"]["DT1_strength_x"])
-    pkunit.pkeq(0.0, o[("a", 2)]["trims"]["DT1_strength_y"])
+    # a records XCZ1001 (DT1's y) only: YCZ1001 was never set, so 0
+    pkunit.pkeq(0.7, o[("a", 2)]["trims"]["DT1_strength_y"])
+    pkunit.pkeq(0.0, o[("a", 2)]["trims"]["DT1_strength_x"])
     # b records YCZ1001 only: XCZ1001 stays where a left it
-    pkunit.pkeq(0.7, o[("b", 0)]["trims"]["DT1_strength_x"])
-    pkunit.pkeq([0.2, 0.4], [o[("b", i)]["trims"]["DT1_strength_y"] for i in (0, 1)])
+    pkunit.pkeq(0.7, o[("b", 0)]["trims"]["DT1_strength_y"])
+    pkunit.pkeq([0.2, 0.4], [o[("b", i)]["trims"]["DT1_strength_x"] for i in (0, 1)])
     pkunit.pkeq(True, o[("b", 0)]["time"] > o[("a", 2)]["time"])
 
 
@@ -601,15 +602,15 @@ def test_carry_and_fit():
     # b records YCZ1001 only: the twin is run with XCZ1001 where a left it (0.7 A)
     v.step("b", 0, {})
     c = t.calls[-1][0]
-    pkunit.pkeq(0.7 * k, c["DT1_strength_x"])
-    pkunit.pkeq(0.2 * k, c["DT1_strength_y"])
+    pkunit.pkeq(0.7 * k, c["DT1_strength_y"])
+    pkunit.pkeq(0.2 * k, c["DT1_strength_x"])
     # with a fit: its kick per ampere replaces the default, its offset is added to the twin's position
     t = _RunTwin()
     f = {"scale": 0.5, "offsets": {"YAG2": {"x": 1.0, "y": -2.0}}, "path": "f.json"}
     v = server.Viewer(_write_carry(pkunit.empty_work_dir()), t, fit_values=f)
     pkunit.pkeq({"path": "f.json", "scale": 0.5}, v.datasets()["fit"])
     r = v.step("a", 2, {})
-    pkunit.pkeq(0.7 * 0.5, t.calls[-1][0]["DT1_strength_x"])
+    pkunit.pkeq(0.7 * 0.5, t.calls[-1][0]["DT1_strength_y"])
     pkunit.pkeq({"x": 1.0, "y": -2.0}, r["position"]["offset"])
     n = {x["name"]: x for x in r["numbers"]}
     raw = r["position"]["twin"]
@@ -624,11 +625,11 @@ def test_carry_and_fit():
     pkunit.pkok(abs(c["steps"][2]["twin"]["x"] - raw["x"] - 1.0) < 1e-9, "{}", c)
     # an edit of the scale replaces the fit's
     v.step("a", 2, {"trim_T_mm_per_A": 1.0})
-    pkunit.pkeq(0.7 * 1.0, t.calls[-1][0]["DT1_strength_x"])
+    pkunit.pkeq(0.7 * 1.0, t.calls[-1][0]["DT1_strength_y"])
     s = {x["key"]: x for x in r["settings"] if x["key"]}
     # the common row is an edit only; each trim's row is its setpoint [A], the kick the twin ran with, and its gain
     pkunit.pkeq(None, s["trim_T_mm_per_A"]["twin"])
-    d = s["DT1_strength_x"]
+    d = s["DT1_strength_y"]
     pkunit.pkok(abs(d["logged"] - 0.7) < 1e-9, "{}", d)
     pkunit.pkeq("A", d["logged_unit"])
     pkunit.pkok(abs(d["twin"] - 0.7 * 0.5) < 1e-9, "{}", d)
@@ -642,7 +643,7 @@ def test_carry_and_fit():
         t,
         fit_values={
             **f,
-            "steering": {"DT1_strength_x": 0.1, "DT7_strength_y": -0.2},
+            "steering": {"DT1_strength_y": 0.1, "DT7_strength_y": -0.2},
             "source": {
                 "a": {"laser_x_mm": 0.4, "gun_yaw_mrad": -0.3},
                 "b": {"laser_x_mm": 9.0},
@@ -658,11 +659,11 @@ def test_carry_and_fit():
         0.4, {x["key"]: x for x in r["settings"] if x["key"]}["laser_x_mm"]["twin"]
     )
     pkunit.pkok(
-        abs(t.calls[-1][0]["DT1_strength_x"] - (0.7 * 0.5 + 0.1)) < 1e-12,
+        abs(t.calls[-1][0]["DT1_strength_y"] - (0.7 * 0.5 + 0.1)) < 1e-12,
         "{}",
         t.calls[-1][0],
     )
-    d = {x["key"]: x for x in r["settings"] if x["key"]}["DT1_strength_x"]
+    d = {x["key"]: x for x in r["settings"] if x["key"]}["DT1_strength_y"]
     pkunit.pkok(abs(d["twin"] - (0.7 * 0.5 + 0.1)) < 1e-12, "{}", d)
     pkunit.pkok(abs(d["kick"]["setpoint"]["value"] - 0.7 * 0.5) < 1e-12, "{}", d)
     pkunit.pkeq(
@@ -670,22 +671,22 @@ def test_carry_and_fit():
         (sorted(d["kick"]), d["kick"]["steering"]["value"]),
     )
     # an edit of a part replaces that part only; the kick is the parts' sum
-    r = v.step("a", 2, {"DT1_strength_x.steering": 0.3})
+    r = v.step("a", 2, {"DT1_strength_y.steering": 0.3})
     pkunit.pkok(
-        abs(t.calls[-1][0]["DT1_strength_x"] - (0.7 * 0.5 + 0.3)) < 1e-12,
+        abs(t.calls[-1][0]["DT1_strength_y"] - (0.7 * 0.5 + 0.3)) < 1e-12,
         "{}",
         t.calls[-1][0],
     )
-    d = {x["key"]: x for x in r["settings"] if x["key"]}["DT1_strength_x"]
+    d = {x["key"]: x for x in r["settings"] if x["key"]}["DT1_strength_y"]
     pkunit.pkeq(
         (True, False, True),
         (d["edited"], d["kick"]["setpoint"]["edited"], d["kick"]["steering"]["edited"]),
     )
     pkunit.pkok(abs(d["twin"] - (0.7 * 0.5 + 0.3)) < 1e-12, "{}", d)
     # an edit of the setpoint's kick keeps the steering
-    v.step("a", 2, {"DT1_strength_x": 0.2})
+    v.step("a", 2, {"DT1_strength_y": 0.2})
     pkunit.pkok(
-        abs(t.calls[-1][0]["DT1_strength_x"] - 0.3) < 1e-12, "{}", t.calls[-1][0]
+        abs(t.calls[-1][0]["DT1_strength_y"] - 0.3) < 1e-12, "{}", t.calls[-1][0]
     )
     with pkunit.pkexcept("not editable"):
         v.step("a", 2, {"SolM_current.steering": 0.1})
@@ -719,11 +720,11 @@ def test_carry_restored():
         t,
     )
     v.step("b", 0, {})
-    pkunit.pkeq(0.3 * k, t.calls[-1][0]["DT1_strength_x"])
+    pkunit.pkeq(0.3 * k, t.calls[-1][0]["DT1_strength_y"])
     # during the scan it is as the scan set it
     o = {(x["scan"], x["step"]): x for x in v.observations()}
-    pkunit.pkeq(0.7, o[(s, 2)]["trims"]["DT1_strength_x"])
-    pkunit.pkeq(0.3, o[("b", 0)]["trims"]["DT1_strength_x"])
+    pkunit.pkeq(0.7, o[(s, 2)]["trims"]["DT1_strength_y"])
+    pkunit.pkeq(0.3, o[("b", 0)]["trims"]["DT1_strength_y"])
 
 
 def test_settings_upstream():
@@ -781,8 +782,8 @@ def test_settings_upstream():
 
 
 class _RunTwin:
-    """A stub twin for run files: a round beam of 1 mm rms, 10 mm per T*mm of DT1's x kick off the
-    axis."""
+    """A stub twin for run files: a round beam of 1 mm rms, 10 mm in y per T*mm of DT1's y kick (XCZ1001's, AWA's
+    frame) off the axis."""
 
     n_particles = 2000
 
@@ -805,8 +806,8 @@ class _RunTwin:
         self.calls.append((dict(values), screen))
         rng = numpy.random.default_rng(3)
         return twin.Beam(
-            x_mm=rng.normal(10.0 * values.get("DT1_strength_x", 0.0), 1.0, 20000),
-            y_mm=rng.normal(0, 1.0, 20000),
+            x_mm=rng.normal(0, 1.0, 20000),
+            y_mm=rng.normal(10.0 * values.get("DT1_strength_y", 0.0), 1.0, 20000),
             charge_pc=500.0,
         )
 

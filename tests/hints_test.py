@@ -14,17 +14,27 @@ def test_hints():
     from awa_twin_apps import hints, pv_map
     from pykern import pkunit
 
-    pkunit.pkeq({"YAG5": 0, "EYG1": -90}, pv_map.CAMERA_ROTATIONS_DEG)
+    # AWA's frame: every camera's stored frame turned -90 from the twin's (x, y)
     pkunit.pkeq(
-        ("DT8_strength_y", "DT8_strength_x"),
-        (pv_map.RUN_TRIMS["XCZ2002"], pv_map.RUN_TRIMS["YCZ2002"]),
+        {s: -90 for s in ("YAG1", "YAG2", "YAG3", "YAG4", "YAG5", "YAG7", "EYG1")},
+        pv_map.CAMERA_ROTATIONS_DEG,
     )
-    pkunit.pkeq("DT8_strength_y", hints.trim_knob("XCZ2002", "DT8_strength_x"))
+    # zone 1's trims (and DT9, DT10, DT12) drive the other plane's knob; DT7's and DT8's their names'
     pkunit.pkeq(
-        ("DT7_strength_y", "DT7_strength_x"),
-        (pv_map.RUN_TRIMS["XCZ2001"], pv_map.RUN_TRIMS["YCZ2001"]),
+        ("DT1_strength_y", "DT1_strength_x"),
+        (pv_map.RUN_TRIMS["XCZ1001"], pv_map.RUN_TRIMS["YCZ1001"]),
     )
-    pkunit.pkeq("DT1_strength_x", hints.trim_knob("XCZ1001", "DT1_strength_x"))
+    pkunit.pkeq("DT1_strength_y", hints.trim_knob("XCZ1001", "DT1_strength_x"))
+    pkunit.pkeq(
+        ("DT9_strength_y", "DT9_strength_x"),
+        (pv_map.RUN_TRIMS["XCZ2003"], pv_map.RUN_TRIMS["YCZ2003"]),
+    )
+    pkunit.pkeq(
+        ("DT7_strength_x", "DT7_strength_y", "DT8_strength_x", "ET2_strength_x"),
+        tuple(
+            pv_map.RUN_TRIMS[k] for k in ("XCZ2001", "YCZ2001", "XCZ2002", "XCZ2006")
+        ),
+    )
     pkunit.pkok(
         not hints.background_trusted(datetime.datetime(2026, 11, 19, 22)),
         "2026-11-19 backgrounds",
@@ -74,13 +84,14 @@ def test_hints():
     # the laser spot's shape: the twin's LASER_SHAPE_KNOBS without "laser_"
     pkunit.pkeq({"scale_x", "scale_y", "thin", "thin_deg"}, set(hints.laser_spot()))
     pkunit.pkeq(("DT2",), hints.steering_held())
-    # DQ2 reversed: its K1 the other way from its readback's; DQ1 as logged
-    pkunit.pkeq(-1.0, hints.quad_sign("DQ2"))
+    # in AWA's frame every quad's K1 the other way from its readback's but DQ2's
+    pkunit.pkeq(1.0, hints.quad_sign("DQ2"))
+    pkunit.pkeq(-1.0, hints.quad_sign("DQ1"))
     pkunit.pkeq(
-        -0.5 * pv_map.quad_k1_per_unit("QDZ2002"), pv_map.quad_k1("QDZ2002", 0.5)
+        0.5 * pv_map.quad_k1_per_unit("QDZ2002"), pv_map.quad_k1("QDZ2002", 0.5)
     )
     pkunit.pkeq(
-        0.5 * pv_map.quad_k1_per_unit("QDZ2001"), pv_map.quad_k1("QDZ2001", 0.5)
+        -0.5 * pv_map.quad_k1_per_unit("QDZ2001"), pv_map.quad_k1("QDZ2001", 0.5)
     )
     # AWA's gradient per unit and l_eff, the twin's rigidity and lengths: DQ4 0.893 T/m, l_eff the twin's 0.168402
     pkunit.pkok(
@@ -126,7 +137,7 @@ def test_hints():
         }
         return pv_map.settings(types.SimpleNamespace(readbacks=r))["DQ5_K1"]
 
-    pkunit.pkeq(2.68 * pv_map.quad_k1_per_unit("QDZ2005"), _k1(1.0))
+    pkunit.pkeq(-2.68 * pv_map.quad_k1_per_unit("QDZ2005"), _k1(1.0))
     pkunit.pkeq(0.0, _k1(0.0))
 
 

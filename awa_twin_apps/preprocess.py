@@ -3,13 +3,14 @@ raw frames every time they start or open it.
 
 `Store.dataset()` is the measurement every program uses (`MEASURED`: the file's background, else the beam-away one, the hot and
 dead pixels fixed): each step's logged values and twin settings, the improved stack (the good shots on the beam, in the
-camera's pixels, and its saturated pixels: the image viewer's improved view), the same about its beam and over the
+camera's pixels, and its saturated pixels: the viewers' sizes fit view), the same about its beam and over the
 whole screen turned to the beam's orientation (the twin viewer's), the beam's position in the beam's frame, its Gaussian
 fit and sizes (`measure()`; the fit's positions), and the steps' trust (`beam_image.dataset_table()` with the fits). `Store.frames()` and `Store.table()` are the data and image viewers': what the dataset's frames share
 (`beam_image.dataset_frames()`: the median, the beam-away background, the hot and dead pixels) and the table of every
 step (`beam_image.dataset_table()`, for each background asked for).
 
-A file is made on first use and kept in the directory beside the data (`default_dir()`), and made again when it is
+A file is made on first use and kept in the directory beside the data, a shared data directory's for each day's in it
+(`default_dir()`), and made again when it is
 stale: the data files changed (their size or time), or the code that makes it did (`implementation()`: a hash of this
 module, `beam_image`, `pv_map`, `scans`, the hints and the quads' device YAML, and `VERSION` for what they do not
 show). `awa-preprocess DATA` makes every
@@ -22,6 +23,7 @@ dataset's ahead of the viewers.
 from __future__ import annotations
 
 import argparse
+import ast
 import concurrent.futures
 import functools
 import hashlib
@@ -38,7 +40,7 @@ from awa_twin_apps import beam_image, hints, pv_map, scans
 from awa_twin_apps import twin as awa_twin
 
 # what the files' directory beside the data is called: `<data dir><DIR_SUFFIX>`, a shared data directory's
-# `<name>-data` as `<name><DIR_SUFFIX>` (awa-data's awa-preprocessed)
+# `<name>-data` as `<name><DIR_SUFFIX>` (awa-data's awa-preprocessed, which its days' directories share)
 DIR_SUFFIX = scans.PREPROCESSED_SUFFIX
 # how a step is measured (`beam_image.cleaner()`'s opts): the file's background where it is usable, else the dataset's
 # beam-away background (`beam_image.FILE_OR_AWAY`; the frame's level where the beam did not move away enough), the hot
@@ -145,24 +147,35 @@ class Store:
 
 
 def default_dir(data) -> pathlib.Path:
-    """The directory beside `data` the files are kept in: `<data><DIR_SUFFIX>`, or `<name><DIR_SUFFIX>` for
-    `<name>-data` (awa-data's awa-preprocessed)."""
+    """The directory the files of `data` are kept in: a shared data directory's, `<name><DIR_SUFFIX>` beside
+    `<name>-data`, for it and every directory in it (awa-data's awa-preprocessed, for each day's too: one store, each
+    dataset measured once, its files named by the dataset); else `<data><DIR_SUFFIX>` beside `data`.
+    """
     d = pathlib.Path(data).resolve()
-    return d.parent / (d.name.removesuffix("-data") + DIR_SUFFIX)
+    for p in (d, *d.parents):
+        if p.name.endswith("-data"):
+            return p.parent / (p.name.removesuffix("-data") + DIR_SUFFIX)
+    return d.parent / (d.name + DIR_SUFFIX)
 
 
 def implementation() -> str:
-    """What made the files: a hash of `VERSION` and the source of this module, `beam_image`, `pv_map`, `scans`,
-    `hints.yaml`, and the quads' device YAML (`pv_map.QUAD_DEVICES`: a step's quads' K1 come from it).
+    """What made the files: a hash of `VERSION` and what this module, `beam_image`, `pv_map`, `scans`,
+    `synthetic_camera`, `hints.yaml` and the quads' device YAML (`pv_map.QUAD_DEVICES`: a step's quads' K1 come from
+    it) say (`_meaning()`: not their comments, docstrings or layout, so a change to those leaves the files fresh).
     """
-    h = hashlib.sha256(str(VERSION).encode())
     from awa_twin_apps import synthetic_camera
 
-    for m in (beam_image, pv_map, scans, synthetic_camera):
-        h.update(pathlib.Path(m.__file__).read_bytes())
-    h.update(hints.PATH.read_bytes())
-    h.update(pv_map.QUAD_DEVICES.read_bytes())
-    h.update(pathlib.Path(__file__).read_bytes())
+    h = hashlib.sha256(str(VERSION).encode())
+    for p in (
+        *(
+            pathlib.Path(m.__file__)
+            for m in (beam_image, pv_map, scans, synthetic_camera)
+        ),
+        hints.PATH,
+        pv_map.QUAD_DEVICES,
+        pathlib.Path(__file__),
+    ):
+        h.update(_meaning(p, p.stat().st_mtime_ns))
     return h.hexdigest()[:16]
 
 
@@ -186,7 +199,8 @@ def main():
     p.add_argument(
         "--out",
         type=pathlib.Path,
-        help="where the files go (default beside the data: <data>-preprocessed)",
+        help="where the files go (default beside the data: <name>-preprocessed for <name>-data and each"
+        + " directory in it, else <data>-preprocessed)",
     )
     p.add_argument(
         "--force", action="store_true", help="make every file again, fresh or not"
@@ -405,6 +419,39 @@ def _make(data, out, name: str, force: bool) -> str:
     for o, f in PREPARED_TABLES:
         s.table(name, steps, o, f)
     return ", ".join(done) if done else "fresh"
+
+
+@functools.cache
+def _meaning(path: pathlib.Path, mtime_ns: int) -> bytes:
+    """What the file `path` says, as of `mtime_ns` (its time, so a changed file is read again): a Python module's syntax
+    tree without its docstrings (comments and layout are not in it), a YAML file's values (`ast.dump()`, sorted JSON).
+    """
+    if path.suffix != ".py":
+        import yaml
+
+        def _keys(v):
+            # JSON's keys are strings: YAML's may be dates or numbers
+            if isinstance(v, dict):
+                return {str(k): _keys(x) for k, x in v.items()}
+            return [_keys(x) for x in v] if isinstance(v, list) else v
+
+        return json.dumps(
+            _keys(yaml.safe_load(path.read_text())), sort_keys=True, default=str
+        ).encode()
+    t = ast.parse(path.read_text())
+    for n in ast.walk(t):
+        b = getattr(n, "body", None)
+        if (
+            isinstance(
+                n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+            )
+            and b
+            and isinstance(b[0], ast.Expr)
+            and isinstance(b[0].value, ast.Constant)
+            and isinstance(b[0].value.value, str)
+        ):
+            n.body = b[1:] or [ast.Pass()]
+    return ast.dump(t).encode()
 
 
 def _measured(

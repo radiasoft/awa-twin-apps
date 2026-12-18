@@ -38,12 +38,12 @@ METADATA_ATTRIBUTES = (
     "target_charge",
     "trig_time",
 )
-# The directories under a data directory `datasets()` leaves out: a preprocessed store's (`preprocess.DIR_SUFFIX`; a
-# store made for one day's directory of a shared one sits inside the shared one)
 # a cavity's phase varies through a run (`_run_values()`) if its range is over this [deg]: an on cavity's readback
 # drifts up to 1.1 through a run (the gun's and K2's on 2026-12-03's centering, an optimizer run whose trims are each
 # logged in their stage only), and the phase scans span 40-100
 PHASE_MIN_RANGE_DEG = 5.0
+# The directories under a data directory `datasets()` leaves out: a preprocessed store's (`preprocess.DIR_SUFFIX`), were
+# one put inside it (`awa-preprocess --out`, or a store made before a day's directory shared its `<name>-data`'s)
 PREPROCESSED_SUFFIX = "-preprocessed"
 # A cavity's LLRF amplitude setpoint above which it is on (off runs read 0-8, on 2500-6500)
 RF_ON = 100.0
@@ -231,11 +231,11 @@ def _range(values: list) -> float:
 
 
 def _read_entry(step: Step) -> StepData:
-    """A run file's entry. The frames are as stored, (640, 480): the XC trims move the beam along
-    the 480 axis (the columns, x across) and the YC trims along the 640 axis (the rows). The
-    notebooks call them [x, y], with the opposite axes; the data of the trim scans decides it. The
-    screen's `center` is (row, column) of them. The processed image is the mean of the shots'; the
-    background is the entry's own, if it has one."""
+    """A run file's entry. The frames are as stored, (640, 480), awa_tools' img[x, y]: the 640 axis
+    the beam's x, the 480 axis its y, the twin's frame (`hints.yaml` cameras, AWA's); zone 1's XC
+    trims move the beam along y, its YC trims along x (`hints.yaml` trims). The screen's `center`
+    is its (first, second) index. The processed image is the mean of the shots'; the background is
+    the entry's own, if it has one."""
     with h5py.File(step.path, "r") as f:
         g = f[step.entry]
         yag = _entry_screen(g)

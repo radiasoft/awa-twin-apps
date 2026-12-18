@@ -20,6 +20,7 @@ LINAC_PHASES = {
     "Gun": ["Gun_phid"],
     "K2": ["L1_phid", "L2_phid"],
     "K3": ["L3_phid", "L5_phid"],
+    "K4": ["L4_phid", "L6_phid"],
 }
 # mm/c to s.
 MM_C_S = 1e-3 / 299792458.0
@@ -27,19 +28,8 @@ MM_C_S = 1e-3 / 299792458.0
 
 def run(state: dict, cathode, out=None, threads: int = 14) -> beam.Result:
     """The twin at `state` from `cathode` (its particles, all of them) to YAG5."""
-    from awa_twin_apps import twin as awa_twin
-
     t0 = time.time()
-    v = values(state)
-    for k in v:
-        awa_twin.KNOBS.setdefault(k, (k, "deg", "from the autophased phase"))
-    t = awa_twin.Twin(
-        code_state.TWIN_DIR,
-        state["particles"],
-        threads,
-        APERTURE_MM,
-        cathode=str(cathode),
-    )
+    t, v = twin(state, cathode, threads)
     t.run(v, "YAG5")
     s, env = {}, []
     for z, z0 in ((t._zone1, 0.0), (t._zone2, t.positions()["YAG4"])):
@@ -55,6 +45,25 @@ def run(state: dict, cathode, out=None, threads: int = 14) -> beam.Result:
         e,
         time.time() - t0,
         f"RF-Track (the twin), space charge {'x'.join(map(str, g))}",
+    )
+
+
+def twin(state: dict, cathode, threads: int = 14) -> tuple:
+    """(the twin from `cathode` (its particles, all of them) on `threads`, its knobs' values for `state`)."""
+    from awa_twin_apps import twin as awa_twin
+
+    v = values(state)
+    for k in v:
+        awa_twin.KNOBS.setdefault(k, (k, "deg", "from the autophased phase"))
+    return (
+        awa_twin.Twin(
+            code_state.TWIN_DIR,
+            state["particles"],
+            threads,
+            APERTURE_MM,
+            cathode=str(cathode),
+        ),
+        v,
     )
 
 

@@ -42,11 +42,11 @@ def load(path=None) -> dict:
     """The state of `path` (default `DEFAULT`).
 
     Raises:
-        ValueError: a lag of a klystron that is not Gun, K2 or K3, or a linac off that is not L1-L6
+        ValueError: a lag of a klystron that is not Gun, K2, K3 or K4, or a linac off that is not L1-L6
     """
     with open(path or DEFAULT) as f:
         s = yaml.safe_load(f)
-    bad = set(s["lags_deg"]) - {"Gun", "K2", "K3"}
+    bad = set(s["lags_deg"]) - {"Gun", "K2", "K3", "K4"}
     if bad:
         raise ValueError(f"lags_deg: unknown {sorted(bad)}")
     bad = set(s["linacs_off"]) - {f"L{i}" for i in range(1, 7)}
@@ -56,6 +56,6 @@ def load(path=None) -> dict:
 
 
 def positions() -> dict:
-    """Zone 1's element positions [m] from the cathode, RF-Track's (`zone1_positions.json`), by name."""
+    """Zone 1's element positions [m] from the cathode, the twin's (`zone1_positions.json`), by name."""
     p = json.loads((LATTICES / "zone1_positions.json").read_text())["elements"]
-    return {k: v["rftrack"] for k, v in p.items()}
+    return {k: v["z_m"] for k, v in p.items()}

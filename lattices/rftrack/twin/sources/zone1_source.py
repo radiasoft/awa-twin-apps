@@ -473,7 +473,9 @@ SETTINGS = PKDict(
     ),
     tracking_range_m=(
         0,
-        11.372,
+        # YAG4's position: zone 1 ends at its last screen, where zone 2 starts (short of it, the screen records only
+        # the particles that overshoot the last step)
+        11.37285,
     ),
     odeint_algorithm="rkf45",
     odeint_epsabs=1e-06,

@@ -49,24 +49,25 @@ def test_datasets_step_table():
             continue
         s = v.step("run", 2, mode, True)
         pkunit.pkeq([200, 160], s["shape"])
-    # the fit view is the stack the position and trust are measured on, whatever the page asks: the camera's pixels,
+    # the trims' view is the stack the position and trust are measured on, whatever the page asks: the camera's pixels,
     # masked, cleaned as `preprocess.POSITIONED`, the kept position
-    f = v.step("run", 2, "fit", False, None, ("none", False), "beam")
-    pkunit.pkeq(
-        ("camera", 1, True),
-        (f["frame"], f["downsample"], bool(numpy.isnan(f["image"]).any())),
-    )
+    f = v.step("run", 2, "trims", False, None, ("none", False))
+    pkunit.pkeq((1, True), (f["downsample"], bool(numpy.isnan(f["image"]).any())))
     k = server.preprocess.Store(v._data_dir).dataset("run", v._steps("run"))
     pkunit.pkeq(k["steps"][2]["position"], f["position"])
-    s = v.step("run", 2, "improved", True, None, server.preprocess.POSITIONED)
-    pkunit.pkeq(s["fit"]["x"], f["fit"]["x"])
+    pkunit.pkeq(None, f["sizes"])
+    # the sizes' view is the stack the size fits use, as awa-preprocess keeps it: its fit and sizes
+    s = v.step("run", 2, "sizes", False)
+    pkunit.pkeq(k["steps"][2]["fit"]["x"], s["fit"]["x"])
+    pkunit.pkeq(k["steps"][2]["sizes"]["fit"], s["sizes"]["fit"])
     pkunit.pkeq(
         k["trust"][2]["flags"], v.trust("run", 2, server.preprocess.POSITIONED)["flags"]
     )
     # the beam is at column 100 (80 + 20 per ampere), row 110, the center at row 60, column 50
-    p = v.step("run", 2, "clean", True)["position"]
+    p = v.step("run", 2, "raw", True)["position"]
     pkunit.pkok(abs(p["column"] - 100) < 1 and abs(p["row"] - 110) < 1, "{}", p)
-    pkunit.pkok(abs(p["x"] - 5.0) < 0.2 and abs(p["y"] + 5.0) < 0.2, "{}", p)
+    # in AWA's frame: x along the rows' index, y along the columns'
+    pkunit.pkok(abs(p["x"] - 5.0) < 0.2 and abs(p["y"] - 5.0) < 0.2, "{}", p)
     # the mask blanks the frame outside the screen
     pkunit.pkok(numpy.isnan(v.step("run", 2, "raw", True)["image"]).any(), "no mask")
     pkunit.pkok(not numpy.isnan(v.step("run", 2, "raw", False)["image"]).any(), "mask")
@@ -79,7 +80,7 @@ def test_datasets_step_table():
     pkunit.pkeq([0, 1], [x["shot"] for x in r["shots"]])
     pkunit.pkeq([False, False], [x["outlier"] for x in r["shots"]])
     pkunit.pkok(abs(r["median"]["x"] - 5.0) < 0.2, "{}", r["median"])
-    pkunit.pkeq(2, v.step("run", 2, "clean", True, 1)["shots"])
+    pkunit.pkeq(2, v.step("run", 2, "raw", True, 1)["shots"])
     pkunit.pkeq(1, v.step("run", 2, "processed", True, 1)["shot"])
     with pkunit.pkexcept("no shot 5"):
         v.step("run", 2, "raw", True, 5)
@@ -172,8 +173,9 @@ def test_median_and_flags():
     s = beam_image.step_median(p, o)
     pkunit.pkeq((4, 3), (s["shots"], s["good"]))
     pkunit.pkok(abs(s["column"] - 250) < 1 and abs(s["row"] - 300) < 1, "{}", s)
-    # x is across, y up: 10 px right of the center is 1 mm, 20 px above it 2 mm
-    pkunit.pkok(abs(s["x"] - 1.0) < 0.1 and abs(s["y"] - 2.0) < 0.1, "{}", s)
+    # AWA's frame: x along the rows' index, y along the columns': 20 rows before the center is -2 mm, 10 columns
+    # after it 1 mm
+    pkunit.pkok(abs(s["x"] + 2.0) < 0.1 and abs(s["y"] - 1.0) < 0.1, "{}", s)
     pkunit.pkok(s["std_mm"][0] < 0.2, "{}", s)
     # a flag the used shots mostly lack is not the step's: only one of the three is saturated
     pkunit.pkeq([], s["flags"])
@@ -379,14 +381,6 @@ def test_background_and_pixels():
     pkunit.pkok(
         abs(c.prep(raw) - _blob(110, 100)).max() < 15, "the file's not taken off"
     )
-    # the options of a query
-    pkunit.pkeq(("auto", False), server._options({}))
-    pkunit.pkeq(("away", False), server._options({"bg": ["away"]}))
-    pkunit.pkeq(
-        ("dataset", True), server._options({"bg": ["dataset"], "pixels": ["1"]})
-    )
-    with pkunit.pkexcept("unknown background"):
-        server._options({"bg": ["x"]})
 
 
 def test_step_options():
@@ -401,11 +395,11 @@ def test_step_options():
     # the options reach the step and the table; with three steps whose beam moves by 20 px a step, the
     # dataset's median can be used, and the note says what was done
     for o in (("block", False), ("none", False), ("dataset", True), ("file", False)):
-        r = v.step("run", 2, "clean", True, None, o)
+        r = v.step("run", 2, "raw", True, None, o)
         pkunit.pkok(r["position"] is not None, "no beam with {}", o)
     pkunit.pkre(
         "no file background",
-        v.step("run", 2, "clean", True, None, ("file", False))["background_note"],
+        v.step("run", 2, "raw", True, None, ("file", False))["background_note"],
     )
     t = v.table("run", ("dataset", False))
     pkunit.pkok(
@@ -443,13 +437,14 @@ def test_improved():
     # the shots are shifted to one position, so the sizes are the beam's, not widened by the jitter,
     # and the saturated core is left out of the fit rather than flattening it
     pkunit.pkok(abs(f["row"] - 300) < 2 and abs(f["column"] - 250) < 2, "{}", f)
+    # AWA's x is along the rows (sigma 9 px), y along the columns (6 px)
     pkunit.pkok(
-        abs(f["sigma_x"] - 6.0) < 0.6 and abs(f["sigma_y"] - 9.0) < 0.9, "{}", f
+        abs(f["sigma_x"] - 9.0) < 0.9 and abs(f["sigma_y"] - 6.0) < 0.6, "{}", f
     )
-    pkunit.pkok(abs(f["sigma_x_mm"] - 0.6) < 0.06, "{}", f)
+    pkunit.pkok(abs(f["sigma_y_mm"] - 0.6) < 0.06, "{}", f)
     pkunit.pkok(f["saturated"] > 0.01, "{}", f)
-    pkunit.pkok(abs(f["x"] - 1.0) < 0.2 and abs(f["y"] - 2.0) < 0.2, "{}", f)
-    pkunit.pkok(f["rms10_y_mm"] > f["rms10_x_mm"] > 0, "{}", f)
+    pkunit.pkok(abs(f["x"] + 2.0) < 0.2 and abs(f["y"] - 1.0) < 0.2, "{}", f)
+    pkunit.pkok(f["rms10_x_mm"] > f["rms10_y_mm"] > 0, "{}", f)
     # no beam: nothing to improve
     pkunit.pkeq(None, beam_image.improved(s, m, clean, [None], [True]))
     # the shift: down and right for positive, vacated pixels 0
@@ -480,7 +475,7 @@ def test_trust():
     # the API has it on request
     import json
 
-    q = {"scan": ["run"], "step": ["2"], "mode": ["clean"]}
+    q = {"scan": ["run"], "step": ["2"], "mode": ["raw"]}
     pkunit.pkok("trust" not in json.loads(server.api(v, "/api/step", q)), "trust")
     pkunit.pkok(
         "trust" in json.loads(server.api(v, "/api/step", {**q, "trust": ["1"]})),
@@ -499,7 +494,7 @@ def test_step_improved():
     d = _write_run(pkunit.empty_work_dir())
     _beam_in_raw(d)
     v = server.Viewer(d)
-    r = v.step("run", 2, "improved", True)
+    r = v.step("run", 2, "sizes", True)
     pkunit.pkeq((200, 160), tuple(r["shape"]))
     pkunit.pkok(r["fit"] is not None and r["fit"]["sigma_x"] > 2, "{}", r["fit"])
     pkunit.pkeq(2, r["position"]["good"])
@@ -513,7 +508,7 @@ def test_step_improved():
         z,
         r["fit"],
     )
-    # the beam's position in the beam's frame: the camera's x, y turned back by its `CAMERAS` angle (no quarter turn)
+    # the beam's position in the beam's frame: the camera's x, y (AWA's frame) turned back by its `CAMERAS` angle
     import math
 
     from awa_twin_apps import synthetic_camera
@@ -522,35 +517,11 @@ def test_step_improved():
         synthetic_camera.CAMERAS.get(r["screen"], {}).get("angle_deg", 0.0)
     )
     p, b = r["position"], r["beam_position"]
-    x, y = p["x"] * math.cos(t) + p["y"] * math.sin(t), -p["x"] * math.sin(t) + p[
-        "y"
-    ] * math.cos(t)
+    x = p["x"] * math.cos(t) + p["y"] * math.sin(t)
+    y = p["y"] * math.cos(t) - p["x"] * math.sin(t)
     pkunit.pkok(
         abs(b["x"] - x) < 1e-6 and abs(b["y"] - y) < 1e-6, "{} {} {}", r["screen"], b, p
     )
-    # which backgrounds act on the step: all, or with no file background free of the beam `away` and `none`
-    pkunit.pkok(
-        r["backgrounds"] in (list(beam_image.BACKGROUNDS), ["away", "none"]),
-        "{}",
-        r["backgrounds"],
-    )
-    c = v.step("run", 2, "clean", True)
-    pkunit.pkeq(None, c["fit"])
-    pkunit.pkeq(None, c["sizes"])
-    # the improved image in the beam's frame: mm axes, the fit's center there; the other views stay the camera's
-    f = v.step("run", 2, "improved", True, frame="beam")
-    pkunit.pkeq("beam", f["frame"])
-    pkunit.pkok(f["axes"]["dx"] > 0 > f["axes"]["dy"], "{}", f["axes"])
-    pkunit.pkok(
-        abs(f["fit_center"]["x"] - f["beam_position"]["x"]) < 0.2,
-        "{} {}",
-        f["fit_center"],
-        f["beam_position"],
-    )
-    pkunit.pkeq(("camera", None), (c["frame"], c["axes"]))
-    pkunit.pkeq("camera", v.step("run", 2, "clean", True, frame="beam")["frame"])
-    with pkunit.pkexcept("unknown frame"):
-        v.step("run", 2, "improved", True, frame="x")
     # the fits are made on request: without them no fit columns and no trust, with them both
     t = v.table("run")
     pkunit.pkeq(
@@ -564,62 +535,6 @@ def test_step_improved():
     )
     # a table with the fits serves a request without
     pkunit.pkeq(True, v.table("run")["fits"])
-
-
-def test_beam_frame():
-    import numpy
-    from pykern import pkunit
-
-    from awa_twin_apps import synthetic_camera
-    from awa_twin_apps.data_viewer import server
-
-    # a camera turned 90 degrees (YAG5's, turned for the test): a beam long in x is long down its rows; in the beam's
-    # frame it is long in x again
-    from awa_twin_apps import pv_map
-
-    md = {
-        "screen_name": "DYG5",
-        "center": [320.0, 240.0],
-        "radius": 200.0,
-        "resolution": 0.1,
-    }
-    g = numpy.random.default_rng(6)
-    old = pv_map.CAMERA_ROTATIONS_DEG.get("YAG5")
-    pv_map.CAMERA_ROTATIONS_DEG["YAG5"] = 90
-    try:
-        c = synthetic_camera.camera(md)
-        r = synthetic_camera.frames(
-            c,
-            g.normal(1.0, 2.0, 100000),
-            g.normal(0.0, 0.7, 100000),
-            2.0e5,
-            level=0.0,
-            noise=0.0,
-        )
-        i = r.images[0]
-        rows, cols = numpy.nonzero(i > 0.2 * i.max())
-        pkunit.pkok(
-            rows.std() > 2 * cols.std(),
-            "camera: rows {} cols {}",
-            rows.std(),
-            cols.std(),
-        )
-        b, s, a = server._beam_frame(i, None, md)
-    finally:
-        if old is None:
-            del pv_map.CAMERA_ROTATIONS_DEG["YAG5"]
-        else:
-            pv_map.CAMERA_ROTATIONS_DEG["YAG5"] = old
-    pkunit.pkeq(None, s)
-    y, x = numpy.nonzero(numpy.nan_to_num(b) > 0.2 * numpy.nanmax(b))
-    xm, ym = a["x0"] + x * a["dx"], a["y0"] + y * a["dy"]
-    pkunit.pkok(xm.std() > 2 * ym.std(), "beam frame: x {} y {}", xm.std(), ym.std())
-    pkunit.pkok(
-        abs(xm.mean() - 1.0) < 0.15 and abs(ym.mean()) < 0.15,
-        "center {} {}",
-        xm.mean(),
-        ym.mean(),
-    )
 
 
 def test_gauss_fit_halo():
@@ -639,7 +554,8 @@ def test_gauss_fit_halo():
     g = beam_image._box(g, 5)
     ok = numpy.ones(g.shape, dtype=bool)
     f = beam_image._gauss_fit(g, ok, 300, 250, 10, halo=True)
-    pkunit.pkok(abs(f["sigma_x"] - 6) < 0.6 and abs(f["sigma_y"] - 9) < 0.9, "{}", f)
+    # AWA's x along the rows, y along the columns
+    pkunit.pkok(abs(f["sigma_x"] - 9) < 0.9 and abs(f["sigma_y"] - 6) < 0.6, "{}", f)
     pkunit.pkok(abs(f["halo_sigma"] - 35) < 4, "{}", f)
     pkunit.pkok(0.6 < f["halo_fraction"] < 0.95, "{}", f)
     # without it the single Gaussian has to take the halo as part of the beam or a pedestal

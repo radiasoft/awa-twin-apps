@@ -8,6 +8,11 @@ and its good shots stacked and fitted with a Gaussian and halo (`improved()`). `
 dataset, with the flags that need the other steps (`untrust()`) and whether each is trusted for calibration
 (`UNTRUSTED`). No web code: the data viewer (`awa_twin_apps.data_viewer.server`) and the image viewer serve it.
 
+Positions and sizes in mm (`x`, `y`, `sigma_x`, ...) are in AWA's frame, as awa_tools' `img[x, y]`: x along a frame's
+rows' index (its first axis, the camera's 640 side), y along its columns' (the 480 side), from the screen's center.
+The camera's small angle (`synthetic_camera.CAMERAS`) is not taken back: the beam's frame (`synthetic_camera.to_beam()`)
+does that.
+
 :copyright: Copyright (c) 2026 RadiaSoft LLC.  All Rights Reserved.
 :license: http://www.apache.org/licenses/LICENSE-2.0.html
 """
@@ -116,7 +121,11 @@ AWAY_WIDTHS = 4.0
 # beam: 8 of 87 pass) and 2026-12-03 (dark current behind the beam: 166 of 182 YAG2-5 steps pass; the YAG3 MSol scan's
 # 300 and 350 A steps, saturated in both, fail). The hole, on the plain difference since 2026-12-11: the steps with
 # backgrounds that do not hold the beam 0.03-0.22 (YAG1's trim scans 0.08-0.21), those that do 0.3-1.8 (the phasing
-# runs on EYG1, QDZ2001 on EYG1); the BAX runs' YAG1 0.1-1.4, the dark current's focused spot behind the beam
+# runs on EYG1, QDZ2001 on EYG1); the BAX runs' YAG1 0.1-1.4, the dark current's focused spot behind the beam.
+# The shape test checked 2026-12-18: centering_DYG1_20261203_180734's steps 19 and 20 (solidity 0.69, 0.67) are
+# rightly rejected, their backgrounds holding the beam. Keeping the file's background on the 21 steps the shape test
+# alone rejects (all DYG1, 2026-12-03: centering_DYG1 and the BAX runs) brought in backgrounds that hold the beam (the
+# difference a ring or a crescent): do not loosen it.
 BACKGROUND_HOLE = 0.25
 BACKGROUND_KEEPS = 0.1
 BACKGROUND_SMOOTH_PX = 9
@@ -544,12 +553,12 @@ def improved(
     w = numpy.where(ok & (win > t), win - t, 0.0)
     if w.sum() > 0:
         cy, cx = (w * yy).sum() / w.sum(), (w * xx).sum() / w.sum()
-        fit["rms10_y"] = float(math.sqrt((w * (yy - cy) ** 2).sum() / w.sum()))
-        fit["rms10_x"] = float(math.sqrt((w * (xx - cx) ** 2).sum() / w.sum()))
+        # POSIT: AWA's x is along the rows' index, y along the columns' (the module's docstring)
+        fit["rms10_x"] = float(math.sqrt((w * (yy - cy) ** 2).sum() / w.sum()))
+        fit["rms10_y"] = float(math.sqrt((w * (xx - cx) ** 2).sum() / w.sum()))
     p, k = r.metadata.get("resolution"), r.metadata.get("center")
     if p:
         for n in (
-            "halo_sigma",
             "halo_sigma",
             "sigma_x",
             "sigma_y",
@@ -561,8 +570,8 @@ def improved(
             if n in fit:
                 fit[n + "_mm"] = fit[n] * p
     if p and k:
-        fit["x"] = (fit["column"] - k[1]) * p
-        fit["y"] = (k[0] - fit["row"]) * p
+        fit["x"] = (fit["row"] - k[0]) * p
+        fit["y"] = (fit["column"] - k[1]) * p
     fit["edge"] = _near_edge(
         fit["row"],
         fit["column"],
@@ -974,7 +983,7 @@ def _gauss_fit(
     on a pedestal far below it sits in a hole the background removal made (a pedestal above, a halo or streaks, is
     common and is not tested).
 
-    Returns {row, column, sigma_x, sigma_y (the standard deviations along the columns and the rows,
+    Returns {row, column, sigma_x, sigma_y (the standard deviations along AWA's x and y, the rows and the columns,
     less what the clean frame's smoothing box adds), sigma_major, sigma_minor, angle [rad: that of the
     major axis from the columns toward the rows], peak,
     pedestal, pixels (used), and with a halo: halo_peak, halo_sigma, halo_fraction (its share of the
@@ -1064,13 +1073,14 @@ def _gauss_fit_window(
     if max_negative is not None and off < -max_negative * a:
         return None
     c, s = numpy.cos(t), numpy.sin(t)
-    vx = s1**2 * c**2 + s2**2 * s**2 - BOX_VARIANCE
-    vy = s1**2 * s**2 + s2**2 * c**2 - BOX_VARIANCE
+    # the variances along the columns and along the rows: AWA's y and x (the module's docstring)
+    vc = s1**2 * c**2 + s2**2 * s**2 - BOX_VARIANCE
+    vr = s1**2 * s**2 + s2**2 * c**2 - BOX_VARIANCE
     res = {
         "row": float(y0),
         "column": float(x0),
-        "sigma_x": float(math.sqrt(max(vx, 0.25))),
-        "sigma_y": float(math.sqrt(max(vy, 0.25))),
+        "sigma_x": float(math.sqrt(max(vr, 0.25))),
+        "sigma_y": float(math.sqrt(max(vc, 0.25))),
         "sigma_major": float(math.sqrt(max(max(s1, s2) ** 2 - BOX_VARIANCE, 0.25))),
         "sigma_minor": float(math.sqrt(max(min(s1, s2) ** 2 - BOX_VARIANCE, 0.25))),
         # the direction of the major axis, in (-pi/2, pi/2]: the fit's own angle is that of its first axis, which
@@ -1292,8 +1302,8 @@ def _position(
     beam) widens the window until it holds the whole of it, so its position is the center of the
     distribution, not of its brightest streak.
 
-    Returns {row, column [px], width_px (rms per axis), width_mm with the pixel size, x, y [mm] (x across the image, y
-    up it) with the screen's center, peak [counts] and `peak_sigmas` (the peak over the noise) and `flags`: `edge` (within
+    Returns {row, column [px], width_px (rms per axis), width_mm with the pixel size, x, y [mm] from the screen's
+    center in AWA's frame (the module's docstring), peak [counts] and `peak_sigmas` (the peak over the noise) and `flags`: `edge` (within
     `EDGE_WIDTHS` widths of the masked screen's edge or of the frame's) and `saturated` (`SATURATED_PIXELS` pixels at
     `SATURATED_COUNTS` or more)}."""
     c = clean(frame) if clean else clean_frame(frame, mask)
@@ -1328,8 +1338,8 @@ def _position(
     if p:
         res["width_mm"] = sd * p
     if p and k:
-        res["x"] = (cj - k[1]) * p
-        res["y"] = (k[0] - ci) * p
+        res["x"] = (ci - k[0]) * p
+        res["y"] = (cj - k[1]) * p
     if _near_edge(ci, cj, max(EDGE_WIDTHS * sd, EDGE_MIN_PX), frame.shape, metadata):
         res["flags"].append("edge")
     c = frame[mask] if mask is not None else frame.ravel()

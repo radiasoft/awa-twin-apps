@@ -12,6 +12,8 @@ main { max-width: 1150px; margin: 0 auto; padding: 24px 16px 64px; }
 h1 { font-size: 26px; margin: 0 0 4px; }
 h2 { font-size: 19px; margin: 36px 0 8px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
 h2 .chip { width: 16px; height: 16px; border-radius: 3px; border: 1px solid #333; flex: none; }
+h2 .chip.outline { background: #fff; border: 3px solid var(--fixed); width: 12px; height: 12px; }
+h2 .chip.outline { background: #fff; border: 3px solid var(--fixed); width: 12px; height: 12px; }
 p { max-width: 860px; }
 .sub { color: var(--muted); margin: 0 0 18px; }
 code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--panel); padding: 1px 4px; border-radius: 3px; }
@@ -33,136 +35,161 @@ tr.big td { background: #fdf1e3; }
 <body>
 <main>
 <h1>AWA twin calibration</h1>
-<p class="sub">2026-12-01. What the twin takes from AWA's recorded data and how: the values it uses as logged, those a
-fit scales or offsets, those that needed flipping, swapping or turning, and those it does not use; and where it puts the
-elements. Data: the 2026-11-19
-runs (<code>example-data2</code>). Sources: <code>awa_twin_apps/pv_map.py</code> (the PVs to the twin's knobs),
-<code>awa_twin_apps/hints.yaml</code> (what the data has wrong, with evidence),
-<code>awa_twin_apps/synthetic_camera.py</code> (the cameras' angles) and the calibration
-<code>awa_twin_apps/fits/trim_calibration_12_tied.json</code> (247 trusted steps, beam positions to 1.04 mm rms).</p>
+<p class="sub">2026-12-18. What the twin takes from AWA's recorded data and how: the values it uses as logged, those a
+fit scales or offsets, those that needed a fix (a plane swapped, a sign, a camera's calibration), and those it does not
+use; and where it puts the elements. Data: 2026-12-03 (<code>2026_12_03_BAX_Centering_and_Phase</code>), and
+2026-11-19 where it differs. Sources: <code>awa_twin_apps/pv_map.py</code> (the PVs to the twin's knobs),
+<code>awa_twin_apps/hints.yaml</code> (what the data has wrong, with evidence), <code>awa_twin_apps/synthetic_camera.py</code>
+and <code>beam_image.py</code> (the cameras), and the calibration <code>awa_twin_apps/fits/trim_calibration_28_source.json</code>
+(432 trusted steps, the beam's positions to 0.74 mm rms: YAG1-YAG5 0.97, 0.43, 0.64, 0.54, 0.90; for 2026-11-19,
+<code>trim_calibration_27_source.json</code>, 246 steps, 1.05 mm). x and y are AWA's: awa_tools' <code>img[x, y]</code>,
+x across and y up as AWA's notebooks draw it.</p>
 
 <figure><img src="beamline.png" alt="The beamline with each element colored by how the twin uses its recording">
 <figcaption>Each element of the twin's beamline (zones 1 and 2, and EYG1 in the EEX branch) colored by how the twin
-uses its recorded setting. A field map (the gun, the linacs, the solenoids) is drawn over its field (where it is over
-5% of its peak). The tables below give each one's numbers and evidence.</figcaption></figure>
+uses its recorded setting, outlined where its plane, sign or camera also needed a fix. A field map (the gun, the
+linacs, the solenoids) is drawn over its field (where it is over 5% of its peak). The tables below give each one's
+numbers and evidence.</figcaption></figure>
 
 <h2><span class="chip" style="background:var(--asis)"></span>Recorded, used as logged</h2>
 <p>The logged value goes into the twin with no fitted change (a unit conversion at most).</p>
 <div class="scroll"><table>
 <tr><th>Item</th><th>Recorded as</th><th>Twin uses</th><th>Notes</th></tr>
-<tr><td>Linac solenoids SolL1, SolL2, SolL4</td><td><code>SLZ1001-1003</code> <code>bact</code> [A] (3.6, 1.4, 1.0 A)</td><td>the current, as is</td><td>Mapped by position (the beamline's DS1-DS3).</td></tr>
-<tr><td>Charge</td><td>ICT1 <code>icts/ICT1/charge_nC</code> (in coulombs, despite the name)</td><td>the cathode bunch's charge, rounded to 100 pC</td><td>1.9-2.0 nC after 21:51 (1.97 &plusmn; 0.34 nC shot to shot). Runs before 21:51 log 100 pC, not a measurement; they are left out of the size fits. Where ICT1 sits and what is lost before it: a question for AWA.</td></tr>
-<tr><td>Zone 2 quads DQ1-DQ10</td><td><code>QDZ2001-2010</code> <code>bact</code></td><td>K1 = 5 &times; readback [1/m&sup2;] (provisional)</td><td>All about 0 on 2026-11-19, which is what matters; the scale is an assumption (gradient in T/m at 60 MeV/c). In the K2 scan they read 13-29 while the beam holds still, so there they are taken as off.</td></tr>
-<tr><td>Linacs on or off</td><td>each klystron's LLRF amplitude</td><td>a klystron reading under 100 has its linacs off</td><td>K4 reads 13-17 (off): L4 and L6 off, as AWA's notes pair them (awa_tools' YAML pairs K4 with L5, L6; the K2 scan fits either).</td></tr>
-<tr><td>Screens' circles</td><td>each file's camera calibration (center, radius, mm per pixel)</td><td>as recorded, but DYG3's first file (below)</td><td>DYG1's files carry two calibrations (radius 242 and 216 px); each file's own is used.</td></tr>
+<tr><td>Zone 2 quads DQ1-DQ10</td><td><code>QDZ2001-2010</code> readback <code>bact</code></td><td>K1 = <code>counters_to_gradient</code> &times; readback / B&rho; (60 MeV/c) &times; <code>l_eff</code> / the twin's length</td><td>awa_tools' YAML (45cf94e): 0.787 T/m per unit for DQ1-DQ3, 0.893 for DQ4-DQ7, 0.96 for DQ8-DQ10, so K1 3.93, 4.46 and 4.80 per unit; <code>l_eff</code> is the twin's lengths since 2026-12-16 (DQ4-DQ7 1.4&times; as strong as before). Provisional: the gradient per unit is not confirmed by AWA. Their signs are fixed (below) and DQ1-DQ7's offsets fitted. In the K2 scan their supplies are off (<code>ctrl</code> 0) while the readbacks swing to 1-6 A: taken as off.</td></tr>
+<tr><td>Linacs on or off</td><td>each klystron's LLRF amplitude <code>AmpRBV</code></td><td>a klystron reading under 100 has its linacs off</td><td>K2 feeds L1 and L2, K3 L3 and L5, K4 L4 and L6 (AWA's notes and awa_tools' YAML agree since 2026-12-07). On 2026-11-19 K4 read 13-17 (off) against K2's 5680.</td></tr>
+<tr><td>Charge on 2026-11-19</td><td>ICT1 <code>icts/ICT1/charge_nC</code> (in coulombs, despite the name; <code>AWAVXI11ICT:Ch1</code> on the machine)</td><td>the cathode bunch's charge, rounded to 100 pC</td><td>1.9-2.2 nC from 21:51 (1.97 &plusmn; 0.34 nC shot to shot). 2026-12-03's is scaled (next table).</td></tr>
+<tr><td>Screens' circles</td><td>each file's camera calibration (centre, radius, mm per pixel)</td><td>as recorded, but where fixed (below)</td><td>DYG1's files carry two calibrations (radius 242 and 216 px): each file's own is used. Each file's circle agrees with the screen the frames show within 0.5-1.4 mm.</td></tr>
 </table></div>
 
 <h2><span class="chip" style="background:var(--fit)"></span>Recorded, scaled or offset by a fit</h2>
-<p>The logged value is used, with a calibration the fit found. Each is close to what the physics expects unless said.</p>
+<p>The logged value is used, with a calibration a fit found.</p>
 <div class="scroll"><table>
 <tr><th>Item</th><th>Recorded as</th><th>Twin uses</th><th>Fitted value</th></tr>
-<tr><td>Gun solenoids SolBF, SolM</td><td><code>BFSol</code>, <code>MSol</code> readback <code>bact</code> [A] (551.8, 399.2 A)</td><td>the current &times; 1.018 (both, their ratio kept)</td><td class="num">1.018, from the beam sizes' fit with the gun at its fitted phase (below); a fit near the gun's crest wanted 1.06-1.14. The setpoint <code>bctrl</code> reads 0 in the run files, so the readback is used. The viewer shows the logged current.</td></tr>
-<tr><td>Short trims DT1-DT6</td><td><code>XCZ/YCZ1001-1006</code> setpoint <code>bctrl</code> [A]</td><td>kick = current &times; kick per ampere</td><td class="num">0.269 &plusmn; 0.002 T mm/A, one for the type (prior 0.27, from the old per-trim fits). Fitted on DT1, DT3, DT5, DT6 (varied in the data); DT2 and DT4, not varied, take the type's. The readback <code>bact</code> reads a steady 0.04-0.07 A above the setpoint, so the setpoint is used.</td></tr>
-<tr><td>Long trims DT7-DT12, ET2</td><td><code>XCZ/YCZ2001-2006</code> <code>bctrl</code> [A]</td><td>as above</td><td class="num">0.636 &plusmn; 0.015 T mm/A, fitted on DT8 only. The long/short ratio 2.36 &plusmn; 0.06 against the magnets' lengths' 2.25 (one design, 7.1 mT/A over its length). DT7, not varied, takes the type's; DT9-ET2 not imaged.</td></tr>
-<tr><td>Screen offsets</td><td>&mdash;</td><td>added to the twin's beam position at each screen [mm]</td><td class="num">YAG1 (0.15, 0.07), YAG2 (-0.10, 0.22), YAG3 (-0.56, -1.04), YAG4 (0.64, 0.88), YAG5 (-0.11, -0.11), held within 1 mm: each file's screen centre agrees with the frames' own (the screen's edge on DYG1-DYG3, DYG4's holder ring, DYG5's grid) within 0.5-1.4 mm. Held within 5 mm with no steering they came to 10 mm on YAG4 and YAG5: the beam's orbit, now the steering's (below).</td></tr>
-<tr><td>Steady steering</td><td>&mdash;</td><td>a constant kick at each trim, added to its current's [T mm]</td><td class="num">0.01-0.39 T mm (under 1.5 A of a trim's current), held within 0.3 T mm: the earth's field over a few metres, misaligned magnets or cavities, or unlogged currents, which the model does not have. It puts the twin's beam where the camera sees it (with apertures, the twin loses beam where the machine does). Where along the beamline it sits is the smallest set that fits, not measured (a run with every trim at zero: AWA).</td></tr>
-<tr><td>Each run's launch</td><td>&mdash;</td><td>the beam's position and angle at 0.55 m, as kicks at DT1 and DT2</td><td class="num">12 runs; the late series (21:51-22:22) shares one: x 0.85, y 0.70 mm, x' 0.16, y' -0.10 mrad. The early runs are within 0.2 mm and 0.9 mrad of the axis but for the two-step run at 21:20 (0.8 mm, 3.4 mrad: what moved upstream, a question for AWA).</td></tr>
-<tr><td>Cameras' small angles</td><td>&mdash;</td><td>each frame turned back by its camera's angle</td><td class="num">DYG1 1.0&deg;, DYG2 1.9&deg;, DYG3 -2.2&deg;, DYG4 6.0&deg;, DYG5 0&deg;, EYG1 -0.7&deg;: from the trims' scans, the holder's strip, the screen's own lines, or (EYG1) the K2 scan's dispersion. The circles are round within 0.6-2%: no stretch.</td></tr>
+<tr><td>Gun solenoids SolBF, SolM</td><td><code>BFSol</code>, <code>MSol</code> readback <code>bact</code> [A]</td><td>the current &times; 1.018 (both, their ratio kept)</td><td>1.018 from the beam sizes' fits of 2026-12-01 and 2026-12-03 (the hybrid, 0.59 &sigma;). The setpoint <code>bctrl</code> reads 0 in the run files, so the readback is used. AWA has been asked for their field per ampere.</td></tr>
+<tr><td>Linac solenoids SolL1, SolL2, SolL4</td><td><code>SLZ1001-1003</code> readback <code>bact</code> [A]</td><td>the current &times; 2.7 against the twin's 500 A map (0.49 T)</td><td>2026-12-03's SLZ1002 and SLZ1003 scans (50-200 A on YAG3 and YAG5): the positions miss 1.49 mm rms at 1&times;, 0.86 at 2.5-2.7&times;, 0.91 at 4&times; (refitted on AWA's corrected positions); the sizes say 2.68. 50 A of SLZ1002 moves the waist from past YAG5 onto YAG3. AWA has been asked how the maps are normalized against the logged current.</td></tr>
+<tr><td>Charge on 2026-12-03</td><td>ICT1, as above</td><td>the ICT's charge &times; 1.8</td><td>The beam's sizes on 2026-12-03 (the hybrid, the source nominal): YAG1's trim scans fit best at 2.04 &plusmn; 0.07, YAG3's and YAG5's at 1.65 and 1.62; together 1.80 &plusmn; 0.05. At the ICT's charge the twin's beams are half the camera's on every screen. AWA does not know how accurate the ICT is (2026-12-11).</td></tr>
+<tr><td>Short trims DT1-DT6</td><td><code>XCZ/YCZ1001-1006</code> setpoint <code>bctrl</code> [A]</td><td>kick = current &times; kick per ampere, one for the type</td><td>0.246 &plusmn; 0.001 T mm/A (prior 0.27). The readback <code>bact</code> reads a steady 0.04-0.07 A above the setpoint, so the setpoint is used, but where they are over 0.3 A apart (a stale setpoint: 2026-12-03 17:40-18:07, YCZ1001).</td></tr>
+<tr><td>Long trims DT7-DT10, DT12</td><td><code>XCZ/YCZ2001-2005</code> <code>bctrl</code> [A]</td><td>as above</td><td>0.565 &plusmn; 0.006 T mm/A: the long/short ratio 2.30 against the magnets' lengths' 2.25 (one design at two lengths, 7 mT/A over its length). Every one of them is scanned on DYG5 (2026-12-03).</td></tr>
+<tr><td>Screens' offsets</td><td>&mdash;</td><td>added to the twin's beam position at each screen [mm]</td><td>YAG1 (0.75, 0.24), YAG2 (0.45, 0.23), YAG3 (1.11, -0.30), YAG4 (0.15, 0.86), YAG5 (0.07, 0.16), a 1 mm prior.</td></tr>
+<tr><td>Steady steering</td><td>&mdash;</td><td>a constant kick at each trim, added to its current's [T mm]</td><td>DT6 x 0.54, DT3 x -0.28, DT4 y 0.26 and x 0.18, DT5 y 0.16, the rest of zone 1 under 0.09; zone 2 up to 0.24 at DT7-DT10 and under 0.03 at DT12; DT2's held at 0 (never powered: the data cannot tell it from DT1's and DT3's). An orbit error in L3-L6 lumped at the trims, or the earth's field and misaligned elements, which the model does not have; where along the beamline it sits is the smallest set that fits, not measured.</td></tr>
+<tr><td>Zone 2 quads' offsets DQ1-DQ7</td><td>&mdash;</td><td>each quad moved off the axis by its offset [mm]</td><td>DQ1-DQ3 (+11.5, +3.5), (+11.0, +4.4), (+10.3, +3.2) &plusmn; 1.0-1.2, DQ4-DQ7 (-3.9 to -1.3, +1.5 to +1.8) &plusmn; 0.7-1.0, a 5 mm prior, from the quad scans on DYG5. DQ1-DQ3 alike: the beam's path there, or the three quads; their strength is not separable from that offset.</td></tr>
+<tr><td>Each run's launch</td><td>&mdash;</td><td>the laser's offset on the cathode for the run, through the twin's response at the run's gun solenoids; the gun's tilt held at 0</td><td>76 runs (or groups of runs at one state: 2026-12-03 20:48-20:51; 2026-11-19 21:51-22:22); 69 within 1.5 mm of the cathode's centre, one (XCZ1005_DYG5_20261203_210539) 11 mm, unexplained. No fit has found a tilt of the gun. The BAX runs are left out: they steer the laser with the mirrors M1, M2, which the twin does not have.</td></tr>
+<tr><td>Cameras' small angles</td><td>&mdash;</td><td>each frame turned back by its camera's angle</td><td>DYG1 1.0&deg;, DYG2 1.9&deg;, DYG3 -2.2&deg;, DYG4 6.0&deg;, DYG5 0&deg;, EYG1 -0.7&deg;: from the trims' scans, the holder's strip, the screen's own lines, or (EYG1) the K2 scan's dispersion. The circles are round within 0.6-2%: no stretch.</td></tr>
+<tr><td>K2's crest and EYG1's offset (the K2 scan)</td><td>K2's LLRF phase <code>PhSet</code></td><td>L1's and L2's phase = the readback less 245.7&deg;; EYG1's position less (0.94, -1.33) mm</td><td>The quick twin over the scan's trusted steps, the crest 241-257&deg;: the crest best at 245.7; about the offset x misses 1.48 mm rms, y 3.72 (unexplained). Only this scan's readbacks are used: other runs' have another reference.</td></tr>
 </table></div>
 
-<h2><span class="chip" style="background:var(--fixed)"></span>Fixed: flipped, swapped or turned</h2>
-<p>The recording is used, but its sign, plane or orientation is not what its name or the convention says.</p>
+<h2><span class="chip outline"></span>Fixed: a plane, a sign, a camera</h2>
+<p>The recording is used, but its plane, sign or calibration is not what its name or file says, or it is missing.</p>
 <div class="scroll"><table>
 <tr><th>Item</th><th>Recorded as</th><th>Fix</th><th>Evidence</th></tr>
-<tr><td>DYG5 camera</td><td>frame (x, y)</td><td>turned 180&deg;</td><td>Its frame's x follows DT8's y trim and its y the x trim; the twin's image against it, by eye, is turned half round. The holder's light says upright: not settled.</td></tr>
-<tr><td>EYG1 camera</td><td>frame (x, y)</td><td>turned -90&deg;</td><td>The beam on EYG1 is highest in y at K2's crest, so the camera's y is the twin's -x (the bend plane); the K2 scan fits to 0.9 mm rms in the bend plane this way (y misses 3.2 mm rms, unexplained).</td></tr>
-<tr><td>DT8 planes</td><td><code>XCZ2002</code>, <code>YCZ2002</code></td><td>swapped: XCZ2002 drives the twin's y, YCZ2002 its x</td><td>On DYG5 the beam moves along the frame's y with XCZ2002; nothing between DT8 and YAG5 turns the beam.</td></tr>
-<tr><td>DT8 x sign</td><td><code>YCZ2002</code> <code>bctrl</code></td><td>kick reversed</td><td>-0.64 T mm/A against y's +0.64 in every fit since 2026-11-26: a coil's polarity, or DYG5's camera mirrored (AWA). Its kicks also reach YAG5 turned 6.3&deg; (DT8 rolled? AWA).</td></tr>
-<tr><td>DT6 both signs</td><td><code>XCZ1006</code>, <code>YCZ1006</code></td><td>kicks reversed in x and y</td><td>-0.31 and -0.28 &plusmn; 0.08 T mm/A from two DYG4 runs (8 steps, 0.5 A of range): weak, to be confirmed by AWA.</td></tr>
-<tr><td>Image y</td><td>frame rows, down</td><td>beam y up</td><td>The measured y (down the image) has the opposite sign to the twin's.</td></tr>
-<tr><td>DYG3's first file</td><td>its camera calibration (DYG2's)</td><td>the center from DYG3's second file and awa_tools' YAML</td><td>centering_DYG3_..220607 carries DYG2's calibration; DYG3's radius and pixel size are still DYG2's in both, but its frames' own screen circle (203.6 px) matches that radius within 0.2%, so they hold for AWA's 50 mm screen seen from the front.</td></tr>
-<tr><td>Stale frames</td><td>the step's trims</td><td>set to the trims its frame was taken at (<code>utils/fix_data.py</code>)</td><td>62 steps adjusted, marked <code>adjusted</code> with what changed; 18 too near to tell marked <code>untrusted</code> and left out. Later data is taken as having awa_tools' fix.</td></tr>
-<tr><td>Linacs before 21:43</td><td>LLRF amplitudes 0-7 (not logged)</td><td>taken as on (K4's off)</td><td>The gun cannot be off with a beam on the screen; every logged run that evening has K4 off. The DT1 runs fit 3-4 mm worse with the linacs off. A question for AWA.</td></tr>
+<tr><td>Every camera's frame</td><td>the run file's frame, (640, 480) as stored (awa_tools' <code>img[x, y]</code>)</td><td>the twin's x along the 640 axis, y along the 480 axis, drawn x across and y up (AWA's notebooks' <code>imshow(img.T, origin="lower")</code>): <b>AWA's frame</b>, a quarter turn (-90&deg;) from the frame as the camera's rows run</td><td>Since 2026-12-18, in AWA's own view: AWA watched each screen come in from the top of its frame (2026-12-03's run notes); the holder's actuator rail is the strip along the 480 axis; EYG1's energy moves the beam along the 640 axis, the x AWA phases on, the EEX dipole bending horizontally. Calibrations before then were in a frame turned 90 from it, which <code>fit.load()</code> turns on reading.</td></tr>
+<tr><td>DYG5's camera</td><td>its calibration, as for a YAG seen from the front (50 mm across)</td><td>the YAG mounted in the back of its holder: 44.5 mm across, so its pixels 0.89&times; as large</td><td>AWA (2026-11-30: 44.5 mm) and 2026-12-03's run notes (DYG1-DYG4 in front, DYG5 in back). Not turned 180&deg; (2026-12-07): every zone 1 trim scanned on both DYG4 and DYG5 moves the beam the same way on both. EYG1's mounting is still asked of AWA.</td></tr>
+<tr><td>EYG1 on 2026-11-19</td><td>DYG6's calibration (0.1249 mm per pixel)</td><td>EYG1's own: 0.1048 mm per pixel, its circle</td><td>AWA's awa_tools update (2026-12-07) and the 2026-12-03 files from 19:39 give EYG1's own; the screen's ring is at the same pixels on both days. The 2026-11-19 positions on EYG1 were 19% too far from the centre.</td></tr>
+<tr><td>DYG3's first file</td><td>its camera calibration (DYG2's)</td><td>the centre from DYG3's second file and awa_tools' YAML</td><td>centering_DYG3_..220607 carries DYG2's calibration; the radius and pixel size hold (the frames' own circle matches within 0.2%).</td></tr>
+<tr><td>Zone 1's trims' planes, DT9's, DT10's and DT12's</td><td><code>XCZ1001-1006</code>, <code>YCZ1001-1006</code>, <code>XCZ/YCZ2003-2005</code></td><td>an XCZ drives the twin's y kick, a YCZ its x</td><td>2026-12-03's DYG2 centering: YCZ1003 moves the beam -29.5 px/A along x (0.2 along y), XCZ1003 -27.4 px/A along y (2.7 along x); DYG1, DYG3 and DYG4 alike; on DYG5 XCZ2003-2005 move it along y. DT7 and DT8 (2001, 2002) move it along their names' planes; ET2 (2006) has no data. Asked of AWA: a coil's wiring, or the names.</td></tr>
+<tr><td>Trims' signs</td><td>each trim's <code>bctrl</code></td><td>the kick reversed against the twin's convention (a positive knob moves the beam to -x and +y) for DT1 y, DT3 y, DT4 y, DT5 y, DT6 x, DT7 y, DT8 x and y, DT12 x and y</td><td>From the scans and the trims' fits: DT2 moves the beam the other way from DT1 on DYG1-DYG3 with nothing between them (a coil's polarity?); DT6 from two DYG4 runs (weak); zone 2's from each scan on DYG5. Not confirmed by AWA.</td></tr>
+<tr><td>Quads' signs</td><td><code>QDZ2001-2010</code></td><td>K1 negated for every quad but DQ2 (a positive K1 focuses x)</td><td>2026-12-03's quad scans on DYG5: DQ2 alone moves the beam the other way from DQ1 and DQ3-DQ7 in both planes; with DQ2 taken as the others, the fitted offsets alternate (-5, +6, -4 mm). DQ8-DQ10 have no data: as DQ1. Their polarity is asked of AWA.</td></tr>
+<tr><td>Stale frames (2026-11-19)</td><td>the step's trims</td><td>set to the trims its frame was taken at (<code>utils/fix_data.py</code>)</td><td>awa_tools read the frame before the trims moved: 62 steps adjusted and marked, 18 too near to tell marked untrusted and left out. AWA fixed it on 2026-11-20; later data is taken as having the fix.</td></tr>
+<tr><td>Linacs, 2026-11-19 20:17-21:20</td><td>LLRF amplitudes 0-7 (not being logged)</td><td>on, K4's off</td><td>The gun cannot be off with a beam on the screen; every logged run that evening has K4 off; the DT1 runs fit 3-4 mm worse with the linacs off.</td></tr>
+<tr><td>Settings not logged</td><td>a step's devices it did not log</td><td>carried from the latest earlier step that logged them; 2026-11-19 20:00-21:24 the gun's solenoids 552 and 399 A and 2 nC; 2026-12-03's first BAX file BFSol 551.7 A</td><td>The early centering runs log only the trims they move (their gun solenoids would carry as off, their ICT 0); the first BAX file logs only MSol.</td></tr>
+<tr><td>Scans' devices after their file</td><td>the scanned trim or quad's last step</td><td>back at its value before the file</td><td>awa_tools' scans GUI puts the scanned device back (<code>restore</code>, on by default, not recorded): YCZ1001_DYG2_20261203_164940 ended at -1 A, and the DYG2 scans after it have the beam where 0 A puts it.</td></tr>
 </table></div>
 
 <h2><span class="chip" style="background:var(--unused)"></span>Recorded, not used: nominal instead</h2>
 <p>The recording exists but the twin does not use it, because it is not calibrated, not trusted, or not a measurement.</p>
 <div class="scroll"><table>
 <tr><th>Item</th><th>Recorded as</th><th>Twin uses instead</th><th>Why</th></tr>
-<tr><td>Gun and linac fields and phases</td><td>LLRF <code>AmpRBV</code>, <code>PhRBV</code> (G4, K2, K3, K4)</td><td>each cavity's nominal field; the linacs autophased on crest, the gun 27.3&deg; past its zero crossing (21.2&deg; before the twin's crest), fitted to the beam's sizes; only on/off is taken from the amplitude</td><td>The readbacks are not calibrated to a field or a phase from crest (AWA's LLRF calibration is coming). The gun's phase is the beam sizes' fit (below): 0.67 &sigma; rms on YAG1, YAG3 and YAG5, and YAG3's waist, which no fit near the crest made. AWA's rule (their notes of 2026-11-30: find the zero crossing, run 50&deg; past it, off crest for the emittance) would put the twin's gun 1.5&deg; past its crest, and 50&deg; before the fitted phase gives no charge: how AWA finds its zero crossing is asked of AWA. The beam leaves the gun at 8.32 MeV (8.69 at +1.5&deg;). Exception: the K2 scan's phase, as the readback less its fitted crest (251.4&deg;; 247.1 with the gun at +1.5&deg;).</td></tr>
-<tr><td>Backgrounds</td><td>each file's background frame</td><td>the dataset's frames where the beam was away, or the frame's level</td><td>The 2026-11-19 backgrounds hold the beam (read before the shutter closed); only backgrounds from 2026-11-20 on are trusted.</td></tr>
-<tr><td>EEX dipole</td><td><code>DPZ2001</code> current</td><td>the momentum it bends by its design angle, 44.6 MeV/c</td><td>Its current is not calibrated; set to bend K2's crest beam onto EYG1, as the operators would: the twin's beam at YAG5 is 44.57 MeV/c. The K2 scan cannot fit it (any momentum 50-75 MeV/c fits with a different offset).</td></tr>
-<tr><td>Quads in the K2 scan</td><td><code>QDZ20xx</code> <code>bact</code> 13-29</td><td>off</td><td>Their readbacks swing through the scan while the beam on EYG1 holds still: not fields.</td></tr>
-<tr><td>Trim readbacks</td><td><code>bact</code></td><td>the setpoint <code>bctrl</code></td><td>A steady offset of 0.04-0.07 A above the setpoint (spread under 0.01 A); the fits use the setpoint.</td></tr>
-<tr><td>Laser mirrors M1, M2</td><td>their positions</td><td>nothing (the twin's spot is centered, its size the size fit's)</td><td>They did not move in any of 169 entries (13:34-23:00); the twin has no mirror.</td></tr>
-<tr><td>YAG2 and YAG4 sizes</td><td>their frames</td><td>positions only</td><td>YAG2's screen is degraded (glow and streaks); YAG4's beam is faint (1/30-1/70 of the others' light). Their positions are used in the trims' fit.</td></tr>
-<tr><td>Early runs' charge</td><td>ICT1 100 pC before 21:51</td><td>left out of the size fits</td><td>Not a measurement: the value the runs logged when the ICT was not recorded.</td></tr>
-<tr><td>Zone 2's other trims, YAG7</td><td><code>XCZ/YCZ2003-2006</code>, DYG6</td><td>the trims at the long type's kick; YAG7 has no data</td><td>Not imaged in the 2026-11-19 data, so nothing to fit (hatched in the figure).</td></tr>
+<tr><td>Gun and linac fields and phases</td><td>LLRF <code>AmpRBV</code>, <code>PhSet</code> (G4, K2, K3, K4)</td><td>each cavity's nominal field; the linacs autophased on crest; the gun 50&deg; past its zero crossing; only on/off from the amplitude</td><td>The readbacks are not calibrated to a field or a phase from crest; AWA's LLRF calibration is a work in progress (2026-12-04). The gun's phase is AWA's rule (its notes of 2026-11-30 and 2026-12-03's run notes): the zero crossing is where ICT1's charge starts in a phase scan, and the gun runs 50&deg; past it, as G4 logged 95.2 on 2026-12-03. The twin's own scan has a window as wide as AWA's (121 against about 118&deg;), so AWA's 50&deg; is the twin's: 1.5&deg; past its crest. Exception: the K2 scan's phase (above).</td></tr>
+<tr><td>EEX dipole</td><td>DPZ2001's current</td><td>the momentum it bends by its design angle, 44.95 MeV/c</td><td>Not calibrated: set, by assumption, to bend K2's crest beam onto EYG1, as the operators would. The K2 scan cannot fit it (any momentum 50-75 MeV/c fits with another offset). AWA has been asked for its field per ampere.</td></tr>
+<tr><td>Backgrounds before 2026-11-20</td><td>each file's background frame</td><td>the dataset's frames where the beam was away, or the frame's level</td><td>The 2026-11-19 backgrounds hold the beam (read before the shutter closed).</td></tr>
+<tr><td>Laser mirrors M1, M2</td><td>their positions</td><td>nothing: each run's laser offset is fitted (above)</td><td>The twin has no mirrors; their units and mm on the cathode are asked of AWA. They moved between the beam times (0.25/-0.10 on 2026-11-19, -0.10/-0.11 after BAX on 2026-12-03).</td></tr>
+<tr><td>YAG2's and YAG4's sizes</td><td>their frames</td><td>positions only</td><td>YAG2's screen is degraded (glow and streaks); YAG4's beam is faint (1/30-1/70 of the others' light). Their positions are in the trims' fit.</td></tr>
+<tr><td>2026-11-19's sizes</td><td>every frame of that day</td><td>positions only (calibration 27)</td><td>The day's sizes did not fit with December's (YAG3): the size fits are on 2026-12-03 only.</td></tr>
+<tr><td>DQ8-DQ10, ET2, YAG7</td><td>QDZ2008-2010, XCZ/YCZ2006, DYG6</td><td>as logged, nothing to fit</td><td>Not imaged in the data (hatched in the figure); DYG6 is YAG7 by position only.</td></tr>
 </table></div>
 
 <h2>Element positions</h2>
-<p>Every program places the elements where <b>AWA's RF-Track lattice</b> does (<code>awa-rftrack-lattices</code>,
-through the twin: our copy in <code>lattices/rftrack/</code>; the plan names it the source of truth), except YAG1, at AWA's confirmed 3.0099 m. The twin, its
-viewers' beamline, the trims' centroid model (<code>fitting/trims.py</code>) and the size fits use the twin's layout
-(<code>layout.py</code>); OPAL and Impact-T are rebuilt at the same positions (<code>lattices/zone1_positions.json</code>,
-column <code>rftrack</code>). Zone 1's positions are the lattice's own; zone 2 is given as drifts from YAG4, so its
-positions are summed from YAG4's. A field map's position (the gun, linacs, solenoids) is its centre (SolM: its field's
-peak), a screen's its plane, a zone 1 trim's its entrance (its kick is put at its centre), a zone 2 element's its centre. AWA's OPAL lattice
-and awa_tools' YAML are kept for comparison only (<code>make_zone1.py</code> builds OPAL or Impact-T at either);
-neither is known to be authoritative, and AWA has not said which is right.</p>
+<p>Every program places the elements where <b>AWA's RF-Track lattice</b> does (<code>awa-rftrack-lattices</code>
+6b0b80b of 2026-12-16, corrected to AWA's beamline sheet <code>Cathode_to_EndofZone2</code>; our copy in
+<code>lattices/rftrack/</code>), YAG1 at its screen (2.990 m). The twin, its viewers' beamline, the trims' centroid
+model (<code>fitting/trims.py</code>) and the size fits use the twin's layout (<code>layout.py</code>); OPAL and
+Impact-T are rebuilt at the same positions (<code>lattices/zone1_positions.json</code>). A field map's position (the
+gun, linacs, solenoids) is its field's centre (SolM: its peak), a screen's its plane, a zone 1 trim's its entrance (its
+kick at its centre), a zone 2 element's its centre. awa_tools' YAML (45cf94e of 2026-12-16) now has the same positions,
+and AWA's OPAL lattice is within 0.3 cm in zone 1 but for SolM (0.8 cm, its map's peak) and YAG1
+(2.0 cm, its actuator): what remains is what each source calls an element's position.</p>
 <figure><img src="positions.png" alt="Each element's position in awa_tools' YAML and AWA's OPAL lattice less the twin's">
-<figcaption>How far the other sources put each element from where the twin does, each element labelled.</figcaption></figure>
+<figcaption>How far awa_tools' YAML and AWA's OPAL lattice put each element from where the twin does, each element
+labelled.</figcaption></figure>
 <div class="scroll"><table>
 <tr><th>Element</th><th>Kind</th><th>Twin (RF-Track) [m]</th><th>OPAL [m]</th><th>YAML [m]</th><th>OPAL &minus; twin [cm]</th><th>YAML &minus; twin [cm]</th><th>Notes</th></tr>
-<tr class="big"><td>SolM</td><td>solenoid</td><td class="num">0.302</td><td class="num">0.310</td><td class="num">0.246</td><td class="num">+0.8</td><td class="num">-5.6</td><td>its field's peak in RF-Track and OPAL; the YAML's meaning not stated</td></tr>
-<tr><td>DT1</td><td>trim</td><td class="num">0.702</td><td class="num">&mdash;</td><td class="num">0.721</td><td class="num"></td><td class="num">+1.9</td><td>its entrance in RF-Track, its centre in the YAML: half a short trim, not a misplacement</td></tr>
-<tr><td>L1</td><td>linac</td><td class="num">1.180</td><td class="num">1.187</td><td class="num">1.188</td><td class="num">+0.7</td><td class="num">+0.8</td><td></td></tr>
-<tr><td>SolL1</td><td>solenoid</td><td class="num">2.044</td><td class="num">2.070</td><td class="num">2.067</td><td class="num">+2.6</td><td class="num">+2.3</td><td></td></tr>
-<tr><td>YAG1</td><td>screen</td><td class="num">3.010</td><td class="num">3.010</td><td class="num">3.010</td><td class="num">+0.0</td><td class="num">+0.0</td><td>moved from AWA's RF-Track lattice's 2.900 to AWA's confirmed 3.0099 (2026-11-30)</td></tr>
-<tr class="big"><td>L2</td><td>linac</td><td class="num">3.910</td><td class="num">3.854</td><td class="num">3.854</td><td class="num">-5.6</td><td class="num">-5.6</td><td>the YAML's K3 sits here</td></tr>
-<tr><td>SolL2</td><td>solenoid</td><td class="num">4.620</td><td class="num">4.591</td><td class="num">4.588</td><td class="num">-2.9</td><td class="num">-3.2</td><td></td></tr>
-<tr class="big"><td>L3</td><td>linac</td><td class="num">5.460</td><td class="num">5.407</td><td class="num">5.404</td><td class="num">-5.3</td><td class="num">-5.6</td><td>the YAML's K4 sits here</td></tr>
-<tr><td>YAG2</td><td>screen</td><td class="num">6.292</td><td class="num">6.292</td><td class="num">6.293</td><td class="num">+0.0</td><td class="num">+0.1</td><td></td></tr>
-<tr class="big"><td>SolL4</td><td>solenoid</td><td class="num">6.381</td><td class="num">6.623</td><td class="num">6.623</td><td class="num">+24.2</td><td class="num">+24.2</td><td>RF-Track has it before YAG2, OPAL and the YAML after</td></tr>
-<tr><td>L4</td><td>linac</td><td class="num">7.590</td><td class="num">7.518</td><td class="num">&mdash;</td><td class="num">-7.2</td><td class="num"></td><td>not in the YAML</td></tr>
-<tr><td>L5</td><td>linac</td><td class="num">8.930</td><td class="num">8.855</td><td class="num">&mdash;</td><td class="num">-7.5</td><td class="num"></td><td>not in the YAML</td></tr>
+<tr><td>SolBF</td><td>solenoid</td><td class="num">0.000</td><td class="num">&mdash;</td><td class="num">0.000</td><td class="num"></td><td class="num">+0.0</td><td></td></tr>
+<tr><td>SolM</td><td>solenoid</td><td class="num">0.302</td><td class="num">0.310</td><td class="num">0.302</td><td class="num">+0.8</td><td class="num">+0.0</td><td>its field's peak (OPAL's map peaks 0.310 into it); the YAML's was 0.246 before 2026-12-16</td></tr>
+<tr class="big"><td>DT1</td><td>trim</td><td class="num">0.702</td><td class="num">&mdash;</td><td class="num">0.721</td><td class="num"></td><td class="num">+1.9</td><td>its entrance in the twin, its centre in the YAML: half a short trim</td></tr>
+<tr><td>L1</td><td>linac</td><td class="num">1.187</td><td class="num">1.187</td><td class="num">&mdash;</td><td class="num">-0.0</td><td class="num"></td><td></td></tr>
+<tr class="big"><td>DT2</td><td>trim</td><td class="num">1.635</td><td class="num">&mdash;</td><td class="num">1.654</td><td class="num"></td><td class="num">+1.9</td><td></td></tr>
+<tr><td>SolL1</td><td>solenoid</td><td class="num">2.067</td><td class="num">2.070</td><td class="num">2.067</td><td class="num">+0.3</td><td class="num">+0.0</td><td></td></tr>
+<tr class="big"><td>YAG1</td><td>screen</td><td class="num">2.990</td><td class="num">3.010</td><td class="num">3.010</td><td class="num">+2.0</td><td class="num">+2.0</td><td>the screen; the YAML and OPAL give its actuator, 19.76 mm after it (AWA's beamline sheet)</td></tr>
+<tr><td>L2</td><td>linac</td><td class="num">3.854</td><td class="num">3.854</td><td class="num">&mdash;</td><td class="num">-0.0</td><td class="num"></td><td></td></tr>
+<tr class="big"><td>DT3</td><td>trim</td><td class="num">4.305</td><td class="num">&mdash;</td><td class="num">4.324</td><td class="num"></td><td class="num">+1.9</td><td></td></tr>
+<tr><td>SolL2</td><td>solenoid</td><td class="num">4.588</td><td class="num">4.591</td><td class="num">4.588</td><td class="num">+0.3</td><td class="num">+0.0</td><td></td></tr>
+<tr><td>L3</td><td>linac</td><td class="num">5.404</td><td class="num">5.407</td><td class="num">&mdash;</td><td class="num">+0.3</td><td class="num"></td><td></td></tr>
+<tr class="big"><td>DT4</td><td>trim</td><td class="num">5.848</td><td class="num">&mdash;</td><td class="num">5.867</td><td class="num"></td><td class="num">+1.9</td><td></td></tr>
+<tr><td>YAG2</td><td>screen</td><td class="num">6.293</td><td class="num">6.292</td><td class="num">6.293</td><td class="num">-0.1</td><td class="num">+0.0</td><td></td></tr>
+<tr><td>SolL4</td><td>solenoid</td><td class="num">6.623</td><td class="num">6.623</td><td class="num">6.623</td><td class="num">+0.0</td><td class="num">+0.0</td><td>after YAG2, as AWA confirmed in the bunker (2026-12-17); 24 cm before it in AWA's RF-Track lattice until 2026-12-16</td></tr>
+<tr class="big"><td>DT5</td><td>trim</td><td class="num">7.036</td><td class="num">&mdash;</td><td class="num">7.055</td><td class="num"></td><td class="num">+1.9</td><td></td></tr>
+<tr><td>L4</td><td>linac</td><td class="num">7.522</td><td class="num">7.518</td><td class="num">&mdash;</td><td class="num">-0.3</td><td class="num"></td><td></td></tr>
+<tr><td>L5</td><td>linac</td><td class="num">8.858</td><td class="num">8.855</td><td class="num">&mdash;</td><td class="num">-0.3</td><td class="num"></td><td></td></tr>
 <tr><td>YAG3</td><td>screen</td><td class="num">9.525</td><td class="num">9.525</td><td class="num">9.525</td><td class="num">+0.0</td><td class="num">+0.0</td><td></td></tr>
-<tr><td>L6</td><td>linac</td><td class="num">10.340</td><td class="num">10.265</td><td class="num">&mdash;</td><td class="num">-7.5</td><td class="num"></td><td>not in the YAML</td></tr>
-<tr><td>DT7</td><td>trim</td><td class="num">11.120</td><td class="num">&mdash;</td><td class="num">11.163</td><td class="num"></td><td class="num">+4.3</td><td>its entrance in RF-Track, its centre in the YAML: half a long trim, not a misplacement (zone 1 in the lattice, zone 2 in the YAML)</td></tr>
-<tr><td>YAG4</td><td>screen</td><td class="num">11.372</td><td class="num">11.372</td><td class="num">11.373</td><td class="num">+0.0</td><td class="num">+0.1</td><td></td></tr>
-<tr><td>DT8</td><td>trim</td><td class="num">11.970</td><td class="num">&mdash;</td><td class="num">12.014</td><td class="num"></td><td class="num">+4.4</td><td>zone 2: summed from YAG4 in the lattice</td></tr>
-<tr><td>DQ1-DQ10, DT9-ET2</td><td>zone 2</td><td class="num">12.212</td><td class="num">&mdash;</td><td class="num">12.255</td><td class="num"></td><td class="num">+4.4</td><td>every zone 2 element (the lattice gives zone 2 as drifts from YAG4)</td></tr>
-<tr><td>YAG5</td><td>screen</td><td class="num">16.441</td><td class="num">&mdash;</td><td class="num">16.484</td><td class="num"></td><td class="num">+4.3</td><td>some files put DYG5 at 12.0 m</td></tr>
-<tr><td>YAG7</td><td>screen</td><td class="num">17.749</td><td class="num">&mdash;</td><td class="num">17.792</td><td class="num"></td><td class="num">+4.3</td><td>DYG6 by position only</td></tr>
+<tr class="big"><td>DT6</td><td>trim</td><td class="num">9.792</td><td class="num">&mdash;</td><td class="num">9.811</td><td class="num"></td><td class="num">+1.9</td><td></td></tr>
+<tr><td>L6</td><td>linac</td><td class="num">10.268</td><td class="num">10.265</td><td class="num">&mdash;</td><td class="num">-0.3</td><td class="num"></td><td></td></tr>
+<tr class="big"><td>DT7</td><td>trim</td><td class="num">11.120</td><td class="num">&mdash;</td><td class="num">11.163</td><td class="num"></td><td class="num">+4.3</td><td>its entrance in the twin (zone 1 in the lattice), its centre in the YAML: half a long trim</td></tr>
+<tr><td>YAG4</td><td>screen</td><td class="num">11.373</td><td class="num">11.372</td><td class="num">11.373</td><td class="num">-0.1</td><td class="num">+0.0</td><td></td></tr>
+<tr><td>DT8</td><td>trim</td><td class="num">12.014</td><td class="num">&mdash;</td><td class="num">12.014</td><td class="num"></td><td class="num">+0.0</td><td>zone 2: summed from YAG4 in the lattice, its drifts AWA's since 2026-12-16 (4.3 cm later than before)</td></tr>
+<tr><td>DQ1</td><td>quad</td><td class="num">12.255</td><td class="num">&mdash;</td><td class="num">12.255</td><td class="num"></td><td class="num">+0.0</td><td></td></tr>
+<tr><td>DQ2</td><td>quad</td><td class="num">12.500</td><td class="num">&mdash;</td><td class="num">12.500</td><td class="num"></td><td class="num">+0.0</td><td></td></tr>
+<tr><td>DQ3</td><td>quad</td><td class="num">12.884</td><td class="num">&mdash;</td><td class="num">12.884</td><td class="num"></td><td class="num">+0.0</td><td></td></tr>
+<tr><td>DT9</td><td>trim</td><td class="num">13.113</td><td class="num">&mdash;</td><td class="num">13.113</td><td class="num"></td><td class="num">+0.0</td><td></td></tr>
+<tr><td>DT10</td><td>trim</td><td class="num">13.341</td><td class="num">&mdash;</td><td class="num">13.341</td><td class="num"></td><td class="num">+0.0</td><td></td></tr>
+<tr><td>DQ4</td><td>quad</td><td class="num">13.592</td><td class="num">&mdash;</td><td class="num">13.592</td><td class="num"></td><td class="num">+0.0</td><td></td></tr>
+<tr><td>DQ5</td><td>quad</td><td class="num">13.856</td><td class="num">&mdash;</td><td class="num">13.856</td><td class="num"></td><td class="num">+0.0</td><td></td></tr>
+<tr><td>DQ6</td><td>quad</td><td class="num">14.110</td><td class="num">&mdash;</td><td class="num">14.110</td><td class="num"></td><td class="num">+0.0</td><td></td></tr>
+<tr><td>DQ7</td><td>quad</td><td class="num">14.383</td><td class="num">&mdash;</td><td class="num">14.383</td><td class="num"></td><td class="num">+0.0</td><td></td></tr>
+<tr><td>DT12</td><td>trim</td><td class="num">16.148</td><td class="num">&mdash;</td><td class="num">16.148</td><td class="num"></td><td class="num">+0.0</td><td></td></tr>
+<tr><td>YAG5</td><td>screen</td><td class="num">16.485</td><td class="num">&mdash;</td><td class="num">16.485</td><td class="num"></td><td class="num">+0.0</td><td></td></tr>
+<tr><td>DQ8</td><td>quad</td><td class="num">16.707</td><td class="num">&mdash;</td><td class="num">16.707</td><td class="num"></td><td class="num">+0.0</td><td></td></tr>
+<tr><td>DQ9</td><td>quad</td><td class="num">17.056</td><td class="num">&mdash;</td><td class="num">17.056</td><td class="num"></td><td class="num">+0.0</td><td></td></tr>
+<tr><td>ET2</td><td>trim</td><td class="num">17.209</td><td class="num">&mdash;</td><td class="num">17.209</td><td class="num"></td><td class="num">+0.0</td><td></td></tr>
+<tr><td>DQ10</td><td>quad</td><td class="num">17.364</td><td class="num">&mdash;</td><td class="num">17.364</td><td class="num"></td><td class="num">+0.0</td><td></td></tr>
+<tr><td>YAG7</td><td>screen</td><td class="num">17.793</td><td class="num">&mdash;</td><td class="num">17.793</td><td class="num"></td><td class="num">+0.0</td><td></td></tr>
 </table></div>
-<p>Zone 1's other trims (DT2-DT6) are 1.9 cm later in the YAML, as DT1, for the same reason. Rows shaded: 5 cm
-or more apart.</p>
-<p><b>What the discrepancies could change.</b></p>
+<p>Zone 1's other trims (DT2-DT6) are 1.9 cm later in the YAML, as DT1, for the same reason. The linacs are not in the
+YAML (a klystron feeds two). Rows shaded: 1.5 cm or more apart.</p>
+<p><b>Resolved since 2026-12-01.</b></p>
 <ul>
-<li><b>YAG1, resolved</b>: AWA confirmed DYG1 at 3.0099 m, as the YAML and the data's files have it, where AWA's
-RF-Track lattice has 2.900. The twin now has it at 3.0099: the trims fit 1.05 mm rms against 1.11 (the gun at +1.5&deg;), better on YAG1 and
-on YAG2 and YAG3, which share its runs' launch; the short trims' kick per ampere moved 1.4% (0.275 against 0.279).</li>
-<li><b>SolL4, 24 cm</b> (before YAG2 in RF-Track, after it in OPAL and the YAML): it ran at 1.0 A on 2026-11-19, too
-weak to matter now; at strength it would change what YAG2 sees.</li>
-<li><b>SolM, 5.6 cm</b> in the YAML only: RF-Track's and OPAL's field peaks agree within 0.8 cm, and the YAML's meaning is
-not stated (perhaps the coil's centre), so the twin's is kept. The gun's solenoids set the beam's size; their position
-was one more thing the size fits' 6-14% stronger solenoids near the gun's crest could have stood in for; at the fitted
-gun phase they are 1.8% stronger.</li>
-<li><b>The linacs L2-L6, 5-7.5 cm</b> earlier in OPAL and the YAML: at their crest a linac's position changes the energy
-little; it moves where the beam is focused by a few cm.</li>
-<li><b>Zone 2, 4.4 cm</b> later in the YAML throughout: one offset, the lattice's zone 2 starting from YAG4; it moves
-no element relative to its neighbours.</li>
+<li><b>SolL4</b>: after YAG2 (6.623 m), as OPAL and the YAML had it and AWA confirmed in the bunker (2026-12-17); AWA's
+RF-Track lattice had it 24 cm earlier, before YAG2. The linac solenoids' 2.7&times; holds there (the scans' positions
+best at 2.5-2.8&times;).</li>
+<li><b>The linacs, zone 2, SolM</b>: AWA's corrected positions moved L1-L6 by 0.7-7.2 cm and zone 2 4.3 cm later
+(YAG4 to DT8 0.598 m); awa_tools' YAML took the same positions and SolM's field centre.</li>
+<li><b>YAG1</b>: the screen 19.76 mm before its actuator at 3.0099 m, which the twin had from 2026-11-30.</li>
 </ul>
+<p>Calibration 26 (2026-12-17) was the first on these positions: the trims' gains did not move, the misses hardly
+(0.72 to 0.74 mm rms); the quads' offsets did (DQ1-DQ3 by about 3 mm).</p>
 
 <h2>The beam's size</h2>
-<p>The size fit (<code>fitting/sizes.py</code>: the cores and tilts of YAG1, YAG3 and YAG5 on the 2026-11-19 21:51-22:22
-runs; YAG2's and YAG4's sizes untrusted) is in the twin since 2026-12-01: the gun 21.2&deg; before its crest, the gun
-solenoids &times; 1.018, the laser spot a uniform disk 3.75 mm in radius (1.875 mm rms; the fit's 1.857 in x, within
-1%), the gun's field and the linac solenoids nominal: 0.67 &sigma; rms. Near the gun's crest
-no fit made YAG3's waist (1.6 &sigma;) and the gun's solenoids wanted 6-14% more. Changing the gun's phase moved the
-beam's energy, so the trims and the K2 scan's crest and EYG1 offset were refitted for it. AWA has been asked for the
-solenoids' and the linacs' calibrations, the laser's spot and pulse, how they find the gun's zero crossing, and the
-charge at the cathode.</p>
+<p>The size fit (<code>fitting/sizes.py</code>, the hybrid: RF-Track to 0.55 m, then Cheetah) is on 2026-12-03's
+YAG1, YAG3 and YAG5 (YAG2's and YAG4's sizes untrusted). The twin runs the source nominal: the laser spot a uniform
+disk 3.75 mm in radius (1.875 mm rms; the 2026-12-01 fit's 1.857 by 1.875), its pulse and the cathode's thermal
+emittance; the gun 50&deg; past its zero crossing; the gun's solenoids &times; 1.018 and the linac solenoids
+&times; 2.7; the charge 1.8&times; the ICT's on 2026-12-03. Refitted on 2026-12-18 with the charge and the spot's x and
+y free, it stays there: charge 0.99, spot x 1.00, y 1.04, 2.81 &sigma; rms.</p>
+<p>A smaller spot or a shorter pulse fits as well at the ICT's charge: every YAG1 step is near 1 nC, and the
+weak-solenoid ones are saturated, without backgrounds. Even at 1.8&times; the twin's waists in the SLZ and QDZ scans
+are 3&times; narrower than the data's (YAG3 0.4 against 1.1-1.3 mm), which the cathode's thermal emittance (to
+4&times;) does not explain. 2026-11-19's sizes did not fit with December's and are set aside. AWA has been asked for
+the laser's spot (its iris) and pulse on 2026-12-03, whether the ICT has been checked against another measurement, the
+solenoids' and the quads' field per ampere, and the LLRF calibration.</p>
 </main>
 </body>
 </html>

@@ -64,9 +64,8 @@ from awa_twin_apps import twin as awa_twin
 from awa_twin_apps import twin_process
 
 # the twin's image's bin [the shown image's pixels] by mode (`MODES`: the slow twin's macroparticles fill finer bins),
-# and Scott's rule's factor, which caps it for a small beam (`_bins()`: 3.5 sigma N^(-1/4) for 2-D normal data)
+# Scott's rule capping it for a small beam (`awa_twin.histogram_bin()`)
 BIN_PIXELS = {"quick": 2, "standard": 2, "slow": 1}
-BIN_SCOTT = 3.5
 # the twin a request runs if it does not say (`MODES`)
 DEFAULT_MODE = "quick"
 DEFAULT_PORT = 8070
@@ -691,18 +690,6 @@ def main():
     http.server.ThreadingHTTPServer(("0.0.0.0", a.port), Handler).serve_forever()
 
 
-def _bins(beam, pixel_mm: float, most: int) -> int:
-    """How many of the shown image's pixels (`pixel_mm`) a bin of the twin's image is a side: `most` (the mode's
-    `BIN_PIXELS`), but no more than Scott's rule for a histogram of 2-D normal data, `BIN_SCOTT` sigma N^(-1/4) (the
-    beam's smaller rms, its macroparticles), at least 1: on the shown pixels a few hundred macroparticles are speckle,
-    and Scott's bins alone are coarse."""
-    n = beam.x_mm.size
-    if n < 2:
-        return 1
-    s = min(float(beam.x_mm.std()), float(beam.y_mm.std()))
-    return max(1, min(most, int(round(BIN_SCOTT * s * n**-0.25 / pixel_mm))))
-
-
 def _carried(history: list, time: float) -> float | None:
     """The last value in `history` ([(time, value)], in order of time) before `time` (None where it was not known, a
     restoring scan's device with none before it), else None."""
@@ -989,7 +976,7 @@ def _result(
     """The step's measured image and numbers, the twin's with the step's currents, its run's `source` (the twin's laser
     offset and gun tilt knobs, `Viewer._source()`), the calibration's steering (`fit_values`' `steering`, added to every
     trim's), the `hinted` knobs in place of what it logged (`Viewer._hinted()`) and
-    `edits`, its image in bins of at most `bin_pixels` of the shown image's (`_bins()`), and the settings table, with
+    `edits`, its image in bins of at most `bin_pixels` of the shown image's (`awa_twin.histogram_bin()`), and the settings table, with
     the step's `time` (when it was saved, ISO, local) and `launch` (the launch group whose `source` it ran with,
     `hints.launch_group()`, None if its run's own)."""
     m = _image(d["steps"][index])
@@ -1049,8 +1036,8 @@ def _result(
         shown = _downsample(shown, k)
         o = offset or {"x": 0.0, "y": 0.0}
         # the twin's beam where it is on the screen (its position plus the screen's fitted offset), in bins of a whole
-        # number of the camera's (`_bins()`) over the same square, its first row the top (y up), as the camera's
-        b = _bins(beam, pixel * k, bin_pixels)
+        # number of the camera's (`awa_twin.histogram_bin()`) over the same square, its first row the top (y up), as the camera's
+        b = awa_twin.histogram_bin(beam, pixel * k, bin_pixels)
         ts = tuple(math.ceil(n / b) for n in shown.shape)
         modeled_image = numpy.flipud(
             awa_twin.render(beam, pixel * k * b, ts, (-o["x"], -o["y"]))
@@ -1070,8 +1057,8 @@ def _result(
     else:
         k = max(1, math.ceil(max(image.shape) / MAX_IMAGE_SIDE))
         shown = _downsample(image, k)
-        # the twin's, centered on its centroid like the measured window is on its beam, in bins of `_bins()`
-        b = _bins(beam, pixel * k, bin_pixels)
+        # the twin's, centered on its centroid like the measured window is on its beam, in bins of `awa_twin.histogram_bin()`
+        b = awa_twin.histogram_bin(beam, pixel * k, bin_pixels)
         ts = tuple(math.ceil(n / b) for n in shown.shape)
         modeled_image = awa_twin.render(
             beam,
@@ -1119,7 +1106,7 @@ def _result(
             "image": _normalized(modeled_image),
             "peak": float(modeled_image.max()),
             "extent_mm": twin_extent,
-            # the twin's histogram's bin [mm] (`_bins()`)
+            # the twin's histogram's bin [mm] (`awa_twin.histogram_bin()`)
             "bin_mm": pixel * k * b,
         },
         "profiles": profiles,

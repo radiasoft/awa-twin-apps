@@ -23,23 +23,21 @@ from awa_twin_apps.codes import beam, state as code_state
 # The codes in the report's order (its series order: their colors follow): name -> label.
 CODES = {
     "rftrack": "RF-Track (twin)",
+    "hybrid": "RF-Track→Cheetah",
     "opal": "OPAL",
     "impactt": "Impact-T",
-    "after_solenoids": "OPAL→Cheetah after solenoids",
-    "after_fieldmaps": "OPAL→Cheetah after field maps",
 }
-# The series colors, light and dark (the dataviz reference palette's first five slots, in order).
+# The series colors, light and dark (the dataviz reference palette's first four slots, in order).
 COLORS = (
     ("#2a78d6", "#3987e5"),
     ("#eb6834", "#d95926"),
     ("#1baf7a", "#199e70"),
     ("#eda100", "#c98500"),
-    ("#e87ba4", "#d55181"),
 )
 # The beam images' bins a side, and their half-width in rms sizes of the largest beam at the screen.
 IMAGE_BINS = 64
 IMAGE_RMS = 3.0
-# The beamline drawing's element colors by kind (recessive: the text tokens' greys and one accent).
+# The beamline drawing's element colors by kind (recessive: the text tokens' greys).
 KINDS = {
     "cavity": "cavity",
     "solenoid": "solenoid",
@@ -58,18 +56,17 @@ _TEMPLATE = """<!doctype html>
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
 <style>
 :root {{ color-scheme: light; --surface: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --ink-3: #8a8983; --grid: #e7e6e1;
-  --el: #b9b8b1; --accent: #6250d6; }}
+  --el: #b9b8b1; }}
 @media (prefers-color-scheme: dark) {{ :root:not([data-theme="light"]) {{ color-scheme: dark; --surface: #1a1a19;
-  --ink: #f0efec; --ink-2: #c3c2b7; --ink-3: #8f8e86; --grid: #33332f; --el: #5d5c57; --accent: #9085e9; }} }}
+  --ink: #f0efec; --ink-2: #c3c2b7; --ink-3: #8f8e86; --grid: #33332f; --el: #5d5c57; }} }}
 :root[data-theme="dark"] {{ color-scheme: dark; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --ink-3: #8f8e86;
-  --grid: #33332f; --el: #5d5c57; --accent: #9085e9; }}
+  --grid: #33332f; --el: #5d5c57; }}
 body {{ margin: 0; background: var(--surface); color: var(--ink); font: 15px/1.45 system-ui, sans-serif; }}
 main {{ max-width: 1100px; margin: 0 auto; padding: 16px; }}
 h1 {{ font-size: 22px; margin: 8px 0 4px; }} h2 {{ font-size: 17px; margin: 28px 0 8px; }}
 .muted, .notes {{ color: var(--ink-2); }} .notes li {{ margin: 2px 0; }}
 svg {{ width: 100%; height: auto; }} .axis {{ stroke: var(--ink-3); stroke-width: 1; }}
 .el {{ fill: var(--el); }} .el.screen {{ fill: var(--ink-2); }} .el.cavity {{ fill: var(--el); }}
-.handover {{ stroke: var(--accent); stroke-width: 2; stroke-dasharray: 4 3; }}
 .lbl {{ fill: var(--ink-2); font-size: 11px; }}
 .plot {{ width: 100%; height: 340px; }} .plot.short {{ height: 280px; }} .images {{ width: 100%; }}
 .tablewrap {{ overflow-x: auto; }} table {{ border-collapse: collapse; font-size: 14px; }}
@@ -96,8 +93,7 @@ momenta), drawn once from a fixed seed.</p>
 <div class="plot short" id="cathode"></div>
 
 <h2>Beamline</h2>
-<p class="muted">Cavities (tall), solenoids, quads, correctors and screens to scale; the dashed lines are where OPAL hands
-its beam to Cheetah.</p>
+<p class="muted">Cavities (tall), solenoids, quads, correctors and screens to scale.</p>
 {beamline}
 
 <h2>Beam size along z</h2>
@@ -261,19 +257,19 @@ def runs(state: dict, out: pathlib.Path, codes: list, rerun: list) -> dict:
             p.parent.mkdir(parents=True, exist_ok=True)
             if k == "rftrack":
                 r = rftrack.run(state, c)
+            elif k == "hybrid":
+                r = hybrid.run(state, c)
             elif k == "opal":
                 r = opal.run(state, c, out / "opal")
-            elif k == "impactt":
-                r = impactt.run(state, c, out / "impactt")
             else:
-                r = hybrid.run(state, c, out, k)
+                r = impactt.run(state, c, out / "impactt")
             beam.save(r, p)
         res[k] = r
     return res
 
 
 def _beamline(state: dict) -> str:
-    """The beamline as an SVG: the elements to scale along z, the screens named, the handovers marked."""
+    """The beamline as an SVG: the elements to scale along z, the screens named."""
     from awa_twin_apps import layout
 
     e = layout.elements(code_state.TWIN_DIR)
@@ -298,11 +294,6 @@ def _beamline(state: dict) -> str:
             s.append(
                 f'<text class="lbl" x="{a:.1f}" y="82" text-anchor="middle">{html.escape(x["name"])}</text>'
             )
-    for n, z in state["handover_m"].items():
-        s.append(
-            f'<line class="handover" x1="{_x(z):.1f}" y1="6" x2="{_x(z):.1f}" y2="66"/>'
-            f'<text class="lbl" x="{_x(z) + 3:.1f}" y="12">{html.escape(CODES[n].split(" ", 2)[-1])}</text>'
-        )
     return f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="The beamline from the cathode to YAG7">{"".join(s)}</svg>'
 
 

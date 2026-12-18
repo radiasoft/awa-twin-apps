@@ -6,7 +6,8 @@
 
 
 def test_default_dir():
-    """The store beside the data, `awa-data`'s `awa-preprocessed`; a store inside the data left out of its datasets"""
+    """The store beside the data, `awa-data`'s `awa-preprocessed`, its days' too; a store inside the data left out of
+    its datasets"""
     import pathlib
     import shutil
 
@@ -20,12 +21,44 @@ def test_default_dir():
     pkunit.pkeq(d / "awa-preprocessed", preprocess.default_dir(d / "awa-data"))
     pkunit.pkeq(d / "exp-preprocessed", preprocess.default_dir(d / "exp"))
     pkunit.pkeq(d / "data-preprocessed", preprocess.default_dir(d / "data"))
+    # a day's directory in a shared one shares its store
+    pkunit.pkeq(d / "awa-preprocessed", preprocess.default_dir(d / "awa-data" / "day1"))
     # a day's directory, `data`, in the shared one
     r = pathlib.Path(_write_run(w.join("awa-data").ensure(dir=True)))
     n = set(scans.datasets(d / "awa-data"))
-    # a day's store, made inside the shared directory, holding a copy of a run file
+    # a store inside the shared directory (`--out`, or a day's from before the days shared one), holding a copy of a run
+    # file
     shutil.copytree(r, d / "awa-data" / "data-preprocessed")
     pkunit.pkeq(n, set(scans.datasets(d / "awa-data")))
+
+
+def test_meaning():
+    """A file's comments, docstrings and layout are not in `implementation()`'s hash; its code and values are"""
+    import pathlib
+
+    from pykern import pkunit
+
+    from awa_twin_apps import preprocess
+
+    d = pathlib.Path(pkunit.empty_work_dir())
+
+    def _m(name, text):
+        p = d / name
+        p.write_text(text)
+        return preprocess._meaning(p, p.stat().st_mtime_ns + len(text))
+
+    a = _m("a.py", 'def f(x):\n    """f"""\n    return x + 1\n')
+    pkunit.pkeq(
+        a,
+        _m(
+            "b.py",
+            'def f(x):\n    """another"""\n    # a comment\n    return (x\n        + 1)\n',
+        ),
+    )
+    pkunit.pkok(a != _m("c.py", "def f(x):\n    return x + 2\n"), "a code change")
+    y = _m("a.yaml", "# hints\n2026-11-19:\n  a: 1  # one\n")
+    pkunit.pkeq(y, _m("b.yaml", "2026-11-19: {a: 1}\n"))
+    pkunit.pkok(y != _m("c.yaml", "2026-11-19: {a: 2}\n"), "a value change")
 
 
 def test_missing():
@@ -102,8 +135,10 @@ def test_store():
         "{}",
         v["position"],
     )
+    # the beam's frame is the camera's x, y (AWA's frame) with its small angle taken back: none for YAG2
     pkunit.pkok(
-        abs(v["position_mm"]["x"] - v["position"]["x"]) < 1e-6,
+        abs(v["position_mm"]["x"] - v["position"]["x"]) < 1e-6
+        and abs(v["position_mm"]["y"] - v["position"]["y"]) < 1e-6,
         "{} {}",
         v["position_mm"],
         v["position"],

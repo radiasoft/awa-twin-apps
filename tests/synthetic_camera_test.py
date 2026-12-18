@@ -89,9 +89,9 @@ def test_map():
     from awa_twin_apps import synthetic_camera
 
     c = synthetic_camera.camera(MD)
-    # x across the columns, y up (rows down)
+    # AWA's frame (`hints.yaml`: every camera -90): x along the stored frame's first axis, y along its second
     r, k = synthetic_camera.to_pixels(c, 1.0, 2.0)
-    pkunit.pkeq((300.0, 250.0), (float(r), float(k)))
+    pkunit.pkeq((330.0, 260.0), (float(r), float(k)))
     # a camera turned 90 degrees (`pv_map.CAMERA_ROTATIONS_DEG`, here YAG5's for the test) shows the beam's (x, y) as
     # (-y, x)
     from awa_twin_apps import pv_map
@@ -120,10 +120,11 @@ def test_map():
         x, y = numpy.array([0.3, -2.0, 5.0]), numpy.array([1.5, 0.2, -3.0])
         b = synthetic_camera.to_beam(e, *synthetic_camera.to_pixels(e, x, y))
         pkunit.pkok(numpy.allclose(b, (x, y)), "{}", b)
-        # the flip mirrors the beam's x, then the angle turns it counterclockwise: from 180 to 187 (-173) degrees
+        # the flip mirrors the beam's x, then the angle turns it counterclockwise and the camera's quarter turn (-90)
+        # back: from 180 to 187, then 97 degrees
         r, c = synthetic_camera.to_pixels(e, 1.0, 0.0)
         pkunit.pkok(
-            abs(numpy.degrees(numpy.arctan2(320.0 - r, c - 240.0)) + 173.0) < 1e-6,
+            abs(numpy.degrees(numpy.arctan2(320.0 - r, c - 240.0)) - 97.0) < 1e-6,
             "{} {}",
             r,
             c,

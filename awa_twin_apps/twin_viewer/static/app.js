@@ -336,7 +336,9 @@ function drawEdits() {
 function stepLabel(i, value) {
   const d = state.dataset;
   const v = value === undefined ? d.values[i] : value;
-  $("step-label").textContent = `${i + 1} of ${d.steps}: ${d.axis} = ${Number(Number(v).toPrecision(5))}`;
+  // POSIT: titles._axis() is "entry" for a run file that varies nothing: its value is the step's index, already shown
+  $("step-label").textContent = `${i + 1} of ${d.steps}`
+    + (d.axis === "entry" ? "" : `: ${d.axis} = ${Number(Number(v).toPrecision(5))}`);
 }
 
 // How often the page asks how far the twin's run has got [ms] (`/api/progress`).

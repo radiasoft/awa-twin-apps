@@ -1,41 +1,96 @@
 # What the AWA data has wrong or leaves out that its files do not say, each with its evidence. Read by hints.py.
 
-# Cameras installed turned: the degrees (a multiple of 90) the frame shows the beam's (x, y) turned by; (-y, x) for 90.
+# The twin's frame is AWA's (2026-12-18): its (x, y) is awa_tools' img[x, y] (the run files' frames as stored and read,
+# (640, 480): `scans._read_entry()`), drawn x across and y up as AWA's notebooks draw it (`imshow(img.T,
+# origin="lower")`). Before 2026-12-18 the twin's frame was this one turned 90 (its x AWA's y, its y AWA's -x); an
+# `evidence` written before then is in that frame unless it says otherwise (its x is AWA's y, its y AWA's -x).
+
+# Cameras by the degrees (a multiple of 90) a run file's frame, as stored, shows the beam's (x, y) turned by; (-y, x)
+# for 90. Every camera -90: the stored frame's first axis (640) is the beam's x, its second (480) the beam's y.
 cameras:
-  DYG5:
-    rotation_deg: 0
+  DYG1:
+    rotation_deg: -90
     evidence: >-
-      Upright (2026-12-07; 180 from 2026-11-26, by eye against the twin's image): every zone 1 trim the 2026-12-03 data
-      scans on both DYG4 and DYG5 moves the beam the same way on both upright (DT2 y +16.2 and +21.6 mm/A, DT3 x -10.8
-      and -16.7, DT4 x -8.7 and -15.0, y +8.6 and +16.1, DT5 y +7.2 and +15.1), turned 180 the other way on DYG5, with
-      nothing between (the quads near 0) to turn it; AWA (2026-12-03): every camera is upright, the screen coming in
-      from the top; the holder's light said upright too. The 2026-11-19 data scanned no zone 1 trim on DYG5.
+      AWA's view (2026-12-18), every camera alike: AWA watched each screen come in from the top of its frame (its run
+      notes of 2026-12-03), along the 480 axis; the holder's actuator rail, vertical beside the screen
+      (Camera-And-Yag-Setup-explained.pdf page 3, seen there through one mirror, by the camera through two, so on the
+      other side), is the long strip beside the YAG along the 480 axis (DYG2's lit frame, awa_tools' notebook 02);
+      EYG1's energy moves the beam along the 640 axis (the 2026-12-03 K2 phase scans: 60-77 px against 2-10), AWA's x,
+      which AWA phases on (its Cavity_Phasing notebook), the EEX dipole bending horizontally. Then zone 1's trims kick
+      the plane their names do not (`trims`). Before: 0 (DYG5's evidence of 2026-12-07, 0 against 180, still holds).
+  DYG2:
+    rotation_deg: -90
+    evidence: As DYG1.
+  DYG3:
+    rotation_deg: -90
+    evidence: As DYG1.
+  DYG4:
+    rotation_deg: -90
+    evidence: As DYG1.
+  DYG5:
+    rotation_deg: -90
+    evidence: >-
+      As DYG1. Not turned 180 (2026-12-07; 180 from 2026-11-26, by eye against the twin's image): every zone 1 trim the
+      2026-12-03 data scans on both DYG4 and DYG5 moves the beam the same way on both (in the frame before: DT2 y +16.2
+      and +21.6 mm/A, DT3 x -10.8 and -16.7, DT4 x -8.7 and -15.0, y +8.6 and +16.1, DT5 y +7.2 and +15.1), with
+      nothing between (the quads near 0) to turn it.
+  DYG6:
+    rotation_deg: -90
+    evidence: As DYG1.
   EYG1:
     rotation_deg: -90
     evidence: >-
-      The twin bends a beam of more momentum to more negative x; the beam on EYG1 is highest in y at K2's crest (the K2
-      scan), so the camera's y is the twin's -x. The sign of its x: the K2 scan fitted through the bend (2026-11-29,
-      the EEX dipole tied to the crest beam) fits its 79 steps to 0.57 mm rms in the bend
-      plane with the camera's x (turned back) as the twin's, and needs K2's voltage below zero (-0.23) the other way.
+      As DYG1; in the frame before, the one camera turned (-90). The twin bends a beam of more momentum to more negative
+      x; the beam on EYG1 is furthest along the 640 axis at K2's crest (the K2 scan): the camera's x is the twin's. The
+      sign: the K2 scan fitted through the bend (2026-11-29, the EEX dipole tied to the crest beam) fits its 79 steps to
+      0.57 mm rms in the bend plane, and needs K2's voltage below zero (-0.23) the other way.
 
-# Trims whose PV names the other plane, or kick the other way: the twin's corrector knob each one drives.
+# Trims whose PV names the other plane: the twin's corrector knob each one drives (the rest drive their names').
+#
+# Zone 1's (XCZ/YCZ1001-1006) and DT9's, DT10's and DT12's (XCZ/YCZ2003-2005), 2026-12-18: an XCZ moves the beam along
+# y, a YCZ along x. The 2026-12-03 centering (camera px per A, fitted to both trims' readbacks): DYG2 YCZ1003 -29.5
+# along x and +0.2 along y, XCZ1003 +2.7 along x and -27.4 along y; DYG1, DYG3 and DYG4 alike, mixed by the solenoids
+# between. On DYG5 (2026-12-03) XCZ2003-2005 move the beam along y, YCZ2003-2005 along x (in the frame before, straight:
+# DT9 x +9.8 mm/A, y +9.9; DT10 x +9.5, y +9.6; DT12 x -1.7, y -1.5). DT7 (XCZ/YCZ2001) and DT8 (2002) move it along
+# their names' planes (on DYG5, 16.9 and 13.7 mm/A, DT7 also on DYG4); in the frame before they were the swapped ones.
+# ET2 (2006) has no data: its names'. AWA: to confirm (a coil's wiring or the names).
 trims:
-  XCZ2001:
-    twin: DT7_strength_y
-    evidence: >-
-      2026-12-03: on DYG5 the beam moves along y with XCZ2001's setpoint (16.9 mm/A) and along x with YCZ2001's (16.6);
-      on DYG4, 0.25 m past DT7, the same way (0.65, 0.60); nothing between DT7 and YAG5 turns the beam. As DT8's.
-  YCZ2001:
-    twin: DT7_strength_x
-    evidence: As XCZ2001.
-  XCZ2002:
-    twin: DT8_strength_y
-    evidence: >-
-      On DYG5 the beam moves along the frame's y with XCZ2002's setpoint (2026-11-19, 2026-12-03: 13.7 mm/A, and x with
-      YCZ2002's, 13.4); nothing between DT8 and YAG5 turns the beam (zone 2 has no solenoid, the quads were off).
-  YCZ2002:
-    twin: DT8_strength_x
-    evidence: As XCZ2002.
+  XCZ1001:
+    twin: DT1_strength_y
+  YCZ1001:
+    twin: DT1_strength_x
+  XCZ1002:
+    twin: DT2_strength_y
+  YCZ1002:
+    twin: DT2_strength_x
+  XCZ1003:
+    twin: DT3_strength_y
+  YCZ1003:
+    twin: DT3_strength_x
+  XCZ1004:
+    twin: DT4_strength_y
+  YCZ1004:
+    twin: DT4_strength_x
+  XCZ1005:
+    twin: DT5_strength_y
+  YCZ1005:
+    twin: DT5_strength_x
+  XCZ1006:
+    twin: DT6_strength_y
+  YCZ1006:
+    twin: DT6_strength_x
+  XCZ2003:
+    twin: DT9_strength_y
+  YCZ2003:
+    twin: DT9_strength_x
+  XCZ2004:
+    twin: DT10_strength_y
+  YCZ2004:
+    twin: DT10_strength_x
+  XCZ2005:
+    twin: DT12_strength_y
+  YCZ2005:
+    twin: DT12_strength_x
 
 # The trims' types (awa_tools' YAML: zone 1's XCZ/YCZ 1001-1006 are short_trim, zone 2's 2001-2006 long_trim), by the
 # twin's corrector, each type's kick per ampere [T mm/A] where it is known (a fit's prior and start; a long trim's is
@@ -59,55 +114,65 @@ trim_types:
     t_mm_per_a: null
     length_m: 0.085852
 
-# Trim planes that kick the other way from the twin's convention (a coil's polarity or its wiring, or a camera's
-# mirror): the sign of the twin knob's kick per ampere. Fitted, not confirmed by AWA.
+# Trim planes that kick the other way from the twin's convention (a positive knob moves the beam to -x and to +y): the
+# sign of the twin knob's kick per ampere, by a coil's polarity or wiring. Fitted, not confirmed by AWA.
+#
+# 2026-12-18, in AWA's frame: a knob of the frame before is this one's (x, y) -> (y, -x), so the frame before's sign of
+# its x knob is the y knob's negated, of its y knob the x knob's. The frame before's evidence: DT2's x (-1): XCZ1002
+# moves the beam the other way from XCZ1001 on DYG1, DYG2 and DYG3 (5.2, 10.7, 12.0 mm/A against -13.7, -19.2, -19.6),
+# nothing between them turning the beam; the trims' fit with each gain free, -0.211 +- 0.008 T mm/A, DT2's y +0.261 +-
+# 0.008 (2026-12-07). DT6's x and y (-1): the trims' fit of 2026-11-29 (247 steps), -0.31 +- 0.08 T mm/A with ten gains
+# free, -0.30 +- 0.08 in y too, from the two DYG4 centering runs alone (8 steps, 0.5 A). Zone 2's on DYG5 (2026-12-03,
+# mm/A, the frame before's x and y and its sign): DT7 x -16.6 (+1), y +16.9 (+1); DT8 x -13.4 (+1), y -13.7 (-1); DT9 x
+# +9.8 (-1), y +9.9 (+1); DT10 x +9.5 (-1), y +9.6 (+1); DT12 x -1.7 (+1), y -1.5 (-1). AWA: DT2's a coil's polarity.
 trim_signs:
-  DT2_strength_x:
+  DT1_strength_y:
     sign: -1
-    evidence: >-
-      2026-12-03 (DT2 first scanned): XCZ1002 moves the beam +x on DYG1, DYG2 and DYG3 (5.2, 10.7, 12.0 mm/A) where
-      XCZ1001 (DT1) moves it -x (-13.7, -19.2, -19.6), nothing between them turning the beam; the trims' fit with each
-      gain free, a launch per run: -0.211 +- 0.008 T mm/A, DT2's y +0.261 +- 0.008 (2026-12-07). AWA: a coil's polarity.
+  DT3_strength_y:
+    sign: -1
+  DT4_strength_y:
+    sign: -1
+  DT5_strength_y:
+    sign: -1
   DT6_strength_x:
     sign: -1
-    evidence: >-
-      The trims' fit of 2026-11-29 (fitting/calibrate.py, 247 steps): -0.31 +- 0.08 T mm/A with ten gains free;
-      with one factor per trim type, DT6's y freed, -0.30 +- 0.08 in y too: the size of a short trim, reversed in both
-      planes. From the two DYG4 centering runs alone (8 steps, 0.5 A of range): to be confirmed by AWA.
-  DT6_strength_y:
+  DT7_strength_y:
     sign: -1
-    evidence: As DT6_strength_x.
-  # Zone 2's (2026-12-07, DYG5 upright): the sign of the beam's motion on DYG5 per ampere of the 2026-12-03 scans
-  # (from the camera, upright, past nothing that turns the beam) against the twin's convention, a positive knob
-  # moving the beam to -x and to +y as zone 1's trims do (DT1 on DYG2, DT2 and DT3 on DYG4); DT7's and DT8's planes
-  # swapped (`trims`). The beam's mm/A on DYG5 and the sign: DT7 x -16.6 (+1), y +16.9 (+1); DT8 x -13.4 (+1), y
-  # -13.7 (-1); DT9 x +9.8 (-1), y +9.9 (+1); DT10 x +9.5 (-1), y +9.6 (+1); DT12 x -1.7 (+1), y -1.5 (-1). Before
-  # (DYG5 turned 180, 2026-11-26 to 12-07): DT8 x -1, y +1. To be confirmed by the trims' fit with each gain free,
-  # and AWA.
+  DT8_strength_x:
+    sign: -1
   DT8_strength_y:
     sign: -1
-    evidence: See above (zone 2's).
-  DT9_strength_x:
+  DT12_strength_x:
     sign: -1
-    evidence: See above (zone 2's).
-  DT10_strength_x:
-    sign: -1
-    evidence: See above (zone 2's).
   DT12_strength_y:
     sign: -1
-    evidence: See above (zone 2's).
 
-# Quads that focus the other way from the twin's convention (a coil's polarity or wiring): the sign of the twin's K1 per
-# unit of the readback, by the twin's quad. Fitted, not confirmed by AWA.
+# Quads that focus the other way from the twin's convention (a positive K1 focusing x): the sign of the twin's K1 per
+# unit of the readback, by the twin's quad. Fitted, not confirmed by AWA. In AWA's frame (2026-12-18) every quad's K1 is
+# the frame before's negated (a quad focusing the frame before's x focuses AWA's y): DQ2 was its one quad reversed,
+# so in AWA's frame DQ2 is the one as logged. The frame before's evidence: 2026-12-03's quad scans on DYG5 (K1 -3.3 to +3.3,
+# the quick twin, calibration 18): DQ2 alone moves the beam the other way from the twin's in both planes, where DQ1, DQ3
+# and DQ4-DQ7 move it as the twin does (55-85% of it); the quads' offsets fitted with DQ2 as logged came out alternating
+# (DQ1 -5, DQ2 +6, DQ3 -4 mm). DQ8-DQ10 have no data: as DQ1's. AWA: their polarity.
 quad_signs:
-  DQ2:
+  DQ1:
     sign: -1
-    evidence: >-
-      2026-12-03's quad scans on DYG5 (K1 -3.3 to +3.3, the beam on the screen, against the quick twin, calibration
-      18): DQ2 alone moves the beam the other way from the twin's in both planes (x +4.0 mm against -11.0, y -16.9
-      against +1.9), where DQ1, DQ3 and DQ4-DQ7 move it in x as the twin does (55-85% of it); DQ1's and DQ3's y the
-      same way as the twin's, DQ2's the other. The quads' offsets fitted with DQ2 as logged came out alternating in y
-      (DQ1 -5, DQ2 +6, DQ3 -4 mm): a sign taken for offsets (2026-12-08). AWA: its polarity.
+  DQ3:
+    sign: -1
+  DQ4:
+    sign: -1
+  DQ5:
+    sign: -1
+  DQ6:
+    sign: -1
+  DQ7:
+    sign: -1
+  DQ8:
+    sign: -1
+  DQ9:
+    sign: -1
+  DQ10:
+    sign: -1
 
 # Trims whose steady steering the trims' calibration holds at 0 (`fitting/calibrate.py`'s --hold-steering default):
 # the data cannot tell it from its neighbours' and the source's.
@@ -273,8 +338,10 @@ laser_spot:
   scale_x: 1.0
   scale_y: 1.0
   thin: 0.0
-  thin_deg: 149.5
+  thin_deg: 239.5
   evidence: >-
+    In AWA's frame (2026-12-18) shape D is scale_x 1.081, scale_y 0.971, thin_deg 239.5 (the frame before's below,
+    turned 90).
     Round (2026-12-03): the round spot fits the beam's sizes best, 0.59-0.62 sigma against shape D's 1.22 (below), so
     the twin is back on it; shape D is the knobs at scale_x 0.971, scale_y 1.081, thin 0.199, thin_deg 149.5 (the twin
     viewer's edits). Shape D (2026-12-03): the beans the cameras show (YAG1's dense top and tail below, YAG5's dense bottom spreading up)

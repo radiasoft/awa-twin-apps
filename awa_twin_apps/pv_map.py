@@ -100,7 +100,7 @@ RUN_SCREENS = {
 }
 # POSIT: after `RUN_SCREENS`, which it maps the hints' cameras by.
 # The twin's screens whose camera is turned, by the degrees it is turned (a multiple of 90; `hints.yaml` `cameras`,
-# with the evidence: EYG1 -90; DYG5 0, upright): its frames show the beam's (x, y) turned by that, (-y, x) for 90. The data
+# with the evidence: every camera -90, AWA's frame, since 2026-12-18): its frames show the beam's (x, y) turned by that, (-y, x) for 90. The data
 # viewers show the camera's view; the twin viewer and the fits turn it back.
 CAMERA_ROTATIONS_DEG = {
     RUN_SCREENS[k]: v["rotation_deg"] for k, v in hints.load()["cameras"].items()

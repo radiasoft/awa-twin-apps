@@ -1,7 +1,7 @@
-"""Run zone1_<source>.in (make_zone1.py) in a directory of its own with some of its REAL parameters replaced.
+"""Run zone1.in (make_zone1.py) in a directory of its own with some of its REAL parameters replaced.
 
-Usage: python run_zone1.py SOURCE DIR [NAME=VALUE...] [dist=FLATTOP] [cathode=FILE] [--np N]
-  e.g. python run_zone1.py rftrack /tmp/z1 charge_C=1e-9 spot_m=2e-3 k2_lag_deg=-60 --np 14
+Usage: python run_zone1.py DIR [NAME=VALUE...] [dist=FLATTOP] [cathode=FILE] [--np N]
+  e.g. python run_zone1.py /tmp/z1 charge_C=1e-9 spot_m=2e-3 k2_lag_deg=-60 --np 14
 `dist` is the laser's distribution TYPE (GAUSS in the file; FLATTOP: spot_m is its radius). `cathode` is a cathode file
 (awa_twin_apps.laser's) for the laser in place of `Dist`'s: its particles, emitted at their times with their momenta
 (OPAL's FROMFILE), as many as it has (`n_particles`), at its charge unless `charge_C` is given.
@@ -18,14 +18,14 @@ CATHODE_TXT = "cathode.txt"
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
-def lattice(source: str, values: dict) -> str:
-    """zone1_<source>.in with the REAL parameters of `values` replaced (and the laser's TYPE, `dist`, or `Dist` read
+def lattice(values: dict) -> str:
+    """zone1.in with the REAL parameters of `values` replaced (and the laser's TYPE, `dist`, or `Dist` read
     from `CATHODE_TXT` if `cathode` is true)
 
     Raises:
         KeyError: a name of `values` is not a parameter of the file
     """
-    t = open(os.path.join(HERE, f"zone1_{source}.in")).read()
+    t = open(os.path.join(HERE, "zone1.in")).read()
     v = dict(values)
     d = v.pop("dist", None)
     if v.pop("cathode", None):
@@ -37,7 +37,7 @@ def lattice(source: str, values: dict) -> str:
             flags=re.M | re.S,
         )
         if n != 1:
-            raise KeyError(f"no Dist in zone1_{source}.in")
+            raise KeyError(f"no Dist in zone1.in")
     if d:
         t, n = re.subn(
             r"^Dist: DISTRIBUTION, TYPE = \w+,",
@@ -46,17 +46,17 @@ def lattice(source: str, values: dict) -> str:
             flags=re.M,
         )
         if n != 1:
-            raise KeyError(f"no Dist in zone1_{source}.in")
+            raise KeyError(f"no Dist in zone1.in")
     for k, x in v.items():
         t, n = re.subn(
             rf"^REAL {re.escape(k)} = [^;]*;", f"REAL {k} = {x};", t, flags=re.M | re.I
         )
         if n != 1:
-            raise KeyError(f"no parameter {k} in zone1_{source}.in")
+            raise KeyError(f"no parameter {k} in zone1.in")
     return t
 
 
-def run(source: str, out: str, values: dict, np: int = 1) -> str:
+def run(out: str, values: dict, np: int = 1) -> str:
     """Run the lattice in `out` (made if need be); returns `out`
 
     Raises:
@@ -76,7 +76,7 @@ def run(source: str, out: str, values: dict, np: int = 1) -> str:
         if not os.path.exists(p):
             os.symlink(os.path.join(HERE, d), p)
     with open(os.path.join(out, "z1.in"), "w") as o:
-        o.write(lattice(source, v))
+        o.write(lattice(v))
     c = ["opal", "z1.in"] if np <= 1 else ["mpirun", "-np", str(np), "opal", "z1.in"]
     with open(os.path.join(out, "opal.log"), "w") as o:
         subprocess.run(c, cwd=out, stdout=o, stderr=subprocess.STDOUT, check=True)
@@ -90,4 +90,4 @@ if __name__ == "__main__":
         i = a.index("--np")
         n = int(a[i + 1])
         del a[i : i + 2]
-    run(a[0], a[1], dict(x.split("=", 1) for x in a[2:]), n)
+    run(a[0], dict(x.split("=", 1) for x in a[1:]), n)

@@ -1,5 +1,5 @@
-"""OPAL: zone 1 (the cathode to YAG4) at RF-Track's positions (`lattices/opal/zone1_rftrack.in`, `make_zone1.py`),
-from the cathode file, with monitors at the screens and at the hybrids' handovers (`state["handover_m"]`).
+"""OPAL: zone 1 (the cathode to YAG4) at RF-Track's positions (`lattices/opal/zone1.in`, `make_zone1.py`),
+from the cathode file, with monitors at the screens.
 
 :copyright: Copyright (c) 2026 RadiaSoft LLC.  All Rights Reserved.
 :license: http://www.apache.org/licenses/LICENSE-2.0.html
@@ -26,13 +26,6 @@ SOLENOIDS = {
     "SolL2": "i_sl2",
     "SolL4": "i_sl4",
 }
-# The OPAL lattice's positions.
-SOURCE = "rftrack"
-
-
-def handover(out: pathlib.Path, name: str) -> beam.Particles:
-    """The beam at the handover monitor `name` (of `state["handover_m"]`) of the run in `out`."""
-    return read_monitor(pathlib.Path(out) / f"{name}.h5")
 
 
 def read_monitor(path: pathlib.Path) -> beam.Particles:
@@ -50,30 +43,9 @@ def run(state: dict, cathode, out, ranks: int = 14) -> beam.Result:
     Raises:
         subprocess.CalledProcessError: OPAL failed (`out`/opal.log says why)
     """
-    run_zone1 = _run_zone1()
     t0 = time.time()
     out = pathlib.Path(out)
-    lattice = run_zone1.lattice
-
-    def _with_handovers(source, values):
-        t = lattice(source, values)
-        h = state["handover_m"]
-        m = "".join(
-            f'{n}: MONITOR, ORIGIN = {{0, 0, {z}}}, OUTFN = "{n}.h5";\n'
-            for n, z in h.items()
-        )
-        t = t.replace("YAG1: MONITOR", m + "YAG1: MONITOR", 1)
-        return t.replace(
-            "Z1: Line = (GUN, SolBF, SolM, ",
-            f"Z1: Line = (GUN, SolBF, SolM, {', '.join(h)}, ",
-            1,
-        )
-
-    run_zone1.lattice = _with_handovers
-    try:
-        run_zone1.run(SOURCE, str(out), values(state, cathode), np=ranks)
-    finally:
-        run_zone1.lattice = lattice
+    _run_zone1().run(str(out), values(state, cathode), np=ranks)
     s = {n: read_monitor(out / f"{n}.h5") for n in SCREENS if n in state["screens"]}
     g = state["grid"]
     return beam.Result(
@@ -91,6 +63,7 @@ def values(state: dict, cathode) -> dict:
         gun_lag_deg=state["lags_deg"].get("Gun", 0.0),
         k2_lag_deg=state["lags_deg"].get("K2", 0.0),
         k3_lag_deg=state["lags_deg"].get("K3", 0.0),
+        k4_lag_deg=state["lags_deg"].get("K4", 0.0),
         mx=state["grid"][0],
         mt=state["grid"][1],
         cathode=str(cathode),

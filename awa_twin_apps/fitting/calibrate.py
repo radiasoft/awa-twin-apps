@@ -54,7 +54,7 @@ import time
 import numpy
 import torch
 
-from awa_twin_apps import hints, pv_map
+from awa_twin_apps import fit as awa_fit, hints, pv_map
 from awa_twin_apps.fitting import source as fit_source, steps as fit_steps, trims
 
 # The priors' widths: a gain's, relative to its type's; an offset's [mm], how
@@ -280,6 +280,8 @@ def main():
         json.dumps(
             {
                 "kind": "trims",
+                # its x and y the twin's, AWA's (`fit.load()` turns a file without it)
+                "frame": awa_fit.FRAME,
                 "made": datetime.datetime.now().isoformat(timespec="seconds"),
                 "data": [str(d.resolve()) for d in o.data],
                 "model": f"fitting.trims.TrimModel from {trims.HANDOVER}, the launch from the source"

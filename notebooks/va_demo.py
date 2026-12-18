@@ -1,7 +1,12 @@
-"""Helpers for the virtual accelerator's demo notebooks: start `awa-virtual-accelerator` on a port of its own, point
-this process's Channel Access client at it, and hold awa_tools' frame reads until they show the twin's beam.
+"""Helpers for the virtual accelerator's demo notebooks: start `awa-virtual-accelerator` on a port of its own (to this
+host only, or with `all_interfaces` to other machines too), point this process's Channel Access client at it, and hold
+awa_tools' frame reads until they show the twin's beam.
 
-Import this before `epics` or awa_tools: pyepics reads the client's settings (`EPICS_CA_*`) when it first starts.
+Import this before `epics` or awa_tools: pyepics reads the client's settings (`EPICS_CA_*`) when it first starts. Each
+setting already in the environment is kept, the rest are this host's virtual accelerator's (`_CLIENT`), and the import
+prints them: for a virtual accelerator on another machine, export (or set in `os.environ` before the import) its
+address, `EPICS_CA_ADDR_LIST`, and its port, `EPICS_CA_SERVER_PORT` (5064, Channel Access's default, unless it was
+started with `EPICS_CAS_SERVER_PORT`), and start none here.
 
 The notebooks run in awa_tools' environment (`uv sync --extra tutorials` in an awa_tools checkout); the virtual
 accelerator runs in awa_twin_apps' own, as a separate process (`AWA_VA_COMMAND`, else `awa-virtual-accelerator` on
@@ -24,8 +29,6 @@ import numpy
 
 # room for a frame (awa_twin_apps.va.ioc.MAX_ARRAY_BYTES)
 MAX_ARRAY_BYTES = "10000000"
-# the virtual accelerator's Channel Access port: not the machine's (5064), so a client here reaches only it
-PORT = int(os.environ.get("AWA_VA_PORT", "5084"))
 # the starting states the notebooks use, steps of 2026-12-03's data written as state files (`awa-virtual-accelerator
 # DATA --run RUN --write-state`; each file's first lines name its step), so the notebooks need no data
 STATES = pathlib.Path(__file__).resolve().parent / "states"
@@ -39,27 +42,50 @@ TWIN_PVS = {
     "y_mm": "TWIN:BEAM:Y_MM",
 }
 
+# the Channel Access client's settings where the environment has none: this host's virtual accelerator, on a port of its
+# own (`AWA_VA_PORT`; not the machine's, 5064, so a client here reaches only it)
 _CLIENT = {
     "EPICS_CA_ADDR_LIST": "127.0.0.1",
     "EPICS_CA_AUTO_ADDR_LIST": "NO",
     "EPICS_CA_MAX_ARRAY_BYTES": MAX_ARRAY_BYTES,
-    "EPICS_CA_SERVER_PORT": str(PORT),
+    "EPICS_CA_SERVER_PORT": os.environ.get("AWA_VA_PORT", "5084"),
 }
 
 # when a magnet was last written (`wait_for_twin()`)
 _WRITTEN = {"time": 0.0}
 
-os.environ.update(_CLIENT)
+# set and not empty: kept
+_EXPORTED = [k for k in _CLIENT if os.environ.get(k)]
+for k, v in _CLIENT.items():
+    if k not in _EXPORTED:
+        os.environ[k] = v
+print(
+    "Channel Access client: "
+    + ", ".join(
+        f"{k}={os.environ[k]}" + (" (exported)" if k in _EXPORTED else "")
+        for k in _CLIENT
+    )
+)
+# the port the client reaches, and `VirtualAccelerator` serves on
+PORT = int(os.environ["EPICS_CA_SERVER_PORT"])
 
 
 class VirtualAccelerator:
     """`awa-virtual-accelerator` started from the state file `state` (`--state`: a name in `STATES`, or a path; None,
     the twin's design), with `config` (its `--config`: the starting magnets' overrides `{"start": {"magnets": {device:
-    A}}}`, elements' `misalignments`, ...), serving on `PORT` to this host only. Its log is `log`. Stop it with
+    A}}}`, elements' `misalignments`, ...), serving on `PORT`: over Channel Access to this host only, or, with
+    `all_interfaces`, over Channel Access and pvAccess (at its own ports, 5075-5076) on every network interface, for
+    clients on other machines too (theirs pointed at this one: `EPICS_CA_ADDR_LIST=<its address>`, `EPICS_CA_SERVER_PORT=PORT`,
+    `EPICS_CA_MAX_ARRAY_BYTES`; the firewall letting `PORT`, UDP and TCP, through). Its log is `log`. Stop it with
     `stop()`, or use it in a `with`.
     """
 
-    def __init__(self, state=None, config=None, timeout=600):
+    def __init__(self, state=None, config=None, timeout=600, all_interfaces=False):
+        if "EPICS_CA_ADDR_LIST" in _EXPORTED:
+            raise RuntimeError(
+                "EPICS_CA_ADDR_LIST was exported (the client points at a virtual accelerator elsewhere):"
+                + " use that one, or unset it and restart the kernel to start one here"
+            )
         if _listening(PORT):
             raise RuntimeError(
                 f"port {PORT} is in use: stop the virtual accelerator there first"
@@ -67,6 +93,12 @@ class VirtualAccelerator:
         d = pathlib.Path(tempfile.mkdtemp(prefix="awa-va-"))
         self.log = d / "va.log"
         a = [_command()]
+        e = {**os.environ, "EPICS_CAS_SERVER_PORT": str(PORT)}
+        if all_interfaces:
+            e.pop("EPICS_CAS_INTF_ADDR_LIST", None)
+        else:
+            e["EPICS_CAS_INTF_ADDR_LIST"] = "127.0.0.1"
+            a += ["--protocol", "ca"]
         if state is not None:
             s = STATES / f"{state}.yaml"
             a += ["--state", str(s if s.exists() else pathlib.Path(state))]
@@ -81,11 +113,7 @@ class VirtualAccelerator:
                 a,
                 stdout=f,
                 stderr=subprocess.STDOUT,
-                env={
-                    **os.environ,
-                    "EPICS_CAS_INTF_ADDR_LIST": "127.0.0.1",
-                    "EPICS_CAS_SERVER_PORT": str(PORT),
-                },
+                env=e,
             )
         t = time.time() + timeout
         while "serving" not in self.log.read_text():
@@ -97,7 +125,11 @@ class VirtualAccelerator:
                     f"the virtual accelerator did not start in {timeout} s:\n{self.tail()}"
                 )
             time.sleep(1)
-        print(f"serving on port {PORT}; {self.lines('calibration')}")
+        print(
+            f"serving on port {PORT}"
+            + (f" on every interface ({_addresses()})" if all_interfaces else "")
+            + f"; {self.lines('calibration')}"
+        )
 
     def __enter__(self):
         return self
@@ -198,7 +230,7 @@ def processor(screen, background=None):
 
 def show(screen, background=None, ax=None, title=None):
     """A frame of `screen` with the YAG's edge (red), its centre (white x) and the beam's measured centroid (cyan +);
-    the title has the twin's own beam (`beam_mm()`, the twin's axes, not the camera's).
+    the title has the twin's own beam (`beam_mm()`, in mm from the YAG's centre, as the centroid).
     """
     import matplotlib.patches
     import matplotlib.pyplot
@@ -206,8 +238,9 @@ def show(screen, background=None, ax=None, title=None):
     if ax is None:
         _, ax = matplotlib.pyplot.subplots(figsize=(5, 4))
     c, r = measure(screen, background)
-    # POSIT: awa_tools' images are [x, y] (AWAScreen.image), as its centroids and the YAG's centre
-    ax.imshow(r.raw_images[0].T, cmap="viridis")
+    # POSIT: awa_tools' images are [x, y] (AWAScreen.image), as its centroids and the YAG's centre; drawn x across and
+    # y up, as AWA's notebooks draw them
+    ax.imshow(r.raw_images[0].T, cmap="viridis", origin="lower")
     ax.add_patch(
         matplotlib.patches.Circle(screen.center, screen.radius, color="r", fill=False)
     )
@@ -268,6 +301,24 @@ def wait_for_twin():
     _read_image.waits_for_twin = True
     screen.AWAScreen._read_image = _read_image
     magnet.AWAMagnet.set_bctrl_with_validation = _set_bctrl_with_validation
+
+
+def _addresses():
+    """This host's addresses, for a client elsewhere to point at."""
+    try:
+        return ", ".join(
+            sorted(
+                {
+                    a[4][0]
+                    for a in socket.getaddrinfo(
+                        socket.gethostname(), None, socket.AF_INET
+                    )
+                    if not a[4][0].startswith("127.")
+                }
+            )
+        )
+    except OSError:
+        return "this host's address"
 
 
 def _command():

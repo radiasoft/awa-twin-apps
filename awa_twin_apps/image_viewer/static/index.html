@@ -44,32 +44,12 @@
             <button type="button" data-v="raw" title="the camera's frames as saved: the mean of the shots, or one shot">raw</button>
             <button type="button" data-v="processed" title="the image as processed by awa_tools, saved in the file">processed</button>
             <button type="button" data-v="background" title="the file's own background">background</button>
-            <button type="button" data-v="clean" title="the mean of the shots, background removed and smoothed; the beam is found here">clean</button>
-            <button type="button" data-v="improved" title="the good shots shifted to one position and averaged, with the Gaussian fit">improved</button>
-            <button type="button" data-v="fit" title="the image the beam's position and trust are measured on, as awa-preprocess measures them: the improved stack, the file's background where it is free of the beam (else the frame's level), hot and dead pixels fixed, the camera's pixels at full resolution; nothing on the page changes it">fit</button>
-          </div>
-        </div>
-        <div class="field" id="frame-field">Frame
-          <div id="frame" class="seg" role="group" aria-label="The frame the improved image is drawn in">
-            <button type="button" data-v="camera" title="the camera's pixels, as it sees the screen">camera</button>
-            <button type="button" data-v="beam" title="the beam's frame, x across and y up in mm: the camera's quarter turn and fitted angle taken back (resampled for the eye; the fit is on the camera's pixels)">beam</button>
+            <button type="button" data-v="trims" title="the stack the trims' fits take the beam's position and trust from">fit trims</button>
+            <button type="button" data-v="sizes" title="the stack the size fits use, as awa-preprocess keeps it (run files only)">fit sizes</button>
           </div>
         </div>
         <p class="muted" id="view-help"></p>
-        <div class="field">Background
-          <div id="bg" class="seg" role="group" aria-label="Background of the clean image">
-            <button type="button" data-v="auto" title="the file's background if it has no beam in it, else the block median">auto</button>
-            <button type="button" data-v="away" title="each pixel's median over the dataset's frames whose beam was away from it: the light that stays while the beam moves (needs the beam to move)">beam-away median</button>
-            <button type="button" data-v="block" title="the median of blocks of the frame itself">block median</button>
-            <button type="button" data-v="dataset" title="the median of the dataset's frames (needs the beam to move)">dataset median</button>
-            <button type="button" data-v="file" title="the file's own background, as it is">file's</button>
-            <button type="button" data-v="none" title="only the frame's median level taken off">none</button>
-          </div>
-          <span class="muted" id="bg-note"></span>
-        </div>
-        <label class="check"><input id="pixels" type="checkbox" checked> fix hot/dead pixels</label>
         <label class="check"><input id="mask" type="checkbox" checked> mask outside the screen</label>
-        <label class="check" title="for the eye only: the fits, sizes and every number use the image as it is, below 0 too (noise about a background that is taken off)"><input id="clip" type="checkbox"> clip at 0 (display)</label>
         <label class="check" title="the raw frame at the camera's resolution, not block-averaged for the page: the frame grabbers' interlacing (every other line dark) shows"><input id="full" type="checkbox"> interlaced (full resolution)</label>
         <div id="shot-controls" style="visibility: hidden">
           <div id="shot-chips" class="chips" role="group" aria-label="Shots of the step"></div>

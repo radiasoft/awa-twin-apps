@@ -12,9 +12,10 @@ The starting state is one of three (`main()`), each with the configuration's `st
   design charge (`design()`), and no calibration unless `--fit` gives one.
 
 `Machine` (a lume `LUMEModel`) holds every PV of awa_tools' Zone1 and Zone2 YAML (our copy, `YAML_DIR`) and the frame grabber's
-(`FRAME_GRABBER_PVS`), and lume-pva's `Runner` serves them over Channel Access (`serve()`); `main()` builds the twin
-and starts both. A client (awa_tools, its centering notebook) needs only the IOC's address (`EPICS_CA_ADDR_LIST`) and
-room for a frame (`EPICS_CA_MAX_ARRAY_BYTES`, at least `MAX_ARRAY_BYTES`).
+(`FRAME_GRABBER_PVS`), and lume-pva's `Runner` serves them over Channel Access and pvAccess (`serve()`, `PROTOCOLS`; `--protocol` for one);
+`main()` builds the twin and starts both. A Channel Access client (awa_tools, its centering notebook) needs only the
+IOC's address (`EPICS_CA_ADDR_LIST`) and room for a frame (`EPICS_CA_MAX_ARRAY_BYTES`, at least `MAX_ARRAY_BYTES`); a
+pvAccess client (p4p, Phoebus's pva://) the address (`EPICS_PVA_ADDR_LIST`).
 
 The machine:
 
@@ -46,10 +47,18 @@ The machine:
 - **The frame grabber** (`AWANIFG:ImgData`) shows the screen that `AWACamSw:NIFG:Source` selects, one frame every
   `frame_period_s` (`Machine.capture()`):
   - the twin's macroparticles at that screen, moved by the fit's offset and by one shot's jitter (`jitter_mm`);
-  - smoothed over the macroparticles' own noise, and seen by `synthetic_camera.camera()` (its turn and pixel size);
+  - seen by `synthetic_camera.camera()` (its turn and pixel size), a histogram in the twin viewer's bins (`_bin_px()`:
+    a whole number of its shown pixels, Scott's rule capping it), the camera's noise in the same bins, or, with
+    `--smooth`, smoothed over the macroparticles' own noise, each pixel its own noise (a Gaussian of Scott's rule's
+    width, `_smoothing_px()`: our choice, not AWA's camera's; it widens the beam's rms by a few percent, 6% at 500
+    macroparticles);
   - at a data step's counts, level and noise (`synthetic_camera.exposure()`; without a data step, a state file's or
     the configuration's `exposure`), clipped to the camera's 10 bits;
-  - no beam with the shutter closed or the screen out.
+  - no beam with the shutter closed, the screen out, or a screen before it in (`UPSTREAM_SCREENS`; which one,
+    `TWIN:CAMERA:BLOCKED`, and the log says so).
+
+  The frame grabber's buffer is AWA's. AWA's tools draw it `n_col` (640) wide, its last row at the top
+  (`imshow(img.T, origin="lower")`), as `DISPLAY_IMAGE_PV` serves it for a display that draws a buffer from its top.
 
   A new setting takes the twin 1-2 s at the default 500 macroparticles (`--particles`, longer with more). Until it
   has run, the frames show the latest beam the twin ran at the screen, so they lag the magnets by the twin's run,
@@ -81,6 +90,7 @@ from pykern.pkdebug import pkdc, pkdlog, pkdp
 
 from awa_twin_apps import beam_image, fit, hints, pv_map, synthetic_camera
 from awa_twin_apps import twin as awa_twin
+from awa_twin_apps.twin_viewer import server as twin_viewer
 
 # awa_tools' YAML areas the IOC serves
 AREAS = ("Zone1", "Zone2")
@@ -88,8 +98,10 @@ AREAS = ("Zone1", "Zone2")
 DEFAULTS = pathlib.Path(__file__).resolve().parent / "defaults.yaml"
 # The IOC's own PVs, not AWA's: the frames published; the beam's centroid [mm] in the last frame, as the screen
 # shows it (the fit's offset in, the shot's jitter not), where the beam truly was, for a client to judge its reading;
-# and whether that beam is the magnets' outputs' at the frame's capture (1) or an earlier one's while the twin runs (0)
+# whether that beam is the magnets' outputs' at the frame's capture (1) or an earlier one's while the twin runs (0);
+# and the video number of the screen in before the selected one that stops its beam (`UPSTREAM_SCREENS`), -1 if none
 DIAGNOSTIC_PVS = {
+    "blocked": "TWIN:CAMERA:BLOCKED",
     "current": "TWIN:BEAM:CURRENT",
     "frames": "TWIN:FRAMES",
     "x_mm": "TWIN:BEAM:X_MM",
@@ -101,11 +113,17 @@ FRAME_GRABBER_PVS = {
     "source": "AWACamSw:NIFG:Source",
     "start": "AWANIFG:Start",
 }
+# the frame grabber's frame as AWA's tools draw it (awa_tools' notebooks' `imshow(img.T, origin="lower")`: `n_col` wide,
+# the buffer's rows from the last), for a display that draws a buffer from its first row at the top (Phoebus's image
+# widget); the twin's frame (`hints.yaml`, 2026-12-18): x across, y up
+DISPLAY_IMAGE_PV = "TWIN:CAMERA:IMAGE"
 # the data step the IOC starts at when `--run` is not given
 DEFAULT_RUN = "centering_DYG2_20261119_220145"
 # the most bytes a client must accept for a frame (640 x 480 4-byte integers, with room)
 MAX_ARRAY_BYTES = 10000000
 # the YAML's placeholder for a PV that is not known: not served (it never connects on the machine either)
+# The protocols lume-pva serves the PVs over: Channel Access, pvAccess.
+PROTOCOLS = ("ca", "pva")
 PLACEHOLDER_PV = "XXXX"
 # a state file's keys besides `pvs` (`read_state()`)
 STATE_KEYS = ("exposure", "fit", "launch")
@@ -113,6 +131,18 @@ STATE_KEYS = ("exposure", "fit", "launch")
 READY = ("Not Ready", "Ready")
 # how often [s] the IOC publishes the machine's state (readbacks, the latest frame)
 UPDATE_S = 0.1
+# the screens on the beam's path before each, by AWA's name: zone 1 and 2's straight line DYG1-DYG6, and EYG1 on the
+# EEX branch, whose dipole is between DYG4 and DYG5 (`twin.EEX_FROM`). A YAG in the beam stops it for every screen after
+# it: the crystal and its holder scatter the beam past a usable image (AWA inserts one screen at a time)
+UPSTREAM_SCREENS = {
+    "DYG1": (),
+    "DYG2": ("DYG1",),
+    "DYG3": ("DYG1", "DYG2"),
+    "DYG4": ("DYG1", "DYG2", "DYG3"),
+    "DYG5": ("DYG1", "DYG2", "DYG3", "DYG4"),
+    "DYG6": ("DYG1", "DYG2", "DYG3", "DYG4", "DYG5"),
+    "EYG1": ("DYG1", "DYG2", "DYG3", "DYG4"),
+}
 # awa_tools' YAML (Zone1.yaml, Zone2.yaml), copied here (`yaml/README.md`) so the IOC does not need awa_tools; `--yaml-dir`
 # reads another (an awa_tools checkout's `awa_tools/db/package_data/yaml`)
 YAML_DIR = pathlib.Path(__file__).resolve().parent / "yaml"
@@ -195,6 +225,8 @@ class Machine(LUMEModel):
             no offsets
         seed (int): the noise's
         config (dict): the machine's behaviour (`load_config()`'s; None, the defaults')
+        smooth (bool): a frame's beam smoothed over the macroparticles' own noise (`_smoothing_px()`: it widens the
+            beam's rms by a few percent); else a histogram in the twin viewer's bins (`_bin_px()`: 5-10 camera pixels)
     """
 
     def __init__(
@@ -205,6 +237,7 @@ class Machine(LUMEModel):
         fit_values: dict | None = None,
         seed: int = 0,
         config: dict | None = None,
+        smooth: bool = False,
     ):
         self.frames = 0
         self._beam = beam
@@ -212,6 +245,7 @@ class Machine(LUMEModel):
         self._fit = fit_values
         self._lock = threading.Lock()
         self._seed = seed
+        self._smooth = smooth
         self._start = start
         self._stop = threading.Event()
         self._variables = {}
@@ -236,11 +270,22 @@ class Machine(LUMEModel):
             s = self._screens.get(self._values.get(FRAME_GRABBER_PVS["source"]))
             if s is None:
                 return False
-            on = (
-                s["yag"] in self._actuators
-                and self._actuators[s["yag"]].inserted()
-                and self._shutter_open()
+            u = next(
+                (
+                    v
+                    for v, x in self._screens.items()
+                    if x["name"] in UPSTREAM_SCREENS.get(s["name"], ())
+                    and self._inserted(x["name"])
+                ),
+                -1.0,
             )
+            if u != self._diagnostics["blocked"] and u >= 0:
+                pkdlog(
+                    "{} shows no beam: {} is in before it",
+                    s["name"],
+                    self._screens[u]["name"],
+                )
+            on = self._inserted(s["name"]) and self._shutter_open() and u < 0
             k = self.knobs() if on else None
         b, c = self._beam(k, s["twin"]) if on and s["twin"] else (None, True)
         if on and s["twin"] and b is None:
@@ -250,8 +295,13 @@ class Machine(LUMEModel):
         f, t = self._frame(s, b)
         with self._lock:
             self._images[s["image"]] = f
+            # POSIT: `_frame()`'s buffer is n_row rows of n_col
+            self._images[DISPLAY_IMAGE_PV] = f.reshape(s["n_row"], s["n_col"])[
+                ::-1
+            ].ravel()
             self.frames += 1
             self._diagnostics = {
+                "blocked": u,
                 "current": float(c),
                 "frames": float(self.frames),
                 "x_mm": t[0],
@@ -305,6 +355,7 @@ class Machine(LUMEModel):
         with self._lock:
             self._rng = numpy.random.default_rng(self._seed)
             self._diagnostics = {
+                "blocked": -1.0,
                 "current": 0.0,
                 "frames": 0.0,
                 "x_mm": math.nan,
@@ -317,6 +368,10 @@ class Machine(LUMEModel):
             self._magnets = {}
             self._pvs = {}
             self._screens = {}
+            # the PVs' units (EGU), where known: the LLRF's amplitude and the mirrors' positions have none from AWA
+            self._units = {
+                p: "mm" for k, p in DIAGNOSTIC_PVS.items() if k.endswith("_mm")
+            }
             self._shutter = {"pv": None, "open": 1, "closed": 0}
             self._values = {v: 0.0 for v in FRAME_GRABBER_PVS.values()}
             self._values[FRAME_GRABBER_PVS["source"]] = -1.0
@@ -384,7 +439,12 @@ class Machine(LUMEModel):
         r = {}
         for pv, (kind, _) in self._pvs.items():
             if kind == "image":
-                s = next(x for x in self._screens.values() if x["image"] == pv)
+                # the display's frame any screen's (`DISPLAY_IMAGE_PV`)
+                s = next(
+                    x
+                    for x in self._screens.values()
+                    if x["image"] == pv or pv == DISPLAY_IMAGE_PV
+                )
                 n = s["n_col"] * s["n_row"]
                 r[pv] = NDVariable(
                     name=pv,
@@ -402,10 +462,16 @@ class Machine(LUMEModel):
                     name=pv,
                     default_value=0.0,
                     read_only=kind in ("readback", "moving", "charge", "diagnostic"),
+                    unit=self._units.get(pv),
                 )
         for pv in self._values:
             if pv not in r:
-                r[pv] = ScalarVariable(name=pv, default_value=0.0, read_only=False)
+                r[pv] = ScalarVariable(
+                    name=pv,
+                    default_value=0.0,
+                    read_only=False,
+                    unit=self._units.get(pv),
+                )
         return r
 
     def _camera(self) -> None:
@@ -463,6 +529,8 @@ class Machine(LUMEModel):
                     "mact": "readback",
                 }.get(r)
                 self._pvs[p] = (k or ("ready" if section == "magnets" else "moving"), s)
+                if k and section == "magnets":
+                    self._units[p] = "A"
         elif section == "screens":
             if "image" not in pvs:
                 return
@@ -475,8 +543,8 @@ class Machine(LUMEModel):
                 "n_col": int(m["n_col"]),
                 "n_row": int(m["n_row"]),
                 # POSIT: the frame as awa_tools reads it, img[x, y] of (n_col, n_row), is the run files' frame
-                # (scans._read_entry()): the camera's rows are its n_col axis, its columns the n_row axis (the beam's
-                # x), and the YAML's center (x, y) is its (row, column)
+                # (scans._read_entry()), the YAML's center its (first, second) index; `synthetic_camera.camera()`
+                # turns the twin's (x, y), AWA's, onto it (`hints.yaml` cameras: x along n_col, y along n_row)
                 "camera": synthetic_camera.camera(
                     {
                         "screen_name": name,
@@ -491,11 +559,11 @@ class Machine(LUMEModel):
                 # the twin's screen, None for one it does not have (no beam on it)
                 "twin": t,
             }
-            self._pvs[pvs["image"]] = ("image", None)
-            self._images.setdefault(
-                pvs["image"],
-                numpy.zeros(int(m["n_col"]) * int(m["n_row"]), numpy.int32),
-            )
+            for i in pvs["image"], DISPLAY_IMAGE_PV:
+                self._pvs[i] = ("image", None)
+                self._images.setdefault(
+                    i, numpy.zeros(int(m["n_col"]) * int(m["n_row"]), numpy.int32)
+                )
             if pvs.get("yag"):
                 self._values.setdefault(pvs["yag"], 0.0)
                 self._actuators[pvs["yag"]] = _Actuator(
@@ -510,10 +578,13 @@ class Machine(LUMEModel):
         elif section == "charges":
             for p in pvs.values():
                 self._pvs[p] = ("charge", None)
+                self._units[p] = "C"
         else:
             if section == "cavities":
                 if name in pv_map.KLYSTRONS and "amplitude" in pvs:
                     self._klystrons[name] = pvs["amplitude"]
+                if "phase" in pvs:
+                    self._units[pvs["phase"]] = "deg"
                 for r in ("amplitude", "phase"):
                     if r in pvs:
                         self._values[pvs[r]] = float(
@@ -527,11 +598,22 @@ class Machine(LUMEModel):
         `flat.reshape(n_row, n_col).T`), and the beam's centroid [mm] on the screen without the shot's jitter (NaN
         without a beam)."""
         e = self._start["exposure"]
-        im = e["level"] + e["noise"] * self._rng.standard_normal(
-            (screen["n_col"], screen["n_row"])
+        n = (screen["n_col"], screen["n_row"])
+        on = beam is not None and beam.x_mm.size > 0
+        # the camera's grain: the twin viewer's bins (`_bin_px()`), the noise too; each pixel its own when smoothed
+        b = (
+            1
+            if self._smooth
+            else _bin_px(beam if on else None, n, screen["camera"]["resolution"])
+        )
+        g = self._rng.standard_normal(tuple(-(-x // b) for x in n))
+        im = (
+            e["level"]
+            + e["noise"]
+            * numpy.repeat(numpy.repeat(g, b, axis=0), b, axis=1)[: n[0], : n[1]]
         )
         t = (math.nan, math.nan)
-        if beam is not None and beam.x_mm.size:
+        if on:
             o = ((self._fit or {}).get("offsets") or {}).get(screen["twin"]) or {
                 "x": 0.0,
                 "y": 0.0,
@@ -551,9 +633,14 @@ class Machine(LUMEModel):
                     numpy.arange(screen["n_row"] + 1) - 0.5,
                 ),
             )[0]
-            im += scipy.ndimage.gaussian_filter(
-                h, _smoothing_px(beam, screen["camera"]["resolution"])
-            ) * (
+            h = (
+                scipy.ndimage.gaussian_filter(
+                    h, _smoothing_px(beam, screen["camera"]["resolution"])
+                )
+                if self._smooth
+                else _binned(h, b)
+            )
+            im += h * (
                 e["counts"] * beam.charge_pc / self._start["charge_pc"] / beam.x_mm.size
             )
         return (
@@ -592,6 +679,11 @@ class Machine(LUMEModel):
                 else:
                     r[n] = self._values.get(n, 0.0)
         return r
+
+    def _inserted(self, name: str) -> bool:
+        """Whether the screen `name` (AWA's) has its YAG in the beam now; False for one the YAML has no actuator for."""
+        y = next((s["yag"] for s in self._screens.values() if s["name"] == name), None)
+        return y in self._actuators and self._actuators[y].inserted()
 
     def _set(self, values: dict) -> None:
         with self._lock:
@@ -712,6 +804,14 @@ def main():
         help="the twin's macroparticles (default %(default)s)",
     )
     p.add_argument(
+        "--protocol",
+        nargs="+",
+        choices=PROTOCOLS,
+        default=list(PROTOCOLS),
+        help="the protocols the PVs are served over: ca (Channel Access), pva (pvAccess) (default both, as "
+        + "lume-rftrack's twin serves them)",
+    )
+    p.add_argument(
         "--run",
         help=f"the run file in DATA whose step is the starting state (default {DEFAULT_RUN})",
     )
@@ -723,6 +823,12 @@ def main():
         metavar="DEVICE=AMPS",
         help="a magnet's starting setpoint in place of the starting state's and the configuration's (e.g. "
         + "XCZ1001=0.3); may be repeated",
+    )
+    p.add_argument(
+        "--smooth",
+        action="store_true",
+        help="smooth each frame's beam over the macroparticles' own noise (Scott's rule; it widens the beam's rms by "
+        + "a few percent); default a histogram in the twin viewer's bins",
     )
     p.add_argument(
         "--state",
@@ -789,7 +895,13 @@ def main():
         d, v = x.split("=", 1)
         s["magnets"][d] = float(v)
     m = Machine(
-        a.yaml_dir, Beams(t) if t else None, s, fit_values=f, seed=a.seed, config=c
+        a.yaml_dir,
+        Beams(t) if t else None,
+        s,
+        fit_values=f,
+        seed=a.seed,
+        config=c,
+        smooth=a.smooth,
     )
     if a.write_state:
         write_state(a.write_state, m)
@@ -797,7 +909,7 @@ def main():
         if t:
             t.close()
         return
-    serve(m)
+    serve(m, a.protocol)
 
 
 def read_state(path, config: dict | None = None) -> dict:
@@ -831,12 +943,13 @@ def read_state(path, config: dict | None = None) -> dict:
     }
 
 
-def serve(machine: Machine) -> None:
-    """Serve `machine`'s PVs over Channel Access (lume-pva's `Runner`) and run its camera, until interrupted."""
+def serve(machine: Machine, protocols=PROTOCOLS) -> None:
+    """Serve `machine`'s PVs over `protocols` (lume-pva's `Runner`: "ca", Channel Access, and "pva", pvAccess) and run
+    its camera, until interrupted."""
     from lume_pva.runner import Runner
 
     c = Runner.generate_config(machine)
-    c["protocol"] = ["ca"]
+    c["protocol"] = list(protocols)
     c["max_array_bytes"] = str(MAX_ARRAY_BYTES)
     # no batching window: the Runner polls its queue through it, which holds the CPU (and Python's lock, slowing the
     # Channel Access thread) for all of every cycle; `_tick()` paces the cycles
@@ -852,7 +965,7 @@ def serve(machine: Machine) -> None:
             time.sleep(UPDATE_S)
 
     threading.Thread(target=_tick, daemon=True).start()
-    pkdlog("serving {} PVs over Channel Access", len(machine.supported_variables))
+    pkdlog("serving {} PVs over {}", len(machine.supported_variables), protocols)
     r.run()
 
 
@@ -978,6 +1091,31 @@ class _Supply:
         if self._speed and self._direction and d != self._direction:
             self.settle += self._backlash_s
         self._direction = d
+
+
+def _bin_px(beam: awa_twin.Beam | None, shape: tuple, resolution: float) -> int:
+    """A side [camera pixels] of a frame's bin, the twin viewer's twin image's: a whole number of the viewer's shown
+    pixels (the frame block-averaged to `twin_viewer.MAX_IMAGE_SIDE` a side), its standard twin's `BIN_PIXELS` of them
+    at most, Scott's rule capping it for `beam` (`awa_twin.histogram_bin()`; no beam, the most).
+    """
+    k = max(1, math.ceil(max(shape) / twin_viewer.MAX_IMAGE_SIDE))
+    m = twin_viewer.BIN_PIXELS["standard"]
+    return k * (m if beam is None else awa_twin.histogram_bin(beam, resolution * k, m))
+
+
+def _binned(h: numpy.ndarray, b: int) -> numpy.ndarray:
+    """The histogram `h` (counts per pixel) in bins of `b` pixels a side, from its first pixel, each bin's counts spread
+    evenly over its pixels in the frame (a bin at the edge over fewer)."""
+
+    def blocks(a):
+        p = numpy.zeros(tuple(-(-n // b) * b for n in a.shape))
+        p[: a.shape[0], : a.shape[1]] = a
+        return p.reshape(p.shape[0] // b, b, p.shape[1] // b, b).sum(axis=(1, 3))
+
+    s = blocks(h) / blocks(numpy.ones_like(h))
+    return numpy.repeat(numpy.repeat(s, b, axis=0), b, axis=1)[
+        : h.shape[0], : h.shape[1]
+    ]
 
 
 def _carried(datasets: dict, time: float) -> dict:

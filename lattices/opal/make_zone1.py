@@ -1,22 +1,23 @@
-"""zone1_<source>.in: OPAL lattices of zone 1 (the cathode to YAG4), one per position set of ../zone1_positions.json.
-
-The rest is the same in each: AWA's awaDrive_CathodetoYag4.in (its 2D maps, the combined bucking-focusing map
+"""zone1.in: the OPAL lattice of zone 1 (the cathode to YAG4) at the twin's positions (../zone1_positions.json):
+AWA's awaDrive_CathodetoYag4.in (its 2D maps, the combined bucking-focusing map
 GUNSOL_BF550A as the twin has it) with the twin's G4 gun (local_fieldmaps/G4gun.T7, its on-axis map expanded off axis), monitors at the
 screens, the linacs on crest (OPAL's autophase: LAG is the offset from crest), and the parameters as REAL lines at the
 top (`PARAMETERS`: each `REAL name = value;` on a line of its own, for a run to replace). The 2026-11-19 21:51-22:22
 state: the solenoid readbacks, K4's linacs (L4, L6) off. Run from a directory holding (or linking) awa_fieldmaps_2D
 and local_fieldmaps.
 
-Usage: python make_zone1.py [SOURCE...]  (rftrack, opal, yaml; default rftrack, the one the codes run)
+Usage: python make_zone1.py
 """
 
 import json
 import os
-import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# the linacs' map length [m] (driveLinac2D.T7)
+# the linacs' element length [m] (AWA's awaDrive_CathodetoYag4.in)
 LINAC_L = 1.20713
+# where driveLinac2D.T7's field is centred [m from its start]: its z runs 0-1.2 m (not LINAC_L), its cells centred at
+# 0.600; a linac's position is its field's centre, as RF-Track's (its 1D map is centred on it)
+LINAC_FIELD_CENTER = 0.600
 # the linac solenoids' maps span 1 m, centered at the element's position
 LINAC_SOL_L = 1.0
 # OPAL's GUNSOL_M440A peaks at this z with ELEMEDGE 0
@@ -67,17 +68,16 @@ KLYSTRON = {"L1": "k2", "L2": "k2", "L3": "k3", "L4": "k4", "L5": "k3", "L6": "k
 SCREENS = ("YAG1", "YAG2", "YAG3", "YAG4")
 
 
-def lattice(source: str, positions: dict) -> str:
-    """The OPAL input of zone 1 at `source`'s positions (the OPAL ones where it has none)"""
+def lattice(positions: dict) -> str:
+    """The OPAL input of zone 1 at `positions` (zone1_positions.json's elements)"""
 
     def _at(name):
-        e = positions[name]
-        return e[source] if e.get(source) is not None else e["opal"]
+        return positions[name]["z_m"]
 
     linacs = "\n".join(
         f'{n}: RFCavity, L = {LINAC_L}, FREQ = 1300.0, TYPE = "STANDING", FMAPFN = "${{p2}}/driveLinac2D.T7",\n'
         f"    VOLT = linac_mv_m*({n.lower()}_on + (1 - {n.lower()}_on)*{OFF_FIELD}), LAG = {KLYSTRON[n]}_lag_deg*Pi/180.0, "
-        f"ORIGIN = {{0, 0, {_at(n):.5f} - {LINAC_L}/2.0}};"
+        f"ORIGIN = {{0, 0, {_at(n):.5f} - {LINAC_FIELD_CENTER}}};"
         for n in ("L1", "L2", "L3", "L4", "L5", "L6")
     )
     sols = "\n".join(
@@ -113,14 +113,14 @@ def lattice(source: str, positions: dict) -> str:
             )
         ]
     )
-    return f"""// Zone 1, the cathode to YAG4, at the {source} positions (lattices/zone1_positions.json): made by make_zone1.py
+    return f"""// Zone 1, the cathode to YAG4, at the twin's positions (lattices/zone1_positions.json): made by make_zone1.py
 // from AWA's awaDrive_CathodetoYag4.in with the twin's G4 gun. Edit the generator, or this file for a one-off.
 OPTION, PSDUMPFREQ = 100000;
 OPTION, STATDUMPFREQ = 10;
 OPTION, BOUNDPDESTROYFQ = 10;
 OPTION, AUTOPHASE = 4;
 OPTION, VERSION = 10900;
-Title, string = "AWA zone 1, {source} positions";
+Title, string = "AWA zone 1";
 {pars}
 STRING p2 = "./awa_fieldmaps_2D";
 STRING pl = "./local_fieldmaps";
@@ -152,14 +152,13 @@ ENDTRACK;
 """
 
 
-def main(sources):
+def main():
     p = json.load(open(os.path.join(HERE, "..", "zone1_positions.json")))["elements"]
-    for s in sources:
-        f = os.path.join(HERE, f"zone1_{s}.in")
-        with open(f, "w") as o:
-            o.write(lattice(s, p))
-        print("wrote", f)
+    f = os.path.join(HERE, "zone1.in")
+    with open(f, "w") as o:
+        o.write(lattice(p))
+    print("wrote", f)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:] or ["rftrack"])
+    main()

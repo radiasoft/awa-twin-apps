@@ -5,15 +5,8 @@ const $ = (id) => document.getElementById(id);
 // server reloads its analysis.
 const IMAGES = document.body.dataset.app === "images";
 const SYNOPTIC = { width: 1200, pad: 30, beamY: 110, minBox: 8, gap: 3, labelPitch: 13 };
-const BACKGROUNDS = ["auto", "away", "block", "dataset", "file", "none"];
-// The image viewer starts with the background last chosen on it (kept in the browser), else `away`, the light that stays
-// while the beam moves taken off; the data viewer with `auto`. An address's `bg` wins (`readUrl()`).
-const BG_KEY = "awa-image-viewer-bg";
-function storedBackground() {
-  try { const v = localStorage.getItem(BG_KEY); return BACKGROUNDS.includes(v) ? v : null; } catch (e) { return null; }
-}
-// `coords`: the frame the improved image is drawn in (`setFrame()`); `frame` is the step on view (its /api/step answer)
-const state = { coords: "camera", profile: "cut", bg: IMAGES ? storedBackground() || "away" : "auto", view: "clean", shot: -1, beamline: [], datasets: [], scan: null, table: null, step: 0, picked: new Set(), timer: null, seq: 0 };
+// `frame` is the step on view (its /api/step answer)
+const state = { profile: "cut", view: "trims", shot: -1, beamline: [], datasets: [], scan: null, table: null, step: 0, picked: new Set(), timer: null, seq: 0 };
 
 async function api(path) {
   const r = await fetch(path);
@@ -104,32 +97,29 @@ function drawSynoptic() {
   });
 }
 
-// What the frame shows: a view of the step (the mean of its shots, or the stack of its good shots) or, in
-// `shots`, one shot's clean frame with that shot's numbers.
+// What the frame shows: a view of the step (the mean of its shots, or in `raw` one shot with that shot's numbers), or the
+// image a fit uses (`FIT_VIEWS`).
 const VIEWS = {
   raw: "the camera's frames as saved: the mean of the shots, or one shot with its numbers below",
   processed: "the image as processed by awa_tools (AWAImageProcessor, as the measurement saw it), saved in the file: already clipped at 0",
   background: "the file's own background",
-  clean: "the mean of the shots, background removed and smoothed; the beam is found here",
-  fit: "the image the fits and the twin viewer use, kept by awa-preprocess: the good shots stacked as in improved, with the dataset's beam-away background and the hot and dead pixels fixed, in the camera's pixels at full resolution, masked outside the screen as the fit is; the page's frame, background and other options do not change it. The cross, the beam's position and the trust are the calibration's, found with only the frame's level taken off (beam-away can hold a beam that sat still, and widens beams near the screen's edge); the sizes and the dashed ellipse are this image's",
-  improved: "the good shots, cleaned, shifted to one position and averaged; the white line is where it is half its peak, the orange line the saturated area, the dashed ellipse the Gaussian fit (2 sigma; none if the beam is wider than the screen); saturated pixels are left out of the fit and shown as the camera read them",
+  trims: "the stack the trims' fits take the beam's position and trust from: the good shots shifted to one position and averaged, the file's background where it is trusted and free of the beam (else only the frame's level) taken off, hot and dead pixels fixed, the camera's pixels at full resolution, masked outside the screen. The cross is the position the fits use (the shots' median, kept by awa-preprocess); the white line is where the stack is half its peak, the orange line its saturated area",
+  sizes: "the stack the size fits use, as awa-preprocess keeps it: the good shots shifted to one position and averaged, the file's background where it is usable (else the dataset's beam-away background) taken off, hot and dead pixels fixed, the camera's pixels at full resolution, masked outside the screen. The dashed ellipse is its Gaussian fit (2 sigma; saturated pixels left out), the size matrices below the fits' (in the beam's frame); run files only",
 };
 
+// The views of the stacks the fits use: the beam's cross, outline and saturated area are drawn on them, and their mask is
+// the fits'.
+const FIT_VIEWS = ["sizes", "trims"];
+
 // Whether the beam's stats could be had for the frame `r` (an /api/step answer): the reticle and the outline are drawn only
-// then. A shot is a beam if it has a position; the improved view needs its Gaussian fit too; the other views of a step need the
+// then. A shot is a beam if it has a position; the fit view needs the stack's Gaussian fit too; the other views of a step need the
 // table (once it is loaded), or the step's own trust, not to say `no beam` or `no fit` for it.
 function beamDetected(r) {
   if (!r.position) return false;
-  if (STACKED.includes(state.view)) return !!r.fit;
+  if (FIT_VIEWS.includes(state.view)) return !!r.fit;
   const f = tableFlags(r);
   return !(f && (f.includes("no beam") || f.includes("no fit")));
 }
-
-// The views that show the clean frame, where the beam is found, and so depend on its background.
-const FOUND_IN = ["clean", "improved"];
-
-// The views of the improved stack: `fit` the one the fits use, its options fixed.
-const STACKED = ["improved", "fit"];
 
 // How long [ms] Play shows each step once it is drawn.
 const PLAY_MS = 800;
@@ -142,53 +132,32 @@ function oneShot() { return state.view === "raw" && state.shot >= 0; }
 const FRAME_DOMAIN = 0.86;
 const COLORBAR = { thickness: 10, x: FRAME_DOMAIN + 0.02, xanchor: "left" };
 
-// Where the frame on view, `r` (an /api/step answer), puts things: its pixels' coordinates (`xs`, `ys`), the screen's circle
-// (`cx`, `cy`, `R`), the beam's position (`pos`, {x, y}), the indices of the image at a coordinate (`ix`, `iy`), the axes' titles and
-// whether y runs down. The camera's frame is its pixels (rows down); the beam's (`r.frame` "beam", the improved view with the
-// beam-frame toggle on) is mm, x across and y up, the camera's turn taken back (`r.axes`: the server resampled it for the eye).
+// Where the frame on view, `r` (an /api/step answer), puts things: the image and its saturated pixels as drawn (`z`, `sat`,
+// `z[iy][ix]`), its pixels' coordinates (`xs`, `ys`), the axes' ranges (`xr`, `yr`), the screen's circle (`cx`, `cy`, `R`), the
+// beam's position (`pos`, {x, y}), the indices of the image at a coordinate (`ix`, `iy`) and the axes' titles. The frame is drawn as
+// AWA draws it, x across and y up: AWA's x is the rows' index (the camera's 640 side), y the columns' (`transposed()`), as
+// awa_tools' img[x, y].
 function geom(r) {
-  const k = r.downsample, ny = r.image.length, nx = r.image[0].length, clamp = (v, n) => Math.min(Math.max(v, 0), n - 1);
-  if (r.frame === "beam") {
-    const a = r.axes, b = r.beam_position;
-    return {
-      beam: true, xs: [...Array(nx).keys()].map((i) => a.x0 + i * a.dx), ys: [...Array(ny).keys()].map((i) => a.y0 + i * a.dy),
-      cx: 0, cy: 0, R: r.radius ? r.radius * r.pixel_mm : null, pos: b ? { x: b.x, y: b.y } : null,
-      ix: (x) => clamp(Math.round((x - a.x0) / a.dx), nx), iy: (y) => clamp(Math.round((y - a.y0) / a.dy), ny),
-      xTitle: "x [mm] (the beam's frame)", yTitle: "y [mm]", unit: "mm",
-    };
-  }
-  const p = r.position;
+  const k = r.downsample, ny = r.image.length, nx = r.image[0].length, clamp = (v, n) => Math.min(Math.max(v, 0), n - 1), p = r.position;
   return {
-    beam: false, xs: [...Array(nx).keys()].map((i) => (i + 0.5) * k), ys: [...Array(ny).keys()].map((i) => (i + 0.5) * k),
-    cx: r.center ? r.center[1] : null, cy: r.center ? r.center[0] : null, R: r.radius || null, pos: p ? { x: p.column, y: p.row } : null,
-    ix: (x) => clamp(Math.floor(x / k), nx), iy: (y) => clamp(Math.floor(y / k), ny),
-    xTitle: "column [px]", yTitle: "row [px]", unit: "px",
+    z: transposed(r.image), sat: transposed(r.saturated),
+    xs: [...Array(ny).keys()].map((i) => (i + 0.5) * k), ys: [...Array(nx).keys()].map((i) => (i + 0.5) * k), xr: [0, r.shape[0]], yr: [0, r.shape[1]],
+    cx: r.center ? r.center[0] : null, cy: r.center ? r.center[1] : null, R: r.radius || null, pos: p ? { x: p.row, y: p.column } : null,
+    ix: (x) => clamp(Math.floor(x / k), ny), iy: (y) => clamp(Math.floor(y / k), nx),
+    xTitle: "row [px] (AWA's x)", yTitle: "column [px] (AWA's y)",
   };
 }
 
-// The fit's 2-sigma ellipse in the frame on view: the camera's from its sigmas and angle, the beam's from its size matrix
-// (`sizes.fit`) about its center there (`fit_center`).
-function fitEllipse(r, g) {
-  const pts = [];
-  if (g.beam) {
-    if (!(r.sizes && r.fit_center)) return null;
-    const m = r.sizes.fit, tr = m.xx + m.yy, det = m.xx * m.yy - m.xy * m.xy, d = Math.sqrt(Math.max(tr * tr / 4 - det, 0));
-    const l1 = tr / 2 + d, l2 = Math.max(tr / 2 - d, 0), ph = 0.5 * Math.atan2(2 * m.xy, m.xx - m.yy);
-    for (let i = 0; i <= 64; i++) {
-      const t = (2 * Math.PI * i) / 64, u = 2 * Math.sqrt(l1) * Math.cos(t), w = 2 * Math.sqrt(l2) * Math.sin(t);
-      pts.push([r.fit_center.x + u * Math.cos(ph) - w * Math.sin(ph), r.fit_center.y + u * Math.sin(ph) + w * Math.cos(ph)]);
-    }
-    return pts;
-  }
-  const f = r.fit, a1 = f.sigma_major, a2 = f.sigma_minor, ph = f.angle;
-  for (let i = 0; i <= 64; i++) { const t = (2 * Math.PI * i) / 64, u = 2 * a1 * Math.cos(t), w = 2 * a2 * Math.sin(t); pts.push([f.column + u * Math.cos(ph) - w * Math.sin(ph), f.row + u * Math.sin(ph) + w * Math.cos(ph)]); }
-  return pts;
+// `a` (rows of columns) turned so its rows are its columns, or `a` if it is null: a camera frame drawn as AWA draws it (`geom()`).
+function transposed(a) {
+  return a && a[0].map((_, j) => a.map((row) => row[j]));
 }
 
-// The image as drawn: below 0 shown as 0 with "clip at 0" checked (for the eye: the noise about a background taken off is
-// half below it, and the analysis keeps it so: clipping would add to every size and count).
-function shown(image) {
-  return $("clip").checked && FOUND_IN.includes(state.view) ? image.map((row) => row.map((x) => (x === null ? null : Math.max(x, 0)))) : image;
+// The stack's Gaussian fit as its 2-sigma ellipse, in the frame as drawn (`geom()`: the rows across, the columns up).
+function fitEllipse(r) {
+  const pts = [], f = r.fit, a1 = f.sigma_major, a2 = f.sigma_minor, ph = f.angle;
+  for (let i = 0; i <= 64; i++) { const t = (2 * Math.PI * i) / 64, u = 2 * a1 * Math.cos(t), w = 2 * a2 * Math.sin(t); pts.push([f.row + u * Math.sin(ph) + w * Math.cos(ph), f.column + u * Math.cos(ph) - w * Math.sin(ph)]); }
+  return pts;
 }
 
 // `r` is the /api/step answer, or null (with `why`) if the step has no such image.
@@ -201,39 +170,36 @@ function drawFrame(r, why) {
   }
   div.querySelector(".nodata")?.remove();
   const g = geom(r), xs = g.xs, ys = g.ys;
-  const shapes = [], traces = [{ type: "heatmap", x: xs, y: ys, z: shown(r.image), colorscale: "Viridis", colorbar: COLORBAR }];
+  const shapes = [], traces = [{ type: "heatmap", x: xs, y: ys, z: g.z, colorscale: "Viridis", colorbar: COLORBAR }];
   if (g.R) shapes.push({ type: "circle", xref: "x", yref: "y", x0: g.cx - g.R, x1: g.cx + g.R, y0: g.cy - g.R, y1: g.cy + g.R, line: { color: "#d64545", width: 1 } });
-  if (STACKED.includes(state.view) && beamDetected(r)) {
+  if (FIT_VIEWS.includes(state.view) && beamDetected(r)) {
     // the beam's outline: where the image is half its peak, inside the screen (with the mask off the holder's ring and
     // strip are in the frame, and would be outlined too)
     const inside = (iy, ix) => !g.R || Math.hypot(ys[iy] - g.cy, xs[ix] - g.cx) < 0.95 * g.R;
     // 0, not null, off the screen: below the half peak, so no line there, and Plotly's contour fails ("findEmpties iterated
     // with no new neighbors") on a full-resolution frame with large empty areas
-    const z = r.image.map((row, iy) => row.map((x, ix) => (inside(iy, ix) && x !== null ? x : 0)));
+    const z = g.z.map((row, iy) => row.map((x, ix) => (inside(iy, ix) && x !== null ? x : 0)));
     // a loop, not Math.max(...): a full-resolution frame has more pixels than a call takes arguments
     let peak = -Infinity;
     for (const row of z) for (const x of row) if (x !== null && x > peak) peak = x;
     if (peak > 0) traces.push({ type: "contour", x: xs, y: ys, z, showscale: false, hoverinfo: "skip", ncontours: 1, contours: { coloring: "none", start: 0.5 * peak, end: 0.5 * peak, size: peak }, line: { color: "#ffffff", width: 2 } });
   }
-  if (STACKED.includes(state.view) && r.saturated && r.saturated.some((row) => row.some((x) => x >= 0.5))) {
+  if (FIT_VIEWS.includes(state.view) && g.sat && g.sat.some((row) => row.some((x) => x >= 0.5))) {
     // the saturated area: the pixels the camera clipped in half of the shots or more, left out of the fit
-    traces.push({ type: "contour", x: xs, y: ys, z: r.saturated, showscale: false, hoverinfo: "skip", ncontours: 1, contours: { coloring: "none", start: 0.5, end: 0.5, size: 1 }, line: { color: "#e8590c", width: 2 } });
+    traces.push({ type: "contour", x: xs, y: ys, z: g.sat, showscale: false, hoverinfo: "skip", ncontours: 1, contours: { coloring: "none", start: 0.5, end: 0.5, size: 1 }, line: { color: "#e8590c", width: 2 } });
   }
-  const e = r.fit ? fitEllipse(r, g) : null;
+  const e = r.fit && state.view === "sizes" ? fitEllipse(r) : null;
   if (e) traces.push({ type: "scatter", mode: "lines", x: e.map((q) => q[0]), y: e.map((q) => q[1]), line: { color: "#ffffff", width: 2, dash: "dash" }, hoverinfo: "skip" });
-  // the beam is found on the clean frame: the views of the camera's own images (raw, the file's processed and background) do not
-  // get its cross, which would move with a background they do not use
-  if (g.pos && beamDetected(r) && (FOUND_IN.includes(state.view) || state.view === "fit")) {
+  // the beam's cross on the fits' stacks: the camera's own images (raw, the file's processed and background) do not get it
+  if (g.pos && beamDetected(r) && FIT_VIEWS.includes(state.view)) {
     traces.push({ type: "scatter", mode: "markers", x: [g.pos.x], y: [g.pos.y], marker: { symbol: "cross-thin-open", size: 16, color: "#ffffff", line: { color: "#ffffff", width: 2 } }, hoverinfo: "skip" });
   }
-  const xr = g.beam ? [xs[0], xs[xs.length - 1]] : [0, r.shape[1]];
-  const yr = g.beam ? [ys[ys.length - 1], ys[0]] : [r.shape[0], 0];
   Plotly.react(div, traces, {
     margin: { l: 45, r: 10, t: 6, b: 38 }, showlegend: false, shapes,
-    xaxis: { title: g.xTitle, range: xr, constrain: "domain", domain: [0, FRAME_DOMAIN] },
-    yaxis: { title: g.yTitle, range: yr, scaleanchor: "x" },
+    xaxis: { title: g.xTitle, range: g.xr, constrain: "domain", domain: [0, FRAME_DOMAIN] },
+    yaxis: { title: g.yTitle, range: g.yr, scaleanchor: "x", constrain: "domain" },
     paper_bgcolor: "rgba(0,0,0,0)", font: { color: getComputedStyle(document.body).color },
-    uirevision: state.scan + state.view + r.frame,
+    uirevision: state.scan + state.view,
   }, { responsive: true });
 }
 
@@ -254,7 +220,7 @@ function drawProfile(r) {
   // is masked or not
   const g = geom(r), k = r.downsample, nx = g.xs.length, p = g.pos;
   const inside = (i, j) => !g.R || Math.hypot(g.ys[i] - g.cy, g.xs[j] - g.cx) < MASK_FRACTION * g.R;
-  const z = shown(r.image).map((row, i) => row.map((x, j) => (inside(i, j) && x !== null ? x : null)));
+  const z = g.z.map((row, i) => row.map((x, j) => (inside(i, j) && x !== null ? x : null)));
   const at = p || (g.R ? { x: g.cx, y: g.cy } : null);
   let xs, ys, note;
   if (state.profile === "sum") {
@@ -263,20 +229,20 @@ function drawProfile(r) {
     ys = z.map(add);
     note = "summed over the frame";
   } else if (at) {
-    const i = g.iy(at.y), j = g.ix(at.x), f = (v) => v.toFixed(g.beam ? 2 : 0);
+    const i = g.iy(at.y), j = g.ix(at.x);
     xs = z[i]; ys = z.map((row) => row[j]);
-    note = (g.beam ? `y ${f(at.y)} and x ${f(at.x)} mm` : `row ${Math.round(at.y)} and column ${Math.round(at.x)}`)
+    note = `column ${Math.round(at.y)} and row ${Math.round(at.x)}`
       + (p ? ", through the beam" : ", through the screen's center (no beam)") + (k > 1 ? ` (${k} px wide)` : "");
   } else { Plotly.purge(div); $("profile-note").textContent = "no position to cut through"; return; }
   $("profile-note").textContent = note;
   const mark = (axis, v) => ({ type: "line", xref: axis, yref: "paper", x0: v, x1: v, y0: 0, y1: 1, line: { color: "#c2570c", width: 1, dash: "dot" } });
   const span = (a) => [Math.min(a[0], a[a.length - 1]), Math.max(a[0], a[a.length - 1])];
   Plotly.react(div, [
-    { type: "scatter", mode: "lines", x: g.xs, y: xs, line: { color: "#3b6fb6", width: 1.5 }, hovertemplate: `${g.beam ? "x" : "column"} %{x:.${g.beam ? 2 : 0}f}: %{y:.1f}<extra></extra>` },
-    { type: "scatter", mode: "lines", x: g.ys, y: ys, xaxis: "x2", yaxis: "y2", line: { color: "#3b6fb6", width: 1.5 }, hovertemplate: `${g.beam ? "y" : "row"} %{x:.${g.beam ? 2 : 0}f}: %{y:.1f}<extra></extra>` },
+    { type: "scatter", mode: "lines", x: g.xs, y: xs, line: { color: "#3b6fb6", width: 1.5 }, hovertemplate: "row %{x:.0f}: %{y:.1f}<extra></extra>" },
+    { type: "scatter", mode: "lines", x: g.ys, y: ys, xaxis: "x2", yaxis: "y2", line: { color: "#3b6fb6", width: 1.5 }, hovertemplate: "column %{x:.0f}: %{y:.1f}<extra></extra>" },
   ], {
     grid: { rows: 1, columns: 2, pattern: "independent" }, showlegend: false, margin: { l: 50, r: 10, t: 22, b: 38 },
-    xaxis: { title: g.xTitle, range: g.beam ? span(g.xs) : [0, r.shape[1]] }, xaxis2: { title: g.yTitle, range: g.beam ? span(g.ys) : [0, r.shape[0]] },
+    xaxis: { title: g.xTitle, range: span(g.xr) }, xaxis2: { title: g.yTitle, range: span(g.yr) },
     annotations: [
       { text: "x profile", xref: "x domain", yref: "y domain", x: 0, y: 1.08, showarrow: false, xanchor: "left" },
       { text: "y profile", xref: "x2 domain", yref: "y2 domain", x: 0, y: 1.08, showarrow: false, xanchor: "left" },
@@ -319,19 +285,18 @@ function frameRows(r, shots) {
     ["Comment", (r && r.comment) || NONE],
     ["Screen circle", !r ? NONE : r.center ? `${r.center[0].toFixed(0)}, ${r.center[1].toFixed(0)} px, radius ${r.radius.toFixed(0)}, ${r.pixel_mm.toFixed(4)} mm/px` + (r.calibration_note ? ` (corrected: ${r.calibration_note})` : " (the file's)") : "not known"],
     ["Beam (row, column)", p ? pair(p.row, p.column, 0, " px") : r ? "no beam found" : NONE],
-    ["Beam x, y", p ? pair(p.x, p.y, 2) + " (as the camera shows it)" : NONE],
-    ["Beam x, y in the beam's frame", r && r.beam_position && p ? pair(r.beam_position.x, r.beam_position.y, 2) + " (the camera's turn taken back)" : NONE],
+    ["Beam x, y", p ? pair(p.x, p.y, 2) + " (AWA's frame, the camera's small angle not taken back)" : NONE],
+    ["Beam x, y in the beam's frame", r && r.beam_position && p ? pair(r.beam_position.x, r.beam_position.y, 2) + " (the camera's small angle taken back)" : NONE],
     ["Beam core rms size", p && p.width_mm !== undefined ? `${p.width_mm.toFixed(2)} mm (the part above 60% of the peak)` : NONE],
     ["Beam spread over the shots x, y", p && p.std_mm ? pair(p.std_mm[0], p.std_mm[1], 2) : NONE],
     ["Shots used", p && p.good !== undefined ? `${p.good} of ${p.shots}` : NONE],
     ["Flags", p ? stepFlags(p, v, r).join(", ") || "none" : NONE],
     ["Trusted for calibration", trusted(r)],
-    ["Interlaced", !r ? NONE : r.interlace ? `yes: the beam in every other line, ${(100 * r.interlace.share).toFixed(0)}% of the light in the others` + (FOUND_IN.includes(v) ? ", which are filled from their neighbors" : "") : "no"],
+    ["Interlaced", !r ? NONE : r.interlace ? `yes: the beam in every other line, ${(100 * r.interlace.share).toFixed(0)}% of the light in the others` : "no"],
   ];
   if (v === "processed" || v === "background") rows.push(["Shots in the mean", r ? String(r.shots) : NONE]);
-  if (v === "clean") rows.push(["Shots in the mean", r ? String(r.shots) : NONE], ["Background", r ? r.background_note : NONE]);
-  if (v === "fit") rows.push(["Background", r ? r.background_note : NONE]);
-  if (STACKED.includes(v)) {
+  if (FIT_VIEWS.includes(v)) rows.push(["Background", r ? r.background_note : NONE]);
+  if (v === "sizes") {
     const z = r && r.sizes;
     rows.push(
       ["Core sigma x, y", f ? pair(f.sigma_x_mm, f.sigma_y_mm, 2) : r ? "no Gaussian fit" : NONE],
@@ -477,10 +442,10 @@ async function showStep() {
   $("shot-controls").style.visibility = v === "raw" ? "" : "hidden";
   $("view-help").textContent = VIEWS[v];
   try {
-    const base = `scan=${encodeURIComponent(state.scan)}&step=${state.step}&mask=${$("mask").checked ? 1 : 0}&${cleanOptions()}`;
+    const base = `scan=${encodeURIComponent(state.scan)}&step=${state.step}&mask=${$("mask").checked ? 1 : 0}`;
     const [frame, shots] = await Promise.all([
-      api(`/api/step?${base}&mode=${v}&frame=${state.coords}` + (oneShot() ? `&shot=${state.shot}` : "") + (v === "raw" && $("full").checked ? "&full=1" : "") + "&trust=1").catch((e) => ({ error: e.message })),
-      v === "raw" ? api(`/api/shots?scan=${encodeURIComponent(state.scan)}&step=${state.step}&${cleanOptions()}`) : null,
+      api(`/api/step?${base}&mode=${v}` + (oneShot() ? `&shot=${state.shot}` : "") + (v === "raw" && $("full").checked ? "&full=1" : "") + "&trust=1").catch((e) => ({ error: e.message })),
+      v === "raw" ? api(`/api/shots?scan=${encodeURIComponent(state.scan)}&step=${state.step}`) : null,
     ]);
     if (seq !== state.seq) return;
     if (shots) {
@@ -493,9 +458,6 @@ async function showStep() {
       $("shot").style.visibility = n < 2 ? "hidden" : "";
       drawChips(shots);
     }
-    // the backgrounds that act on this step: all with a file background free of the beam, else `away` and `none`
-    state.bgOptions = frame.error ? [] : frame.backgrounds || (frame.background_choice ? BACKGROUNDS : []);
-    showBackground();
     if (frame.error) drawFrame(null, frame.error); else drawFrame(frame);
     state.frame = frame.error ? null : frame;
     drawProfile(state.frame);
@@ -507,54 +469,22 @@ async function showStep() {
   writeUrl();
 }
 
-// What the frame shows: the one of `VIEWS` named, its button marked.
+// What the frame shows: the one of `VIEWS` named, its button marked; the raw view's resolution (interlacing and all) with
+// it, and the mask on all but the fits' (theirs is the fits').
 function setView(v) {
   state.view = v;
-  showBackground();
-  // the frame toggle is the improved view's (the others are the camera's images, or found on them)
-  $("frame-field").style.visibility = v === "improved" ? "" : "hidden";
+  $("full").parentElement.style.visibility = v === "raw" ? "" : "hidden";
+  $("mask").parentElement.style.visibility = FIT_VIEWS.includes(v) ? "hidden" : "";
   document.querySelectorAll("#view button").forEach((b) => { b.classList.toggle("active", b.dataset.v === v); b.setAttribute("aria-pressed", b.dataset.v === v); });
 }
 
-// The background of the clean frame and the pixel fix are hidden (their space kept, so the panel does not move) where they change
-// nothing: on the views of the camera's own images (both), and on a step where only one background acts; the ones that do not act on
-// the step are disabled (with no file background free of the beam, only `away` and `none`: the others would be the frame's level).
-function showBackground() {
-  const o = state.bgOptions || [];
-  $("bg").parentElement.style.visibility = FOUND_IN.includes(state.view) && o.length > 1 ? "" : "hidden";
-  document.querySelectorAll("#bg button").forEach((b) => { b.disabled = !o.includes(b.dataset.v); });
-  $("bg-note").textContent = o.length > 1 && o.length < BACKGROUNDS.length
-    ? "only beam-away and none act on this step: its file has no background free of the beam" : "";
-  // the pixel fix too is of the clean frame only, and so is clipping: the camera's frames are counts, 0 or more, and the
-  // processed image is clipped at 0 already
-  $("pixels").parentElement.style.visibility = FOUND_IN.includes(state.view) ? "" : "hidden";
-  $("clip").parentElement.style.visibility = FOUND_IN.includes(state.view) ? "" : "hidden";
-  // the camera's resolution, interlacing and all, is the raw frame's
-  $("full").parentElement.style.visibility = state.view === "raw" ? "" : "hidden";
-  // the fit view is the fits' image as it is, its mask theirs
-  $("mask").parentElement.style.visibility = state.view === "fit" ? "hidden" : "";
-}
-
-// The frame the improved image is drawn in: `camera` (its pixels) or `beam` (mm, the camera's turn taken back), its button marked.
-function setFrame(v) {
-  state.coords = v;
-  document.querySelectorAll("#frame button").forEach((b) => { b.classList.toggle("active", b.dataset.v === v); b.setAttribute("aria-pressed", b.dataset.v === v); });
-}
-
-// The background of the clean image: the one of `BACKGROUNDS` named, its button marked.
-function setBackground(v) {
-  state.bg = v;
-  if (IMAGES) { try { localStorage.setItem(BG_KEY, v); } catch (e) { /* no storage: the default next time */ } }
-  document.querySelectorAll("#bg button").forEach((b) => { b.classList.toggle("active", b.dataset.v === v); b.setAttribute("aria-pressed", b.dataset.v === v); });
-}
-
 // The page's settings are kept in the address (`?scan=...&step=...`), so a view can be bookmarked or shared and a
-// reload comes back to it: the dataset, step and shot (numbered from 1, as the page shows them), the view, background, pixel fix and mask, the x axis
+// reload comes back to it: the dataset, step and shot (numbered from 1, as the page shows them), the view, the mask, the x axis
 // and the charted values (kept as they were until the table that says which exist is loaded).
 function writeUrl() {
   const q = new URLSearchParams();
   q.set("scan", state.scan); q.set("step", state.step + 1); q.set("view", state.view); q.set("shot", state.shot < 0 ? "mean" : state.shot + 1);
-  q.set("bg", state.bg); q.set("frame", state.coords); q.set("profile", state.profile); q.set("pixels", $("pixels").checked ? 1 : 0); q.set("mask", $("mask").checked ? 1 : 0); q.set("clip", $("clip").checked ? 1 : 0); q.set("full", $("full").checked ? 1 : 0);
+  q.set("profile", state.profile); q.set("mask", $("mask").checked ? 1 : 0); q.set("full", $("full").checked ? 1 : 0);
   if ($("xaxis")) q.set("x", $("xaxis").value);
   const pv = state.table ? [...state.picked] : new URLSearchParams(location.search).getAll("pv");
   pv.forEach((n) => q.append("pv", n));
@@ -565,15 +495,12 @@ function writeUrl() {
 function readUrl() {
   const q = new URLSearchParams(location.search), has = (id, v) => [...$(id).options].some((o) => o.value === v);
   const s = { scan: q.get("scan"), step: parseInt(q.get("step"), 10) - 1, shot: parseInt(q.get("shot"), 10) - 1, x: q.get("x"), pv: q.getAll("pv") };
-  // the shots view of old addresses is the raw view's shot
+  // old addresses' views: the shots view is the raw view's shot, the clean, improved and fit views the trims' stack
   if (q.get("view") === "shots") setView("raw");
+  else if (["clean", "improved", "fit"].includes(q.get("view"))) setView("trims");
   else if (q.get("view") in VIEWS) setView(q.get("view"));
-  if (BACKGROUNDS.includes(q.get("bg"))) setBackground(q.get("bg"));
-  if (["camera", "beam"].includes(q.get("frame"))) setFrame(q.get("frame"));
   if (["cut", "sum"].includes(q.get("profile"))) setProfile(q.get("profile"));
-  if (q.has("pixels")) $("pixels").checked = q.get("pixels") === "1";
   if (q.has("mask")) $("mask").checked = q.get("mask") === "1";
-  if (q.has("clip")) $("clip").checked = q.get("clip") === "1";
   if (q.has("full")) $("full").checked = q.get("full") === "1";
   return s;
 }
@@ -599,18 +526,15 @@ async function loadDataset(name, init = {}) {
   if (!IMAGES) await loadTable(true);
 }
 
-// The clean image's options as a query: its background and whether hot and dead pixels are fixed.
-function cleanOptions() { return `bg=${state.bg}&pixels=${$("pixels").checked ? 1 : 0}`; }
-
 // The table of every step, without the Gaussian fits (about a second a few steps; longer for the dataset's median or the pixel
 // map, which read them all): the step's trust comes with the step, from its own fit.
 async function loadTable(first) {
-  const name = state.scan, key = cleanOptions();
+  const name = state.scan;
   status("reading every step...");
   busy(1);
   let t;
-  try { t = await api(`/api/table?scan=${encodeURIComponent(name)}&${key}`); } finally { busy(-1); }
-  if (state.scan !== name || key !== cleanOptions()) return;
+  try { t = await api(`/api/table?scan=${encodeURIComponent(name)}`); } finally { busy(-1); }
+  if (state.scan !== name) return;
   state.table = t;
   if (first && state.pv && state.pv.length) state.pv.filter((n) => n in t.pvs).forEach((n) => state.picked.add(n));
   else if (first) for (const n of ["beam x [mm]", "beam y [mm]", "beam rms [mm]"]) if (n in t.pvs) state.picked.add(n);
@@ -678,12 +602,13 @@ async function checkGeometry() {
 
 async function showGeometry(i) {
   const r = await api(`/api/geometry?group=${i}`), g = r.groups[i], k = r.downsample;
+  // drawn as the frame (`geom()`): AWA's x, the rows, across and y, the columns, up
   const ny = r.image.length, nx = r.image[0].length, c = g.calibration, f = g.fit;
-  const circle = (row, col, rad, line) => ({ type: "circle", xref: "x", yref: "y", x0: col - rad, x1: col + rad, y0: row - rad, y1: row + rad, line });
+  const circle = (row, col, rad, line) => ({ type: "circle", xref: "x", yref: "y", x0: row - rad, x1: row + rad, y0: col - rad, y1: col + rad, line });
   $("plot-geo").hidden = false;
-  Plotly.react("plot-geo", [{ type: "heatmap", x: [...Array(nx).keys()].map((j) => (j + 0.5) * k), y: [...Array(ny).keys()].map((j) => (j + 0.5) * k), z: r.image, colorscale: "Greys", zmin: -20, zmax: 20, showscale: false }], {
+  Plotly.react("plot-geo", [{ type: "heatmap", x: [...Array(ny).keys()].map((j) => (j + 0.5) * k), y: [...Array(nx).keys()].map((j) => (j + 0.5) * k), z: transposed(r.image), colorscale: "Greys", zmin: -20, zmax: 20, showscale: false }], {
     title: { text: `${g.screen}: ${g.verdict}`, font: { size: 13 } }, margin: { l: 45, r: 10, t: 30, b: 38 },
-    xaxis: { title: "column [px]", range: [0, r.shape[1]], constrain: "domain" }, yaxis: { title: "row [px]", range: [r.shape[0], 0], scaleanchor: "x" },
+    xaxis: { title: "row [px] (AWA's x)", range: [0, r.shape[0]], constrain: "domain" }, yaxis: { title: "column [px] (AWA's y)", range: [0, r.shape[1]], scaleanchor: "x", constrain: "domain" },
     shapes: [circle(c.center[0], c.center[1], c.radius, { color: "#d64545", width: 2 }), circle(f.row, f.column, f.radius, { color: "#ffffff", width: 2, dash: "dash" })],
     paper_bgcolor: "rgba(0,0,0,0)", font: { color: getComputedStyle(document.body).color },
   }, { responsive: true });
@@ -728,15 +653,7 @@ async function main() {
   $("play").onclick = play;
   $("mask").onchange = showStep;
   $("full").onchange = showStep;
-  // the step is drawn again, not read again
-  $("clip").onchange = () => { if (state.frame) { drawFrame(state.frame); drawProfile(state.frame); } writeUrl(); };
-  const restep = async () => { await showStep(); if (state.table) await loadTable(false); };
-  $("pixels").onchange = restep;
-  document.querySelectorAll("#bg button").forEach((b) => { b.onclick = () => { if (state.bg !== b.dataset.v) { setBackground(b.dataset.v); restep(); } }; });
-  setBackground(state.bg);
   document.querySelectorAll("#view button").forEach((b) => { b.onclick = () => { if (state.view !== b.dataset.v) { setView(b.dataset.v); showStep(); } }; });
-  document.querySelectorAll("#frame button").forEach((b) => { b.onclick = () => { if (state.coords !== b.dataset.v) { setFrame(b.dataset.v); showStep(); } }; });
-  setFrame(state.coords);
   setView(state.view);
   document.querySelectorAll("#profile button").forEach((b) => { b.onclick = () => { if (state.profile !== b.dataset.v) { setProfile(b.dataset.v); drawProfile(state.frame); writeUrl(); } }; });
   setProfile(state.profile);
