@@ -60,7 +60,8 @@ The machine:
   The frame grabber's buffer is AWA's. AWA's tools draw it `n_col` (640) wide, its last row at the top
   (`imshow(img.T, origin="lower")`), as `DISPLAY_IMAGE_PV` serves it for a display that draws a buffer from its top.
 
-  A new setting takes the twin 1-2 s at the default 500 macroparticles (`--particles`, longer with more). Until it
+  A new setting takes the twin 3 s to YAG1, 10 s to YAG5 at the default 500 macroparticles and 4 threads (2026-12-18:
+  it tracks from the cathode to the screen shown; `--particles`, longer with more). Until it
   has run, the frames show the latest beam the twin ran at the screen, so they lag the magnets by the twin's run,
   where the machine's lag by under a frame. `TWIN:BEAM:CURRENT`
   (`DIAGNOSTIC_PVS`) says which a frame is.
