@@ -27,7 +27,7 @@ Reports, each as a page and a PDF to share:
   [reports/calibration/report.html](reports/calibration/report.html) ([PDF](reports/calibration/report.pdf));
 - the lattice codes compared: [reports/lattice/report.html](reports/lattice/report.html)
   ([PDF](reports/lattice/report.pdf));
-- the virtual accelerator driven by awa_tools, the demo notebooks (`notebooks/`, "Demo notebooks" below) as run:
+- the virtual accelerator driven by awa_tools, the demo notebooks (`notebooks/`, [the virtual accelerator's README](awa_twin_apps/va/README.md#demo-notebooks)) as run:
   [starting it and steering](reports/va/va_1_start_and_look.html),
   [AWA's centering after errors](reports/va/va_2_errors_and_centering.html),
   [beam-based alignment of a misaligned quad](reports/va/va_3_misaligned_quads.html),
@@ -76,7 +76,7 @@ Install once ([Install](#install), below). Then:
 8. **Run AWA's tools against the twin**: `awa-virtual-accelerator NOV` (its default starting run is 2026-11-19's, its
    calibration the data's newest, 27), then point awa_tools
    at it (`EPICS_CA_ADDR_LIST`, `EPICS_CA_MAX_ARRAY_BYTES` at least 10 MB) and run, e.g., the beam centering; or run
-   the demo notebooks (`notebooks/`, "Demo notebooks" below), which start one themselves.
+   the demo notebooks (`notebooks/`, [the virtual accelerator's README](awa_twin_apps/va/README.md#demo-notebooks)), which start one themselves.
 
 Every program takes `--port` (the viewers) or `--help`. The size fit (`awa-calibrate-sizes`) set the twin's gun
 solenoid scale and laser spot (`awa_twin_apps/hints.yaml`, `lattices/README.md`; the gun's phase is AWA's rule,
@@ -265,118 +265,11 @@ calibrations are in `awa_twin_apps/fits/` ([fits/README.md](awa_twin_apps/fits/R
 
 ## Virtual accelerator
 
-```bash
-awa-virtual-accelerator [DATA [--run RUN] [--step N] | --state FILE.yaml] [--write-state FILE.yaml] [--fit FILE]
-    [--particles N] [--smooth] [--yaml-dir DIR] [--config FILE.yaml] [--set DEVICE=AMPS] [--field-maps-3d DIR]
-    [--protocol ca|pva ...]
-```
-
-Serves every PV of awa_tools' Zone1 and Zone2 YAML (our copy in `awa_twin_apps/va/yaml/`; `--yaml-dir` for another,
-e.g. a newer awa_tools' `awa_tools/db/package_data/yaml`) and the frame grabber's over Channel Access and pvAccess (lume-pva; `--protocol` for
-one). It starts at one of:
-
-- **a recorded step** (DATA, `--run`, `--step`): the step's magnets (those it did not log carried from the day's
-  earlier files), klystrons and charge, the camera's exposure from its frames, and the calibration of the data's
-  delivery with its laser offset and gun tilt for the step;
-- **a state file** (`--state FILE.yaml`): every PV a client may set by name, the ICT's charge in C, and optionally the
-  calibration (`fit`, a file or a name in `fits/`), its launch (`launch`) and the camera's exposure (`exposure`, else
-  the defaults'). A PV left out is 0. `--write-state FILE.yaml` writes the starting state as one, each PV commented
-  with its device, and exits without serving: written from a step, it starts the same machine with no data;
-- **the twin's design** (neither): each magnet at the current that gives the twin's design knob (the trims at 0, the
-  solenoids and quads at their design fields), the linacs on, the design charge, the laser on the cathode's centre
-  and the gun straight, and no calibration (`--fit` adds one, its steering and misalignments as errors): the beam
-  centred on every screen.
-
-The magnets settle as AWA's notes describe (solenoids at once, quads and trims in about a
-second, the trims' readbacks a steady offset above), the mirrors take up their backlash, the screens' actuators take
-5 s in and 2.5 s out, and the camera takes a frame every 0.5 s of the twin's beam at the selected screen (a histogram in the
-twin viewer's bins, 5-10 camera pixels; `--smooth` blurs the macroparticles by Scott's rule instead, our choice, which widens
-the beam's rms by a few percent; no beam while a screen before it is in, which stops the beam:
-`TWIN:CAMERA:BLOCKED` is that screen's video number, -1 if none, and the display and the log say which). The twin runs a
-new setting in 1-2 s at the default 500 macroparticles (longer with `--particles`); meanwhile the frames show its latest beam, and `TWIN:BEAM:CURRENT` says which a frame is, for a
-client to wait on (awa_tools' `frame_ready_pv`).
-
-A client on another machine (e.g. a laptop beside the PC running it) needs only the IOC's address: over Channel Access
-(awa_tools, pyepics) `EPICS_CA_ADDR_LIST=<the PC's address>`, `EPICS_CA_AUTO_ADDR_LIST=NO` and
-`EPICS_CA_MAX_ARRAY_BYTES` of at least 10 MB; over pvAccess (p4p, Phoebus's `pva://`)
-`EPICS_PVA_ADDR_LIST=<the PC's address>`. The PC's firewall must let through UDP and TCP 5064 (Channel Access; or the port it was started on,
-`EPICS_CAS_SERVER_PORT`, with the client's `EPICS_CA_SERVER_PORT` the same: `va_remote.ipynb`'s 5084) or 5075-5076
-(pvAccess).
-
-The machine's behaviour is `awa_twin_apps/va/defaults.yaml`'s, each value with its unit and source: the magnets'
-settling times, the trims' readback offsets, the mirrors' speed and backlash, the screens' actuators, the frame
-period, the beam's and the charge's jitter, the camera's exposure and the design's klystrons (where no data gives
-them), the starting magnets, and the misalignments. `--config FILE.yaml` overlays
-a file of only what changes; a key the defaults do not have, or a value of the wrong form, is an error. E.g. a slower
-quad, no trim readback offset, a trim's starting current, and a misaligned machine:
-
-```yaml
-settle_s: {quad: 3}
-trim_readback_offset_a: [0, 0]
-start:
-  magnets: {XCZ1001: 0.3}
-misalignments:
-  DQ1: {dx_mm: 0.5, roll_mrad: 2}
-  SolL1: {dy_mm: -0.3, pitch_mrad: 0.5}
-```
-
-`--set DEVICE=AMPS` overrides a starting magnet over both (and over a state file's). The misalignments build the twin with elements moved and
-rotated from their places, `{element: {dx_mm, dy_mm, dz_mm, roll_mrad, pitch_mrad, yaw_mrad}}`, any left out 0, for
-testing a correction or a calibration against a machine with known errors: any element of the twin but the gun (its
-tilt and the laser's offset are knobs), `dz_mm` being an error in the drifts' lengths either side; checked on a quad, a
-linac solenoid and a linac. Zone 1's are rotated about their entrance (RF-Track's Volume), zone 2's about their
-centre (RF-Track's `Lattice.append()`, as AWA's own zone 2 places its elements).
-
-### Phoebus display
-
-`phoebus/virtual_accelerator.bob` is a to-scale synoptic of zones 1 and 2 against the virtual accelerator's own PVs
-(AWA's names, so it works against the machine too), as lume-rftrack's `examples/awa-zone-twin/phoebus` is for its
-twin: click an element for its editor (a magnet's setpoint, readback and READY; a trim's x and y; a linac's klystron's
-amplitude and phase; a screen's actuator in or out and "Show on the camera", the frame grabber's source), with the
-camera's frame (as AWA's notebooks draw it, x across and y up, in mm from the screen's center), the laser's shutter,
-the ICT's charge, the mirrors, and the twin's status (`TWIN:BEAM:CURRENT` green when the frame is of the magnets now,
-`TWIN:FRAMES`, the beam's centroid). With the virtual accelerator running:
-
-```bash
-java -jar <phoebus>/product-<version>.jar -settings phoebus/settings.ini -resource phoebus/virtual_accelerator.bob
-```
-
-`settings.ini` keeps Phoebus's default protocol, Channel Access, as AWA's beamline serves (set its `addr_list`, and
-`auto_addr_list` false, for a virtual accelerator on another machine, `server_port` 5084 for the notebooks'; `pva` the
-default for pvAccess). The displays are generated from awa_tools' YAML,
-`pv_map` and the twin's layout: `python -m awa_twin_apps.va.phoebus` (`tests/va_phoebus_test.py` fails until they are
-regenerated).
-
-### Demo notebooks
-
-`notebooks/` has three that each start their own virtual accelerator (on port 5084, this host only; `va_demo.py`),
-and one that connects to a virtual accelerator started on another machine (`va_remote.ipynb`), each
-driving it with awa_tools as AWA's notebooks drive the machine, saved with their outputs (as HTML in `reports/va/`,
-`jupyter nbconvert --to html --output-dir reports/va notebooks/va_*.ipynb` after a run):
-
-| Notebook | What it shows |
-|---|---|
-| `va_1_start_and_look.ipynb` | start on a 2026-12-03 state; the magnets; a screen in, its frame, a trim stepped, the screen out |
-| `va_2_errors_and_centering.ipynb` | zone 1 solenoids moved off the axis and trims off zero, then AWA's `center_beam_on_screen()` on DYG1-DYG3 |
-| `va_3_misaligned_quads.ipynb` | QDZ2004-QDZ2007 moved off the axis, quad scans on DYG5, beam-based alignment of QDZ2004 with XCZ/YCZ2001 |
-| `va_remote.ipynb` | the virtual accelerator started from the command line on one machine, this notebook on another: a screen in, a trim changed, the screen again (awa_tools alone, no `va_demo`) |
-
-They run in awa_tools' environment: in an awa_tools checkout, `uv sync --extra tutorials`, then
-`.venv/bin/jupyter lab` from `notebooks/` (or `.venv/bin/jupyter nbconvert --execute`). `awa-virtual-accelerator`
-comes from `AWA_VA_COMMAND`, the PATH, or this checkout's `.venv` (the install above). They need no data: they start from the state files in `notebooks/states/`,
-two steps of 2026-12-03's written with `--write-state` ("Virtual accelerator" above). Against a virtual accelerator already
-running elsewhere (`va_remote.ipynb`: `EPICS_CAS_SERVER_PORT=5084 awa-virtual-accelerator --state
-notebooks/states/zone1_centering.yaml --protocol ca` on another PC), export its address and port before starting
-Jupyter (`EPICS_CA_ADDR_LIST=<its address>`, `EPICS_CA_SERVER_PORT=5084`): `va_demo`
-keeps exported `EPICS_CA_*` settings, prints the client's on import, and refuses to start its own, so skip the
-`VirtualAccelerator(...)` cell and `va.stop()`. The three take about 2, 15 and 10 minutes, `va_remote` under a minute once its virtual accelerator serves, on any machine with 4 or more cores (the twin runs one setting at a time; most of the time is waiting for magnets and frames).
-
-Two things a client needs that the machine's notebooks do not show:
-- `va_demo.wait_for_twin()`: the twin takes a second or more to run a setting, where the machine's beam follows its
-  magnets within a frame, so awa_tools' frame reads are held until a frame shows the current beam;
-- a background (`va_demo.background()`, AWA's `take_background()` with the drive laser's shutter closed): without
-  one the camera's level over the YAG pulls awa_tools' centroid toward the YAG's centre, a 3.6 mm move reading as
-  1 mm.
+`awa-virtual-accelerator [DATA [--run RUN] [--step N] | --state FILE.yaml]` serves AWA's PV names over Channel Access
+and pvAccess with the twin's beam, for AWA's tools, notebooks and Phoebus to run against. Everything about it (starting
+states, the PVs it serves and its own diagnostic PVs, the beam and the camera, its speed, the configuration and
+misalignments, clients on another machine, the Phoebus display, the demo notebooks, adding a PV) is in
+[awa_twin_apps/va/README.md](awa_twin_apps/va/README.md).
 
 ## Tests
 

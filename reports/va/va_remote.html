@@ -7565,7 +7565,7 @@ either machine. Copy <code>phoebus/settings.ini</code> and point its Channel Acc
 <span class="na">org.phoebus.pv.ca/server_port</span><span class="o">=</span><span class="s">5084</span>
 </pre></div>
 <p>(<code>VA_HOST</code> the server's address, 127.0.0.1 on the server itself), then:</p>
-<div class="highlight"><pre><span></span>java<span class="w"> </span>-jar<span class="w"> </span>&lt;phoebus&gt;/product-&lt;version&gt;.jar<span class="w"> </span>-settings<span class="w"> </span>my_settings.ini<span class="w"> </span>-resource<span class="w"> </span>phoebus/virtual_accelerator.bob
+<div class="highlight"><pre><span></span>&lt;phoebus&gt;/phoebus-product/phoebus.sh<span class="w"> </span>-settings<span class="w"> </span>my_settings.ini<span class="w"> </span>-resource<span class="w"> </span>phoebus/virtual_accelerator.bob
 </pre></div>
 <p>Add <code>-clean</code> to skip the tabs Phoebus saved from its last session. What this notebook does shows there too: DYG1 in,
 its frame, XCZ1001's setpoint and readback.</p>

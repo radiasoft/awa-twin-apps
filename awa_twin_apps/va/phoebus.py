@@ -3,8 +3,9 @@ synoptic of zones 1 and 2 with the camera's frame, the twin's status and the mac
 editors it embeds, one per kind of device (`magnet_controls.bob`, `trim_controls.bob`, `klystron_controls.bob`,
 `screen_controls.bob`), as lume-rftrack's `examples/awa-zone-twin/phoebus` does for its own twin.
 
-The PVs are the virtual accelerator's, AWA's own names (awa_tools' YAML, `ioc.YAML_DIR`), so the displays work against
-the machine too; the elements are drawn where the twin has them (`layout.elements()`), each a button that shows its
+The PVs are the virtual accelerator's, AWA's own names (awa_tools' YAML, `ioc.YAML_DIR`), so the editors would work
+against the machine too, but not the camera's frame or the twin's status (`ioc.DISPLAY_IMAGE_PV`, `ioc.DIAGNOSTIC_PVS`:
+the IOC's own); the elements are drawn where the twin has them (`layout.elements()`), each a button that shows its
 device's editor beside the camera: a solenoid's or quad's magnet, a trim's two magnets (x, y), a linac's klystron, a
 screen's actuator and the frame grabber's source. Without a scheme the PV names are Phoebus's default protocol's,
 `settings.ini`'s Channel Access, as AWA's beamline serves.
@@ -55,7 +56,7 @@ PX_PER_M = 74.0
 SELECTED = 'loc://selected_device("")'
 SETTINGS = """# Phoebus settings for the AWA virtual accelerator's displays (awa_twin_apps.va.phoebus).
 #
-#   java -jar product-<version>.jar -settings phoebus/settings.ini -resource phoebus/virtual_accelerator.bob
+#   <phoebus>/phoebus-product/phoebus.sh -settings phoebus/settings.ini -resource phoebus/virtual_accelerator.bob
 #
 # The displays' PV names have no scheme: Channel Access, Phoebus's default, as AWA's beamline (awa_tools) and the
 # virtual accelerator serve (Phoebus's max_array_bytes, 100 MB, has room for a frame). For a virtual accelerator or IOC
