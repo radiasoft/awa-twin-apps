@@ -1,4 +1,4 @@
-"""Impact-T: zone 1 (the cathode to YAG4) at RF-Track's positions (`lattices/impactt/zone1/ImpactT_rftrack.in`,
+"""Impact-T: zone 1 (the cathode to YAG4) at RF-Track's positions (`lattices/impactt/zone1/ImpactT.in`,
 `make_zone1.py`), from the cathode file, through lume-impact. Each cavity is autophased in order (a single particle,
 for the most energy), then set off its crest by the state's lag.
 
@@ -20,7 +20,15 @@ import numpy
 from awa_twin_apps.codes import beam, state as code_state
 
 # The cavities of the input, in beam order, and the klystron each one's lag is of.
-CAVITIES = {"GUN": "Gun", "L1": "K2", "L2": "K2", "L3": "K3", "L5": "K3"}
+CAVITIES = {
+    "GUN": "Gun",
+    "L1": "K2",
+    "L2": "K2",
+    "L3": "K3",
+    "L4": "K4",
+    "L5": "K3",
+    "L6": "K4",
+}
 # The input's directory, its maps (1T*.T7) beside it.
 DIR = code_state.LATTICES / "impactt" / "zone1"
 # Steps over which the cathode's particles are emitted.
@@ -40,16 +48,10 @@ SOLENOIDS = {
 def run(state: dict, cathode, out, ranks: int = 14) -> beam.Result:
     """Impact-T at `state` from `cathode` in `out` (made if need be, emptied) on `ranks` MPI ranks.
 
-    Raises:
-        ValueError: `state` switches off a linac the input has (it has only L1, L2, L3, L5, the 2026-11-19 linacs)
+    The state's `linacs_off` have no field (`_impact()`) and are not autophased.
     """
     from awa_twin_apps import laser
 
-    on = {"L1", "L2", "L3", "L5"} & set(state["linacs_off"])
-    if on or set(state["linacs_off"]) != {"L4", "L6"}:
-        raise ValueError(
-            f"the Impact-T input has L1, L2, L3, L5 on and L4, L6 off; the state has {state['linacs_off']} off"
-        )
     t0 = time.time()
     out = pathlib.Path(out)
     crest = _crests(state, out / "autophase")
@@ -94,6 +96,8 @@ def _crests(state: dict, out: pathlib.Path) -> dict:
     i.numprocs = 1
     res = {}
     for e in CAVITIES:
+        if e in state["linacs_off"]:
+            continue
         res[e] = autophase(
             i,
             ele_name=e,
@@ -106,7 +110,8 @@ def _crests(state: dict, out: pathlib.Path) -> dict:
 
 
 def _impact(state: dict, out: pathlib.Path):
-    """The input in `out` (emptied), its maps beside it, the state's solenoid currents."""
+    """The input in `out` (emptied), its maps beside it, the state's solenoid currents, its `linacs_off` without
+    field."""
     from impact import Impact
 
     shutil.rmtree(out, ignore_errors=True)
@@ -114,7 +119,7 @@ def _impact(state: dict, out: pathlib.Path):
     if not any(f.endswith(".T7") for f in os.listdir(DIR)):
         # the maps are made from OPAL's, not kept (`make_zone1.py`)
         subprocess.run(
-            [sys.executable, str(DIR / "make_zone1.py"), "rftrack"],
+            [sys.executable, str(DIR / "make_zone1.py")],
             check=True,
             capture_output=True,
         )
@@ -122,7 +127,7 @@ def _impact(state: dict, out: pathlib.Path):
         if f.endswith(".T7"):
             shutil.copy(DIR / f, out)
     i = Impact(
-        str(DIR / "ImpactT_rftrack.in"),
+        str(DIR / "ImpactT.in"),
         workdir=str(out),
         use_temp_dir=False,
         verbose=False,
@@ -131,4 +136,6 @@ def _impact(state: dict, out: pathlib.Path):
     i.cathode_start = True
     for e, (n, a) in SOLENOIDS.items():
         i.ele[e]["b_field"] *= state["solenoids_a"][n] / a
+    for e in state["linacs_off"]:
+        i.ele[e]["rf_field_scale"] = 0.0
     return i

@@ -62,10 +62,11 @@ def test_calibrate_tied():
     import numpy
     import torch
 
+    from awa_twin_apps import hints
     from awa_twin_apps.fitting import calibrate, trims
     from pykern import pkunit
 
-    # one kick per ampere per trim type, DT8's y reversed (the hints' sign): the tied fit recovers both types'
+    # one kick per ampere per trim type, with the hints' signs: the tied fit recovers both types'
     r = numpy.random.default_rng(2)
     steps = []
     for i in range(24):
@@ -83,11 +84,15 @@ def test_calibrate_tied():
                 "position_mm": (0.0, 0.0),
             }
         )
+    # each trim's kick its type's, with the hints' sign
     truth = {
-        "DT5_strength_x": 0.29,
-        "DT5_strength_y": 0.29,
-        "DT8_strength_x": 0.6,
-        "DT8_strength_y": -0.6,
+        k: v * hints.trim_sign(k)
+        for k, v in {
+            "DT5_strength_x": 0.29,
+            "DT5_strength_y": 0.29,
+            "DT8_strength_x": 0.6,
+            "DT8_strength_y": 0.6,
+        }.items()
     }
     m = trims.model(per_a=truth)
     with torch.no_grad():
@@ -103,7 +108,9 @@ def test_calibrate_tied():
         abs(c["types"]["long"][0] / 0.6 - 1) < 0.05, f"long {c['types']['long']}"
     )
     pkunit.pkok(
-        c["per_a"]["DT8_strength_y"] < 0 < c["per_a"]["DT8_strength_x"], "DT8's signs"
+        all(numpy.sign(c["per_a"][k]) == numpy.sign(v) for k, v in truth.items()),
+        "signs {}",
+        c["per_a"],
     )
     # without a source response, no launch: nothing upstream of the handover is fitted
     pkunit.pkeq((False, False), ("source" in c, summary["source"]))
@@ -113,6 +120,7 @@ def test_calibrate_steering():
     import numpy
     import torch
 
+    from awa_twin_apps import hints
     from awa_twin_apps.fitting import calibrate, trims
     from pykern import pkunit
 
@@ -135,11 +143,15 @@ def test_calibrate_steering():
                 "position_mm": (0.0, 0.0),
             }
         )
+    # each trim's kick its type's, with the hints' sign
     truth = {
-        "DT5_strength_x": 0.29,
-        "DT5_strength_y": 0.29,
-        "DT8_strength_x": 0.6,
-        "DT8_strength_y": -0.6,
+        k: v * hints.trim_sign(k)
+        for k, v in {
+            "DT5_strength_x": 0.29,
+            "DT5_strength_y": 0.29,
+            "DT8_strength_x": 0.6,
+            "DT8_strength_y": 0.6,
+        }.items()
     }
     m = trims.model(
         per_a=truth, steering={"DT6_strength_x": 0.25, "DT6_strength_y": -0.2}
@@ -173,6 +185,7 @@ def test_calibrate_misalign():
     import numpy
     import torch
 
+    from awa_twin_apps import hints
     from awa_twin_apps.fitting import calibrate, trims
     from pykern import pkunit
 
@@ -201,7 +214,11 @@ def test_calibrate_misalign():
         )
     truth = {"DQ5": (0.6, -0.4), "SolL4": (-0.5, 0.3)}
     m = trims.model(
-        per_a={"DT5_strength_x": 0.27, "DT5_strength_y": 0.27}, misaligned=tuple(truth)
+        per_a={
+            "DT5_strength_x": 0.27,
+            "DT5_strength_y": 0.27 * hints.trim_sign("DT5_strength_y"),
+        },
+        misaligned=tuple(truth),
     )
     with torch.no_grad():
         m.model.misalign.copy_(torch.tensor(list(truth.values()), dtype=torch.float64))
@@ -252,6 +269,7 @@ def test_calibrate_per_day():
     import numpy
     import torch
 
+    from awa_twin_apps import hints
     from awa_twin_apps.fitting import calibrate, trims
     from pykern import pkunit
 
@@ -282,10 +300,13 @@ def test_calibrate_per_day():
     for d, g in enumerate((0.29, 0.25)):
         m = trims.model(
             per_a={
-                "DT5_strength_x": g,
-                "DT5_strength_y": g,
-                "DT8_strength_x": 0.6,
-                "DT8_strength_y": -0.6,
+                k: v * hints.trim_sign(k)
+                for k, v in {
+                    "DT5_strength_x": g,
+                    "DT5_strength_y": g,
+                    "DT8_strength_x": 0.6,
+                    "DT8_strength_y": 0.6,
+                }.items()
             }
         )
         q = [x for i, x in enumerate(steps) if i % 2 == d]
@@ -319,6 +340,7 @@ def test_calibrate_source():
     import numpy
     import torch
 
+    from awa_twin_apps import hints
     from awa_twin_apps.fitting import calibrate, trims
     from pykern import pkunit
 
@@ -362,11 +384,15 @@ def test_calibrate_source():
             ],
         ]
     )
+    # each trim's kick its type's, with the hints' sign
     truth = {
-        "DT5_strength_x": 0.29,
-        "DT5_strength_y": 0.29,
-        "DT8_strength_x": 0.6,
-        "DT8_strength_y": -0.6,
+        k: v * hints.trim_sign(k)
+        for k, v in {
+            "DT5_strength_x": 0.29,
+            "DT5_strength_y": 0.29,
+            "DT8_strength_x": 0.6,
+            "DT8_strength_y": 0.6,
+        }.items()
     }
     gun = (0.8, -0.5)
     laser = {"a": (0.6, -0.4), "b": (-0.3, 0.7)}

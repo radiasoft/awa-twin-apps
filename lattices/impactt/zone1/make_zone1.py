@@ -1,27 +1,27 @@
-"""ImpactT_<source>.in: Impact-T lattices of zone 1 (the cathode to YAG4), one per position set of
-../../zone1_positions.json, the same elements as ../../opal/make_zone1.py's (the twin's G4 gun, AWA's maps, the
-2026-11-19 21:51-22:22 solenoid readbacks, K4's linacs L4 and L6 off: left out), the gun and the field scales
-matched to the twin ( the gun's peak 80 MV/m, the linacs' 22 MV/m, a magnet's map in
-Gauss at its reference current). Every cavity's phase is 0: autophase each (in order) before a run. Also writes the
+"""ImpactT.in: the Impact-T lattice of zone 1 (the cathode to YAG4) at the twin's positions (../../zone1_positions.json),
+the same elements as ../../opal/make_zone1.py's (the twin's G4 gun, AWA's maps, the 2026-11-19 21:51-22:22 solenoid
+readbacks, every linac L1-L6: `codes.impactt` turns off the state's), the gun and the field scales matched to the twin
+(the gun's peak 80 MV/m, the linacs' 22 MV/m, a magnet's map in Gauss at its reference current). Every cavity's phase is 0: autophase each (in order) before a run. Also writes the
 maps (1T<id>.T7, `MAPS`: OPAL's, its first line dropped) beside the inputs; made, not kept. Impact-T gives NaN from
 the first step with an element's edge before the cathode (z < 0), so a SolM peaking before GUNSOL_M440A's own peak
 (`SOLM_PEAK`) has a map of its own (`SHIFTED_SOLM`), GUNSOL_M440A from that far into it, at edge 0.
 
-`codes.impactt` runs it (rftrack) when the maps are not there.
+`codes.impactt` runs it when the maps are not there.
 
-Usage: python make_zone1.py [SOURCE...]  (rftrack, opal, yaml; default rftrack, the one the codes run)
+Usage: python make_zone1.py
 """
 
 import json
 import os
-import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # the gun's and linacs' scale: their peak field [MV/m] over their map's peak on axis
 GUN_SCALE = 37.6136
 LINAC_SCALE = 10.6116
-# the linacs' map length [m] (driveLinac2D.T7), centered at the element's position
+# the linacs' element length [m] (../../opal/make_zone1.py's)
 LINAC_L = 1.20713
+# where driveLinac2D.T7's field is centred [m from its start] (../../opal/make_zone1.py's `LINAC_FIELD_CENTER`)
+LINAC_FIELD_CENTER = 0.600
 LINAC_FREQ = "1300.000246545728e6"
 # the linac solenoids' maps span 1 m, centered at the element's position
 LINAC_SOL_L = 1.0
@@ -34,23 +34,22 @@ MAPS = {
     6: "awa_fieldmaps_2D/LINSOL_LB_500A.T7",
     7: "awa_fieldmaps_2D/GUNSOL_BF550A.T7",
 }
-# a source's SolM map when it peaks before `SOLM_PEAK` (`_shifted_solm`)
-SHIFTED_SOLM = {"rftrack": 8, "yaml": 9}
+# SolM's map's file id when it peaks before `SOLM_PEAK` (`_shifted_solm`)
+SHIFTED_SOLM = 8
 # the 2026-11-19 21:51-22:22 readbacks [A] (../../opal/make_zone1.py's)
 CURRENTS = {"SOLBF": 551.9, "SOLM": 399.3, "SOLL1": 3.61, "SOLL2": 1.2, "SOLL4": 1.0}
-ON_LINACS = ("L1", "L2", "L3", "L5")
+LINACS = ("L1", "L2", "L3", "L4", "L5", "L6")
 SCREENS = ("YAG1", "YAG2", "YAG3", "YAG4")
 # GUNSOL_M440A peaks at this z with its edge at 0
 SOLM_PEAK = 0.310
 ZSTOP = 11.45
 
 
-def lattice(source: str, positions: dict) -> str:
-    """The Impact-T input of zone 1 at `source`'s positions (the OPAL ones where it has none)"""
+def lattice(positions: dict) -> str:
+    """The Impact-T input of zone 1 at `positions` (zone1_positions.json's elements)"""
 
     def _at(name):
-        e = positions[name]
-        return e[source] if e.get(source) is not None else e["opal"]
+        return positions[name]["z_m"]
 
     def _sol(name, length, edge, ref, file_id):
         return f"{length} 10 20 3 {edge:.6f} {CURRENTS[name] / ref * 1e-4:.6e} {file_id}.0 0.05 0 0 0 0 0 /!name:{name}"
@@ -68,12 +67,12 @@ def lattice(source: str, positions: dict) -> str:
             1.0,
             max(0.0, _at("SolM") - SOLM_PEAK),
             440.0,
-            SHIFTED_SOLM.get(source, 5) if _at("SolM") < SOLM_PEAK else 5,
+            SHIFTED_SOLM if _at("SolM") < SOLM_PEAK else 5,
         ),
         *(
-            f"{LINAC_L} 10 20 112 {_at(n) - LINAC_L / 2:.6f} {LINAC_SCALE} {LINAC_FREQ} 0.0 2.0 0.1 0 0 0 0 0"
+            f"{LINAC_L} 10 20 112 {_at(n) - LINAC_FIELD_CENTER:.6f} {LINAC_SCALE} {LINAC_FREQ} 0.0 2.0 0.1 0 0 0 0 0"
             + f" /!name:{n}"
-            for n in ON_LINACS
+            for n in LINACS
         ),
         *(
             _sol(n.upper(), LINAC_SOL_L, _at(n) - LINAC_SOL_L / 2, 500.0, f)
@@ -82,7 +81,7 @@ def lattice(source: str, positions: dict) -> str:
         f"0 0 0 -99 0 0.0 {ZSTOP} /!name:stop",
     ]
     return (
-        f"""! Zone 1, the cathode to YAG4, at the {source} positions (lattices/zone1_positions.json): made by make_zone1.py
+        f"""! Zone 1, the cathode to YAG4, at the twin's positions (lattices/zone1_positions.json): made by make_zone1.py
 1 1
 1.0e-12 1000000 1
 6 20000 1 0 1 0 0.02
@@ -98,19 +97,17 @@ def lattice(source: str, positions: dict) -> str:
     )
 
 
-def main(sources):
+def main():
     p = json.load(open(os.path.join(HERE, "..", "..", "zone1_positions.json")))[
         "elements"
     ]
-    for s in sources:
-        f = os.path.join(HERE, f"ImpactT_{s}.in")
-        with open(f, "w") as o:
-            o.write(lattice(s, p))
-        print("wrote", f)
-        if p["SolM"][s] is not None and p["SolM"][s] < SOLM_PEAK:
-            _shifted_solm(
-                SOLM_PEAK - p["SolM"][s], os.path.join(HERE, f"1T{SHIFTED_SOLM[s]}.T7")
-            )
+    f = os.path.join(HERE, "ImpactT.in")
+    with open(f, "w") as o:
+        o.write(lattice(p))
+    print("wrote", f)
+    z = p["SolM"]["z_m"]
+    if z < SOLM_PEAK:
+        _shifted_solm(SOLM_PEAK - z, os.path.join(HERE, f"1T{SHIFTED_SOLM}.T7"))
     _maps()
 
 
@@ -157,4 +154,4 @@ def _shifted_solm(shift_m, path):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:] or ["rftrack"])
+    main()

@@ -35,7 +35,7 @@ requires-python = ">=3.10"
 codes = [
     "lume-impact",
 ]
-# the trims' calibration (awa_twin_apps.fitting) and the lattice codes' hybrids (awa_twin_apps.codes)
+# the calibrations (awa_twin_apps.fitting) and their Cheetah model (awa_twin_apps.codes.hybrid)
 fit = [
     "cheetah-accelerator",
     # not on PyPI

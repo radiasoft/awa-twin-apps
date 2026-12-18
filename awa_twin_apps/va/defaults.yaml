@@ -32,12 +32,13 @@ screen_out_s: 2.5
 frame_period_s: 0.5
 
 # The beam's shot-to-shot position spread [mm] [x, y] at a fixed setting, by twin screen (the 2026-11-19 data's, from
-# the fresh shots' spread about each step's mean). A screen left out has none.
+# the fresh shots' spread about each step's mean; in AWA's frame, the twin's since 2026-12-18). A screen left out has
+# none.
 jitter_mm:
-  YAG2: [0.30, 0.44]
-  YAG3: [0.29, 0.20]
-  YAG4: [0.30, 0.0]
-  YAG5: [0.76, 0.59]
+  YAG2: [0.44, 0.30]
+  YAG3: [0.20, 0.29]
+  YAG4: [0.0, 0.30]
+  YAG5: [0.59, 0.76]
 
 # The ICT's shot-to-shot charge spread, a fraction drawn uniformly either side of the starting state's charge
 # (2026-11-19: 1.97 +- 0.34 nC over centering_DYG1_20261119_215101).

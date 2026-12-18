@@ -7,9 +7,8 @@ position, the values of the step (those that changed since the previous step hig
 chart of the values you pick against the step.
 
 The frame is shown as the camera saved it (`raw`, the file's `background`, the file's `processed`
-image) or `clean`: the mean raw frame less a block-median background, which does not need a
-background frame (the saved backgrounds of the centering runs often hold the beam), smoothed. The
-beam's position is the centroid of the bright core of the clean frame, inside the screen circle.
+image) or as a fit uses it (`trims`, `sizes`: `Viewer.step()`), drawn as AWA draws it. The beam's
+position is found as the trims' fits find it (`preprocess.POSITIONED`).
 
 :copyright: Copyright (c) 2026 RadiaSoft LLC.  All Rights Reserved.
 :license: http://www.apache.org/licenses/LICENSE-2.0.html
@@ -28,7 +27,6 @@ import threading
 import urllib.parse
 
 import numpy
-import scipy.ndimage
 
 from awa_twin_apps import beam_image
 from awa_twin_apps import geometry
@@ -50,13 +48,11 @@ MAX_IMAGE_SIDE = 400
 # the steps whose cleaned frames, positions and stacks a viewer keeps (`Viewer._beam()`)
 BEAMS_KEPT = 16
 
-MODES = ("clean", "improved", "fit", "raw", "processed", "background")
-# the views of the improved stack: `fit` is the one the beam's position and trust are measured on
-# (`preprocess.POSITIONED`, as `awa-preprocess` measures them), in the camera's pixels at full resolution, masked,
-# whatever the page's options
-STACKED = ("improved", "fit")
-# the frames the improved image is shown in: the camera's pixels, or the beam's (x across, y up, mm: `_beam_frame()`)
-FRAMES = ("beam", "camera")
+# the views of a step: the camera's own images (`raw`, `processed`, `background`) and the fits' (`FITS`)
+MODES = ("background", "processed", "raw", "sizes", "trims")
+# the views of the stacks the fits use (`Viewer.step()`): `trims` the one the trims' fits take the beam's position and
+# trust from, `sizes` the one the size fits use
+FITS = ("sizes", "trims")
 
 STATIC = pathlib.Path(__file__).resolve().parent / "static"
 
@@ -219,72 +215,68 @@ class Viewer:
         mode: str,
         mask: bool,
         shot: int | None = None,
-        opts: tuple = beam_image.DEFAULTS,
-        frame: str = "camera",
+        opts: tuple = preprocess.POSITIONED,
         full: bool = False,
     ) -> dict:
-        """Step `index` of `scan`: its frame in `mode` (of shot `shot`, the mean of the shots if
-        None), the beam's position in it and the camera's geometry (`pixel_mm`, `center` (row,
-        column), `radius` [px]), the backgrounds that act on it (`backgrounds`), the beam's position in the beam's
-        frame (`beam_position`: the camera's quarter turn and `synthetic_camera.CAMERAS`' angle taken back) and, in
-        the improved view, its sizes there (`sizes`: `synthetic_camera.sizes()`) and the fit's center there
-        (`fit_center`).
+        """Step `index` of `scan`: its frame in `mode` (of shot `shot`, the mean of the shots if None) in the camera's
+        pixels, the beam's position in it, cleaned as `opts` says (`beam_image.step_median()`'s, or the shot's), and the
+        camera's geometry (`pixel_mm`, `center` (row, column), `radius` [px]), the beam's position in the beam's frame
+        (`beam_position`: `synthetic_camera.CAMERAS`' angle taken back).
 
-        `mode` "fit" is the improved stack the beam's position and trust are measured on (cleaned as
-        `preprocess.POSITIONED`, as `awa-preprocess` measures them): `opts`, `mask`, `shot`, `frame` and `full` are not
-        the page's to choose there, it is the camera's pixels at full resolution, outside the screen masked, the beam's
-        position the one the trims' fits use (`preprocess.Store.dataset()`'s), its Gaussian fit that stack's. (The size
-        fits' image is the stack cleaned as `preprocess.MEASURED`.)
-
-        With `frame` "beam" the improved image (and its saturated pixels) is sent in the beam's frame (`_beam_frame()`:
-        resampled for the eye; the fit and the numbers are the camera's pixels'), its grid in `axes` [mm]; `frame` in
-        the answer says which it is (the camera's for the other views and a screen with no geometry). With `full` the
-        raw frame is sent at the camera's resolution, not block-averaged, so its interlacing shows.
+        The fits' views (`FITS`) are the camera's pixels at full resolution, outside the screen masked, whatever
+        `opts`, `mask`, `shot` and `full`: `trims` the good shots stacked, cleaned as `preprocess.POSITIONED`, the
+        beam's position the one the trims' fits use (`preprocess.Store.dataset()`'s); `sizes` the stack the size fits
+        use, as `awa-preprocess` keeps it (cleaned as `preprocess.MEASURED`), with its Gaussian fit (`fit`) and its
+        sizes in the beam's frame (`sizes`, `synthetic_camera.sizes()`). With `full` the raw frame is sent at the
+        camera's resolution, not block-averaged, so its interlacing shows.
 
         Raises:
-            ValueError: an unknown `mode` or `frame`"""
+            ValueError: an unknown `mode`, or `sizes` of a scan file's step (no size fit)
+        """
         if mode not in MODES:
             raise ValueError(f"unknown image mode: {mode}")
-        if frame not in FRAMES:
-            raise ValueError(f"unknown frame: {frame}")
-        if mode == "fit":
-            opts, mask, shot, frame = preprocess.POSITIONED, True, None, "camera"
+        if mode in FITS:
+            opts = preprocess.MEASURED if mode == "sizes" else preprocess.POSITIONED
+            mask, shot = True, None
         s = self._steps(scan)
-        b = self._beam(scan, index, opts, mode in STACKED)
+        x = self._kept(scan, index) if mode in FITS else None
+        if mode == "sizes" and x is None:
+            raise ValueError(f"{scan} is a scan file: it has no size fit")
+        b = self._beam(scan, index, opts, mode in FITS)
         r, m, clean = b["r"], b["mask"], b["clean"]
         if shot is not None and not 0 <= shot < r.images.shape[0]:
             raise IndexError(f"{scan} step {index} has no shot {shot}")
         fit, position, sat = None, None, None
-        if mode in STACKED:
+        if mode in FITS:
             imp = b["improved"]
             if imp is None:
                 # no shot with a beam to stack: the mean frame, cleaned, with no beam marked
                 i = clean(r.images.mean(axis=0))
             else:
                 # clipped as the camera read it: the twin's image is to be clipped the same way, not the data's filled
-                i, fit, position = imp["image"], imp["fit"], imp["position"]
-                sat = imp["saturated"]
-                if mode == "fit":
-                    # the position the fits use, kept by `awa-preprocess` (the stack's, measured the same way)
-                    x = self._kept(scan, index)
+                i, fit, position, sat = (
+                    imp["image"],
+                    imp["fit"],
+                    imp["position"],
+                    imp["saturated"],
+                )
+                if mode == "trims":
+                    # the position the trims' fits use, kept by `awa-preprocess` (measured the same way)
                     position = (x and x["step"].get("position")) or position
         else:
-            i = _frame(r, mode, m, shot, clean)
+            i = _frame(r, mode, m, shot)
         if i is None:
             raise ValueError(f"{scan} step {index} has no {mode} image")
         if mask and m is not None and i.shape == m.shape:
             i = numpy.where(m, i, numpy.nan)
-        axes = None
-        if frame == "beam" and mode == "improved" and _has_geometry(r.metadata):
-            i, sat, axes = _beam_frame(i, sat, r.metadata)
         k = (
             1
-            if (full and mode == "raw") or mode == "fit"
+            if (full and mode == "raw") or mode in FITS
             else max(1, math.ceil(max(i.shape) / MAX_IMAGE_SIDE))
         )
         p = position or (
             None
-            if mode in STACKED
+            if mode in FITS
             else (
                 beam_image.step_median(b["positions"], b["outliers"])
                 if shot is None
@@ -306,7 +298,7 @@ class Viewer:
             "radius": r.metadata.get("radius"),
             "calibration_note": r.metadata.get("calibration_note"),
             "image": numpy.round(_downsample(i, k), 1),
-            # the improved image's saturated pixels (`beam_image.improved()`), as the fraction of each block of the image sent
+            # the stack's saturated pixels (`beam_image.improved()`), as the fraction of each block of the image sent
             "saturated": (
                 None
                 if sat is None
@@ -330,33 +322,10 @@ class Viewer:
             "downsample": k,
             "shape": list(i.shape),
             "background_note": b["note"],
-            # whether the step has a background to choose (`beam_image.cleaner()`), and which: with no file background
-            # free of the beam only `away` changes anything
-            "background_choice": b["clean"].file_background,
-            "backgrounds": (
-                list(beam_image.BACKGROUNDS)
-                if b["clean"].file_background
-                else ["away", "none"]
-            ),
             "fit": fit,
-            "sizes": _sizes(imp if mode in STACKED else None, r.metadata),
-            # the improved view has the step's beam only if the stack has one (`beam_image.improved()`)
+            "sizes": x["step"]["sizes"] if mode == "sizes" else None,
             "position": p,
             "beam_position": _beam_position(p, r.metadata),
-            "fit_center": _beam_position(fit, r.metadata) if fit else None,
-            "frame": "beam" if axes else "camera",
-            # the beam frame's grid, of the image as sent (after `downsample`): x of its first column and the step, y of
-            # its first row and the step (negative: y up) [mm]
-            "axes": (
-                None
-                if axes is None
-                else {
-                    "x0": axes["x0"] + (k - 1) * axes["dx"] / 2,
-                    "dx": axes["dx"] * k,
-                    "y0": axes["y0"] + (k - 1) * axes["dy"] / 2,
-                    "dy": axes["dy"] * k,
-                }
-            ),
         }
 
     def table(
@@ -365,8 +334,8 @@ class Viewer:
         """The values of every step of `scan`: `{value, time, flags, found, pvs: {name: [per step]}}`, `found` each step's
         beam (row, column, width [px], peak [counts]) or None.
 
-        The beam's columns are of the step's good shots (`beam_image.step_median()`): `beam x [mm]` and `beam y [mm]` (x
-        across the image, y up it, with the screen's center known), `beam spread x [mm]` and `y` (the shots' standard
+        The beam's columns are of the step's good shots (`beam_image.step_median()`): `beam x [mm]` and `beam y [mm]` (in
+        AWA's frame, `beam_image`'s docstring, with the screen's center known), `beam spread x [mm]` and `y` (the shots' standard
         deviation), `beam rms [mm]` (its size) and `beam shots used`. `flags` is each step's list of quality flags
         (`beam_image._position()`'s, `outliers` if shots were left out, and `no beam`, `diffuse`, `no fit` and `jump` from
         `beam_image.untrust()`).
@@ -496,26 +465,27 @@ def api(viewer: Viewer, path: str, query: dict) -> bytes | None:
     elif path == "/api/geometry":
         v = viewer.geometry(int(q["group"][0]) if "group" in q else None)
     elif path == "/api/shots":
-        v = viewer.shots(q["scan"][0], int(q["step"][0]), _options(q))
+        v = viewer.shots(q["scan"][0], int(q["step"][0]), preprocess.POSITIONED)
     elif path == "/api/step":
         v = viewer.step(
             q["scan"][0],
             int(q["step"][0]),
-            q.get("mode", ["clean"])[0],
+            q.get("mode", ["raw"])[0],
             q.get("mask", ["1"])[0] == "1",
             int(q["shot"][0]) if "shot" in q else None,
-            _options(q),
-            q.get("frame", ["camera"])[0],
+            preprocess.POSITIONED,
             q.get("full", ["0"])[0] == "1",
         )
         if q.get("trust", ["0"])[0] == "1":
             v["trust"] = viewer.trust(
                 q["scan"][0],
                 int(q["step"][0]),
-                preprocess.POSITIONED if v["mode"] == "fit" else _options(q),
+                preprocess.POSITIONED,
             )
     elif path == "/api/table":
-        v = viewer.table(q["scan"][0], _options(q), q.get("fits", ["0"])[0] == "1")
+        v = viewer.table(
+            q["scan"][0], preprocess.POSITIONED, q.get("fits", ["0"])[0] == "1"
+        )
     else:
         return None
     return json.dumps(_clean(v), allow_nan=False).encode()
@@ -542,38 +512,6 @@ def main():
         p.error(str(e))
     print(f"AWA data viewer: http://127.0.0.1:{a.port} (data {a.data})", flush=True)
     http.server.ThreadingHTTPServer(("0.0.0.0", a.port), Handler).serve_forever()
-
-
-def _beam_frame(
-    image: numpy.ndarray, saturated: numpy.ndarray | None, metadata: dict
-) -> tuple:
-    """(`image`, `saturated` (or None), axes) resampled onto the beam's frame for the eye: a grid of the camera's pixel size
-    [mm] over the screen's circle, about its center, x across and y up (the first row the top), each point the camera's
-    pixel there (`synthetic_camera.to_pixels()`: the quarter turn and the `CAMERAS` angle) linearly interpolated (the
-    saturated pixels the nearest one), NaN off the frame; axes {x0, dx, y0, dy} [mm] of its first column and row.
-    """
-    c = synthetic_camera.camera(metadata)
-    d = c["resolution"]
-    n = int(math.ceil(c["radius"]))
-    v = numpy.arange(-n, n + 1) * d
-    x, y = numpy.meshgrid(v, v[::-1])
-    rows, cols = synthetic_camera.to_pixels(c, x, y)
-    i = scipy.ndimage.map_coordinates(
-        image, [rows, cols], order=1, mode="constant", cval=numpy.nan
-    )
-    s = (
-        None
-        if saturated is None
-        else scipy.ndimage.map_coordinates(
-            saturated.astype(float), [rows, cols], order=0, mode="constant", cval=0.0
-        )
-        > 0.5
-    )
-    return (
-        i,
-        s,
-        {"x0": float(v[0]), "dx": float(d), "y0": float(v[-1]), "dy": -float(d)},
-    )
 
 
 def _beam_position(position: dict | None, metadata: dict) -> dict | None:
@@ -647,7 +585,6 @@ def _frame(
     mode: str,
     mask: numpy.ndarray | None,
     shot: int | None = None,
-    clean=None,
 ) -> numpy.ndarray | None:
     """The frame of `r` in `mode` for shot `shot` (the mean of the shots if None), or None if the
     step has none. A scan file has one processed image for all its shots."""
@@ -657,33 +594,11 @@ def _frame(
         if shot is None or r.processed_shots is None:
             return r.processed
         return r.processed_shots[shot]
-    m = r.images.mean(axis=0) if shot is None else r.images[shot]
-    if mode == "clean":
-        return clean(m) if clean else beam_image.clean_frame(m, mask)
-    return m
+    return r.images.mean(axis=0) if shot is None else r.images[shot]
 
 
 def _has_geometry(metadata: dict) -> bool:
     return all(k in metadata for k in ("center", "radius", "resolution"))
-
-
-def _options(q: dict) -> tuple:
-    """The clean image's options (`beam_image.DEFAULTS`' form) of the query `q`.
-
-    Raises:
-        ValueError: an unknown background"""
-    b = q.get("bg", [beam_image.DEFAULTS[0]])[0]
-    if b not in beam_image.BACKGROUNDS:
-        raise ValueError(f"unknown background: {b}")
-    return b, q.get("pixels", ["0"])[0] == "1"
-
-
-def _sizes(improved: dict | None, metadata: dict) -> dict | None:
-    """`synthetic_camera.sizes()` of an improved stack (`beam_image.improved()`'s) in the beam's frame, or None with no
-    fit or no screen geometry."""
-    if not (improved and improved.get("fit")) or not _has_geometry(metadata):
-        return None
-    return synthetic_camera.sizes(improved, synthetic_camera.camera(metadata))
 
 
 if __name__ == "__main__":

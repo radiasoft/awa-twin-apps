@@ -33,9 +33,6 @@ from awa_twin_apps.codes import beam, hybrid, state as code_state
 # (`hints.yaml` `gun_phase`; OPAL's 8.703; 8.316 at 21.2 before it).
 HANDOVER = "after_solenoids"
 HANDOVER_MEV = 8.688
-# RF-Track's sign of an x kick: its correctors move the beam to -x for a positive strength_x and to +y for a positive
-# strength_y, the convention the twin's kicks per ampere are in.
-KICK_X_SIGN = -1.0
 # The linacs' tracking step [m]: a centroid moves under 0.01 mm from `hybrid.LINAC_DZ`'s 1 mm, four times as fast.
 LINAC_DZ = 0.005
 # The elements a model may offset (`TrimModel`'s `misaligned`): the linac solenoids, the linacs, zone 2's quads before
@@ -167,7 +164,7 @@ class TrimModel(LUMEModel, torch.nn.Module):
         # each trim's kick in beta gamma: B L [T m] c / (m c^2 / e)
         u = 1e-3 * hybrid.C / (beam.M_E_MEV * 1e6)
         kicks = {
-            k: (KICK_X_SIGN * v[f"{k}_strength_x"] * u, v[f"{k}_strength_y"] * u)
+            k: (hybrid.KICK_X_SIGN * v[f"{k}_strength_x"] * u, v[f"{k}_strength_y"] * u)
             for k in TRIMS
         }
         at = {}
@@ -313,7 +310,7 @@ def _lattice(state: dict) -> list:
     g0 = HANDOVER_MEV / beam.M_E_MEV + 1
     linacs, pz = [], float(numpy.sqrt(g0**2 - 1))
     for n in ("L1", "L2", "L3", "L4", "L5", "L6"):
-        a = p[n] - hybrid.LINAC_L / 2
+        a = p[n] - hybrid.LINAC_FIELD_CENTER
         c = hybrid.linac_crest(pz)
         linacs.append((n, a, c))
         pz = hybrid.linac_pz(pz, c) if n not in state["linacs_off"] else pz

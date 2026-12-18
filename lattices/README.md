@@ -7,20 +7,20 @@ lattice); `reports/calibration/report.html` compares them with AWA's OPAL lattic
 | Here | What | Read by |
 |---|---|---|
 | `rftrack/twin/` | the twin: `zone_model.py`, `actions.py`, `sources/zone1_source.py` and `zone2_source.py` (the lattice), `sources/zone1_lib/` (its 1D field maps: the G4 gun, the linac, the solenoids) | `awa_twin_apps.twin` (`--twin-dir lattices/rftrack/twin`), `codes.rftrack`, `layout.py` |
-| `opal/zone1_rftrack.in` | OPAL, the cathode to YAG4, at the twin's positions; its knobs as `REAL` lines at the top | `codes.opal` through `opal/run_zone1.py` |
+| `opal/zone1.in` | OPAL, the cathode to YAG4, at the twin's positions; its knobs as `REAL` lines at the top | `codes.opal` through `opal/run_zone1.py` |
 | `opal/awa_fieldmaps_2D/` | AWA's 2D maps the codes use: `driveLinac2D.T7`, `GUNSOL_BF550A.T7`, `GUNSOL_M440A.T7`, `LINSOL_500A.T7`, `LINSOL_LB_500A.T7` | OPAL, Impact-T (as `1T*.T7`), `codes.hybrid` (the linac's field, the solenoids' Bz) |
 | `opal/local_fieldmaps/G4gun.T7` | the twin's G4 gun as a 2D map (its on-axis field expanded off axis; AWA's OPAL lattice has the Gen 3 gun) | OPAL, Impact-T |
-| `impactt/zone1/ImpactT_rftrack.in` | Impact-T, the same elements as the OPAL input (K4's linacs left out), every cavity autophased before a run | `codes.impactt` |
+| `impactt/zone1/ImpactT.in` | Impact-T, the same elements as the OPAL input, every cavity autophased before a run (the state's linacs off without field) | `codes.impactt` |
 | `state_2026-11-19.yaml` | the machine state the codes are compared at (the 2026-11-19 21:51-22:22 solenoid readbacks, K4's linacs off) | `codes.state` |
-| `zone1_positions.json` | zone 1's element positions by source (`rftrack`, `opal`, `yaml`) | `codes.state.positions()`, the generators |
+| `zone1_positions.json` | zone 1's element positions, the twin's | `codes.state.positions()`, the generators |
 
 ## Generated inputs
 
-- `opal/make_zone1.py [SOURCE...]` writes `opal/zone1_<source>.in`; `impactt/zone1/make_zone1.py [SOURCE...]` writes
-  `impactt/zone1/ImpactT_<source>.in` and the Impact-T maps (`1T*.T7`, from `opal/`'s, not kept: `codes.impactt` makes
-  them when they are missing). SOURCE is a position set of `zone1_positions.json`; the default, `rftrack`, is the one
-  the codes run (`opal` and `yaml` build the same lattice at the other sources' positions, for comparison).
-- `opal/run_zone1.py SOURCE DIR NAME=VALUE... [dist=FLATTOP] [--np N]` runs an OPAL input with knobs changed.
+- `opal/make_zone1.py` writes `opal/zone1.in`; `impactt/zone1/make_zone1.py` writes `impactt/zone1/ImpactT.in` and
+  the Impact-T maps (`1T*.T7`, from `opal/`'s, not kept: `codes.impactt` makes them when they are missing), both at
+  `zone1_positions.json`'s positions. A linac's field is centered on its position (`driveLinac2D.T7`'s at 0.600 m into
+  it), as the twin's.
+- `opal/run_zone1.py DIR NAME=VALUE... [dist=FLATTOP] [--np N]` runs the OPAL input with knobs changed.
 
 ## Where they came from
 
@@ -28,7 +28,7 @@ lattice); `reports/calibration/report.html` compares them with AWA's OPAL lattic
 |---|---|---|
 | `rftrack/twin/` | lume-rftrack `examples/awa-zone-twin/twin/`, itself from https://git.cels.anl.gov/awa/awa-rftrack-lattices.git; positions from awa-rftrack-lattices 6b0b80b (below) | e4df586 (2026-11-23) |
 | `opal/awa_fieldmaps_2D/` | https://git.cels.anl.gov/awa/awa-opal-lattices.git (`awa_fieldmaps_2D/`) | 80e2ce5 (2026-06-13) |
-| `opal/zone1_rftrack.in` | ours, from AWA's `awaDrive_CathodetoYag4.in` (the same repository) with the G4 gun and the twin's positions | |
+| `opal/zone1.in` | ours, from AWA's `awaDrive_CathodetoYag4.in` (the same repository) with the G4 gun and the twin's positions | |
 | `impactt/zone1/` | ours, the same elements as the OPAL input; AWA's Impact-T lattice (https://git.cels.anl.gov/awa/awa-impactt-lattice.git) is the legacy, pre-2026 beamline | |
 
 ## Local changes
@@ -36,16 +36,19 @@ lattice); `reports/calibration/report.html` compares them with AWA's OPAL lattic
 - `rftrack/twin/sources/zone1_source.py`, `zone2_source.py`: the positions of awa-rftrack-lattices 6b0b80b (2026-12-16,
   "update with corrected positions", AWA's beamline sheet `Cathode_to_EndofZone2`): each moved element's `elemedge`
   shifted by its center's change (L1 +0.7 cm, SolL1 +2.3, L2 -5.6, SolL2 -3.2, L3 -5.6, SolL4 +24.2, L4 -6.8, L5 and
-  L6 -7.2; YAG2 and YAG4 +0.1 mm), and zone 2's drifts AWA's (YAG4 to DT8 0.555448 -> 0.598424: zone 2 4.3 cm later).
+  L6 -7.2; YAG2 and YAG4 +0.85 mm), and zone 2's drifts AWA's (YAG4 to DT8 0.555448 -> 0.598424: zone 2 4.3 cm later).
   YAG1 at 2.9901388 m, AWA's: the screen 19.76 mm before its actuator at 3.0099, which the twin had from 2026-11-30 to
-  2026-12-16 (2.900 before). `zone1_positions.json`'s `rftrack` and the OPAL and Impact-T inputs follow. AWA confirmed
+  2026-12-16 (2.900 before). `zone1_positions.json` and the OPAL and Impact-T inputs follow. Zone 1's tracking
+  ends at YAG4's new position (11.372 -> 11.37285, 2026-12-17): short of it, a run on to zone 2 recorded only the 78%
+  of the particles that overshot the last step at YAG4 (a biased set: 3% wider). AWA confirmed
   in the bunker (2026-12-17) that SolL4 is after YAG2, as here (its field at YAG2 under 0.1% of its peak), and that the
   24 cm is not the element's center against its field map's: the twin takes each position as the field map's center,
   as AWA's lattice does.
 - `rftrack/twin/sources/zone1_source.py`: the laser spot's `sig_x` and `sig_y` 1.67 -> 1.875 mm (a uniform disk 3.75
   mm in radius), the beam sizes' fit of 2026-12-01 (1.857 by 1.875: the generator's radial disk is round, its `sig_y`
-  setting both, so x is 1% over the fit's) with the gun 21.2 deg before its crest
-  (`awa_twin_apps/hints.yaml` `gun_phase`). The cathode file every code starts from is the source's generator's, so
+  setting both, so x is 1% over the fit's) with the gun then 21.2 deg before its crest. The gun runs AWA's 50 deg
+  past its zero crossing since 2026-12-08 (`awa_twin_apps/hints.yaml` `gun_phase`), and the size fit on it
+  (2026-12-18, the charge free) keeps the spot: x 1.00, y 1.04. The cathode file every code starts from is the source's generator's, so
   OPAL and Impact-T follow it.
 - `opal/awa_fieldmaps_2D/GUNSOL_BF550A.T7`, `GUNSOL_M440A.T7`: the first line `2DMagnetoStatic ZX` added (AWA's files
   start at the grid; OPAL 2022.1 stops without the type); the rest is AWA's, byte for byte.

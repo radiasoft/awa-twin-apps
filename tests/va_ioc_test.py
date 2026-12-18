@@ -58,7 +58,7 @@ def test_design():
         }
     )
     d.update({k: 0.1 for k in pv_map.RUN_TRIMS.values()})
-    f = {"scale": 0.27, "scales": {"DT1_strength_x": 0.3}, "offsets": {}}
+    f = {"scale": 0.27, "scales": {"DT1_strength_y": 0.3}, "offsets": {}}
     s = ioc.design(d, f)
     pkunit.pkeq((None, 500.0), (s["launch"], s["charge_pc"]))
     pkunit.pkeq(ioc.load_config()["exposure"], s["exposure"])
@@ -91,7 +91,7 @@ def test_load_config():
         {"solenoid": 0.1, "quad": 1.0, "dipole": 1.0, "trim": 1.0}, c["settle_s"]
     )
     pkunit.pkeq([0.05, 0.1], c["trim_readback_offset_a"])
-    pkunit.pkeq([0.76, 0.59], c["jitter_mm"]["YAG5"])
+    pkunit.pkeq([0.59, 0.76], c["jitter_mm"]["YAG5"])
     pkunit.pkeq(({}, {}), (c["start"]["magnets"], c["misalignments"]))
 
     def _load(text):
@@ -107,7 +107,7 @@ def test_load_config():
         {"solenoid": 0.1, "quad": 2.0, "dipole": 1.0, "trim": 1.0}, c["settle_s"]
     )
     pkunit.pkeq(
-        ([0.1, 0.2], [0.76, 0.59]), (c["jitter_mm"]["YAG1"], c["jitter_mm"]["YAG5"])
+        ([0.1, 0.2], [0.59, 0.76]), (c["jitter_mm"]["YAG1"], c["jitter_mm"]["YAG5"])
     )
     pkunit.pkeq({"XCZ1001": 0.3}, c["start"]["magnets"])
     pkunit.pkeq({"DQ1": {"dx_mm": 0.5}}, c["misalignments"])
@@ -150,7 +150,7 @@ def test_machine():
             0.5 + 0.2 * g.standard_normal(2000),
             1000.0,
         )
-        return b, knobs.get("DT1_strength_x", 0.0) <= 0.5
+        return b, knobs.get("DT1_strength_y", 0.0) <= 0.5
 
     m = ioc.Machine(
         pkunit.data_dir(),
@@ -163,7 +163,7 @@ def test_machine():
         },
         fit_values={
             "scale": 0.27,
-            "scales": {"DT1_strength_x": 0.3},
+            "scales": {"DT1_strength_y": 0.3},
             "offsets": {},
             "steering": {"DT7_strength_y": -0.2},
         },
@@ -180,7 +180,7 @@ def test_machine():
     pkunit.pkeq(set(v), set(m.get(v)))
     # the starting state: the trim's kick its current times its own scale, K4 (amplitude 14) off
     k = m.knobs()
-    pkunit.pkeq(0.15, round(k["DT1_strength_x"], 9))
+    pkunit.pkeq(0.15, round(k["DT1_strength_y"], 9))
     # the calibration's steady steering is added to its trim's kick
     pkunit.pkeq(-0.2, k["DT7_strength_y"])
     pkunit.pkeq(0.0, k["L4_P_actual"])
@@ -195,11 +195,17 @@ def test_machine():
     pkunit.pkeq(0, len(asked))
     m.set({"AWA:DO1:Ch00": 1.0})
     pkunit.pkeq(True, m.capture())
-    # awa_tools' img[x, y], (n_col, n_row), as the run files store it: the beam's x along its second axis
+    # awa_tools' img[x, y], (n_col, n_row), as the run files store it: the beam's x along its first axis, y its
+    # second (AWA's frame)
     f = m.get(["AWANIFG:ImgData"])["AWANIFG:ImgData"].reshape(48, 64).T
-    # the beam at x 1 mm, y 0.5 mm: 10 px along the second axis from the center's 24, 5 px down the first from 32
+    # the beam at x 1 mm, y 0.5 mm: 10 px along the first axis from the center's 32, 5 px along the second from 24
     r, c = numpy.unravel_index(numpy.argmax(scipy_smooth(f)), f.shape)
-    pkunit.pkok(abs(c - 34) <= 1 and abs(r - 27) <= 1, "beam at row {} column {}", r, c)
+    pkunit.pkok(abs(r - 42) <= 1 and abs(c - 29) <= 1, "beam at {} {}", r, c)
+    # the display's frame is AWA's view, img.T with its last row at the top: 64 wide
+    pkunit.pkeq(
+        f.T[::-1].tolist(),
+        m.get([ioc.DISPLAY_IMAGE_PV])[ioc.DISPLAY_IMAGE_PV].reshape(48, 64).tolist(),
+    )
     pkunit.pkok(f.max() <= 1023, "clipped to 10 bits")
     d = m.get(list(ioc.DIAGNOSTIC_PVS.values()))
     pkunit.pkeq(2.0, d["TWIN:FRAMES"])
@@ -209,13 +215,26 @@ def test_machine():
         "the beam's true x: {}",
         d["TWIN:BEAM:X_MM"],
     )
+    # without `smooth` a histogram in the twin viewer's bins (`ioc._bin_px()`); with it, smoothed, wider
+    # (`ioc._smoothing_px()`)
+    w = _frame_rms(f - 50.0)
+    m._smooth = True
+    pkunit.pkeq(True, m.capture())
+    s = m.get(["AWANIFG:ImgData"])["AWANIFG:ImgData"].reshape(48, 64).T
+    pkunit.pkok(
+        _frame_rms(s - 50.0) > 1.01 * w,
+        "smoothed {} not wider than {}",
+        _frame_rms(s - 50.0),
+        w,
+    )
+    m._smooth = False
     # a new setpoint: the readback, kick and READY follow only after their settle_s
     m.set({"AWA:Drive:XCZ1001:Ctrl": 2.0})
     pkunit.pkeq(2.0, m.get(["AWA:Drive:XCZ1001:Ctrl"])["AWA:Drive:XCZ1001:Ctrl"])
     pkunit.pkeq(
         "Not Ready", m.get(["AWA:Drive:XCZ1001:READY"])["AWA:Drive:XCZ1001:READY"]
     )
-    pkunit.pkeq(0.15, round(m.knobs()["DT1_strength_x"], 9))
+    pkunit.pkeq(0.15, round(m.knobs()["DT1_strength_y"], 9))
     time.sleep(0.3)
     pkunit.pkeq("Ready", m.get(["AWA:Drive:XCZ1001:READY"])["AWA:Drive:XCZ1001:READY"])
     pkunit.pkok(
@@ -241,6 +260,23 @@ def test_machine():
     # reset: back to the starting step's
     m.reset()
     pkunit.pkeq(0.5, m.get(["AWA:Drive:XCZ1001:Ctrl"])["AWA:Drive:XCZ1001:Ctrl"])
+
+
+def test_binned():
+    from awa_twin_apps.va import ioc
+    from pykern import pkunit
+    import numpy
+
+    h = numpy.zeros((7, 5))
+    h[0, 0], h[3, 4], h[6, 4] = 4.0, 8.0, 2.0
+    b = ioc._binned(h, 2)
+    pkunit.pkeq(h.shape, b.shape)
+    # each 2x2 bin's counts spread evenly over its pixels in the frame (5 columns, 7 rows): (3, 4)'s over 2, (6, 4)'s
+    # over 1
+    pkunit.pkeq([1.0, 1.0], list(b[0:2, 0]))
+    pkunit.pkeq([4.0, 4.0], list(b[2:4, 4]))
+    pkunit.pkeq(2.0, b[6, 4])
+    pkunit.pkeq(14.0, float(b.sum()))
 
 
 def test_state():
@@ -355,3 +391,90 @@ def test_devices():
         ("solenoid", "quad", "dipole", "trim"),
         tuple(ioc._magnet_kind(n) for n in ("MSol", "QDZ2001", "DPZ2001", "XCZ1001")),
     )
+
+
+def test_units():
+    from awa_twin_apps import pv_map, twin
+    from awa_twin_apps.va import ioc
+    from pykern import pkunit
+
+    def _beam(knobs, screen):
+        return None, True
+
+    v = ioc.Machine(
+        ioc.YAML_DIR,
+        _beam,
+        ioc.design({k: 0.0 for k in twin.KNOBS} | {twin.CHARGE_KNOB: 1000.0}),
+    ).supported_variables
+    # the EGU served where AWA's units are known, none where not (the LLRF's amplitude, a mirror's position)
+    for p, u in (
+        ("SOLN:ZONE1:090:BCTRL", "A"),
+        ("SOLN:ZONE1:090:BACT", "A"),
+        (pv_map.CHARGE_PV, "C"),
+        ("LLRF:K1:PhSet", "deg"),
+        (ioc.DIAGNOSTIC_PVS["x_mm"], "mm"),
+        (ioc.DIAGNOSTIC_PVS["frames"], None),
+        ("LLRF:K1:AmpRBV", None),
+        ("L:LR:m1.VAL", None),
+    ):
+        pkunit.pkeq(u, v[p].unit, "{}", p)
+
+
+def test_upstream_screens():
+    import numpy
+
+    from awa_twin_apps import twin
+    from awa_twin_apps.va import ioc
+    from pykern import pkunit
+
+    c = ioc.load_config()
+    c["screen_in_s"] = c["screen_out_s"] = 0.0
+    c["jitter_mm"] = {}
+
+    def _beam(knobs, screen):
+        g = numpy.random.default_rng(1)
+        return twin.Beam(g.normal(0, 1, 2000), g.normal(0, 1, 2000), 1000.0), True
+
+    m = ioc.Machine(
+        ioc.YAML_DIR,
+        _beam,
+        ioc.design({k: 0.0 for k in twin.KNOBS} | {twin.CHARGE_KNOB: 1000.0}),
+        config=c,
+    )
+
+    def _peak(screen, yags):
+        m.set(
+            {
+                "AWACamSw:NIFG:Source": float(screen),
+                **{f"AWA:DO1:Ch0{i}": float(i in yags) for i in range(3)},
+            }
+        )
+        m.capture()
+        return float(m.get(["AWANIFG:ImgData"])["AWANIFG:ImgData"].max())
+
+    # DYG2 (video 1) in alone shows the beam; with DYG1 in before it, none (the frame's level and noise only)
+    b = _peak(1, (1,))
+    pkunit.pkok(b > 200, "DYG2's beam: {}", b)
+    pkunit.pkeq(
+        -1.0, m.get([ioc.DIAGNOSTIC_PVS["blocked"]])[ioc.DIAGNOSTIC_PVS["blocked"]]
+    )
+    pkunit.pkok(_peak(1, (0, 1)) < 0.5 * b, "DYG1 in blocks DYG2")
+    # which screen blocks it: DYG1's video number
+    pkunit.pkeq(
+        0.0, m.get([ioc.DIAGNOSTIC_PVS["blocked"]])[ioc.DIAGNOSTIC_PVS["blocked"]]
+    )
+    # a screen after it does not: DYG1 shows the beam with DYG2 in too
+    pkunit.pkok(_peak(0, (0, 1)) > 200, "DYG2 in does not block DYG1")
+    pkunit.pkeq(
+        -1.0, m.get([ioc.DIAGNOSTIC_PVS["blocked"]])[ioc.DIAGNOSTIC_PVS["blocked"]]
+    )
+
+
+def _frame_rms(f):
+    """A frame's beam's rms along its second axis [px], the background taken off (counts above noise only)."""
+    import numpy
+
+    w = numpy.where(f > 10.0, f, 0.0).sum(axis=0)
+    c = numpy.arange(len(w))
+    m = (w * c).sum() / w.sum()
+    return float(numpy.sqrt((w * (c - m) ** 2).sum() / w.sum()))

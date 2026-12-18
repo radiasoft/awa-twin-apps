@@ -3,7 +3,7 @@
 # written by awa-virtual-accelerator DATA --run QDZ2004_DYG5_20261203_211919 --write-state zone2_straight_to_dyg5.yaml
 # awa-virtual-accelerator's starting state (--state): every PV a client may set, the ICT's charge [C], and the
 # calibration, its launch and the camera's exposure
-fit: trim_calibration_26_source.json
+fit: trim_calibration_28_source.json
 launch: QDZ2004_DYG5_20261203_211919
 exposure:
   level: 66.0

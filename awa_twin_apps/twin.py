@@ -39,6 +39,8 @@ from awa_twin_apps import hints, layout
 # beam steered 20 mm, which the machine passes, and 25 mm (the YAGs' radius) lost zone 1's off-course beam before YAG5
 # and EYG1.
 APERTURE_MM = 60.0
+# Scott's rule's factor for a histogram of 2-D normal data (`histogram_bin()`: 3.5 sigma N^(-1/4))
+BIN_SCOTT = 3.5
 # How far inside the tilted gun's entrance plane [mm] a particle of the cathode bunch starts (`_on_cathode()`): on the
 # plane it may be taken to be outside the gun.
 CATHODE_INSIDE_MM = 1e-6
@@ -784,6 +786,18 @@ def eex_geometry(positions: dict) -> dict:
             "along_m": EEX_D1_TO_SCREEN_M + EEX_D1_LENGTH_M / 2,
         },
     }
+
+
+def histogram_bin(beam: Beam, pixel_mm: float, most: int) -> int:
+    """How many pixels (`pixel_mm`) a side of a bin of `beam`'s histogram is: `most`, but no more than Scott's rule for
+    a histogram of 2-D normal data, `BIN_SCOTT` sigma N^(-1/4) (the beam's smaller rms, its macroparticles), at least 1:
+    on a camera's pixels a few hundred macroparticles are speckle, and Scott's bins alone are coarse (the twin viewer's
+    image, the virtual accelerator's frames)."""
+    n = beam.x_mm.size
+    if n < 2:
+        return 1
+    s = min(float(beam.x_mm.std()), float(beam.y_mm.std()))
+    return max(1, min(most, int(round(BIN_SCOTT * s * n**-0.25 / pixel_mm))))
 
 
 def image_stats(image: numpy.ndarray, pixel_mm: float, window=WINDOW) -> dict:

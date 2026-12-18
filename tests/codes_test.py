@@ -44,7 +44,8 @@ def test_hybrid_elements():
         ["YAG1", "YAG2", "YAG3", "YAG4", "YAG5"], [x[3] for x in e if x[0] == "screen"]
     )
     pkunit.pkok(all(a[1] <= b[1] for a, b in zip(e, e[1:])), "in order")
-    late = hybrid.elements(s, s["handover_m"]["after_fieldmaps"])
+    # past L6's map (it ends at 10.87 m)
+    late = hybrid.elements(s, 10.95)
     pkunit.pkeq(["YAG4", "YAG5"], [x[3] for x in late if x[0] == "screen"])
     pkunit.pkok(
         not [x for x in late if x[0] == "cavity"], "no linac after the last field map"

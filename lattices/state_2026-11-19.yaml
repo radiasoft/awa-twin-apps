@@ -24,11 +24,9 @@ linacs_off: [L4, L6]
 quads_k1: {}
 # OPAL's space-charge grid (transverse, longitudinal); the twin's is its source's (16x16x32), Impact-T's its input's
 grid: [16, 32]
-# where the hybrids hand OPAL's beam to Cheetah [m]: past the gun solenoids' fields (SolM under 1% of its peak at
-# 0.52 m, before L1's map at 0.58) and past the last field map (L6's ends at 10.944 m)
+# where the fits hand the twin's beam to their models [m] (codes.hybrid.carry(), fitting/trims.py): past the gun
+# solenoids' fields (SolM under 1% of its peak at 0.52 m, before L1's map at 0.58)
 handover_m:
   after_solenoids: 0.55
-  after_fieldmaps: 10.95
-# the screens compared, zone 1 then zone 2 (YAG5: the twin and the hybrids only, OPAL's and Impact-T's lattices end at
-# YAG4)
+# the screens compared, zone 1 then zone 2 (YAG5: the twin only, OPAL's and Impact-T's lattices end at YAG4)
 screens: [YAG1, YAG2, YAG3, YAG4, YAG5]

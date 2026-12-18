@@ -34,11 +34,11 @@ def test_for_data():
         fit.for_data("/x", pkunit.empty_work_dir())
     # the repo's: each day its own
     pkunit.pkeq(
-        "trim_calibration_26_source.json",
+        "trim_calibration_28_source.json",
         fit.for_data("/x/2026_12_03_BAX_Centering_and_Phase").name,
     )
     pkunit.pkeq(
-        "trim_calibration_23_source.json",
+        "trim_calibration_27_source.json",
         fit.for_data("/x/2026_11_19_CenteringAndDataCollection").name,
     )
 
@@ -79,6 +79,7 @@ def test_load():
     p.write(
         json.dumps(
             {
+                "frame": fit.FRAME,
                 "scales": {
                     "DT1_strength_x": {"value": 0.30, "error": 0.01},
                     "DT5_strength_x": {"value": 0.20, "error": 0.02},
@@ -110,7 +111,15 @@ def test_load():
         },
         r["scales"],
     )
-    p.write(json.dumps({"scales": {"a": {"value": 1.0, "error": 0.5}}, "offsets": {}}))
+    p.write(
+        json.dumps(
+            {
+                "frame": fit.FRAME,
+                "scales": {"a": {"value": 1.0, "error": 0.5}},
+                "offsets": {},
+            }
+        )
+    )
     with pkunit.pkexcept("no trim scale"):
         fit.load(p)
 
@@ -125,6 +134,7 @@ def test_load_calibration():
     p = pkunit.empty_work_dir().join("c.json")
     c = {
         "kind": "trims",
+        "frame": fit.FRAME,
         "per_a": {"DT1_strength_x": 0.24},
         "offsets_mm": {"YAG5": [0.1, -0.2]},
         "steering_T_mm": {"DT6_strength_y": 0.5},
@@ -139,3 +149,51 @@ def test_load_calibration():
     # a calibration's fitted offsets, as the twin's misalignments take them
     p.write(json.dumps({**c, "misalign_mm": {"DQ1": [5.3, -7.9]}}))
     pkunit.pkeq({"DQ1": {"dx_mm": 5.3, "dy_mm": -7.9}}, fit.load(p)["misalignments"])
+
+
+def test_load_frame_before():
+    import json
+
+    from pykern import pkunit
+
+    from awa_twin_apps import fit
+
+    p = pkunit.empty_work_dir().join("c.json")
+    # a calibration in the frame before AWA's (no `frame`): turned 90 on reading
+    p.write(
+        json.dumps(
+            {
+                "kind": "trims",
+                "per_a": {"DT1_strength_x": 0.24, "DT1_strength_y": 0.25},
+                "offsets_mm": {"YAG5": [0.1, -0.2], "EYG1": [1.0, 2.0]},
+                "steering_T_mm": {"DT6_strength_y": 0.5},
+                "misalign_mm": {"DQ1": [5.3, -7.9]},
+                "source": {
+                    "gun_mrad": {"pitch": 0.3, "yaw": 0.4},
+                    "laser_mm": {"run": {"x": 1.0, "y": 2.0}},
+                },
+                "types": {"short": [0.244, 0.002]},
+            }
+        )
+    )
+    r = fit.load(p)
+    # a knob's value (x, y) -> (y, -x); a trim with no scale of its own its common one's
+    pkunit.pkeq(0.25, r["scales"]["DT1_strength_x"])
+    pkunit.pkeq(-0.24, r["scales"]["DT1_strength_y"])
+    pkunit.pkeq(-0.244, r["scales"]["DT2_strength_y"])
+    pkunit.pkeq({"DT6_strength_x": 0.5}, r["steering"])
+    # a position (x, y) -> (-y, x), but EYG1's, whose camera's frame did not turn
+    pkunit.pkeq(
+        {"YAG5": {"x": 0.2, "y": 0.1}, "EYG1": {"x": 1.0, "y": 2.0}}, r["offsets"]
+    )
+    pkunit.pkeq({"DQ1": {"dx_mm": 7.9, "dy_mm": 5.3}}, r["misalignments"])
+    # the gun's (pitch, yaw) -> (-yaw, pitch)
+    pkunit.pkeq(
+        {
+            "laser_x_mm": -2.0,
+            "laser_y_mm": 1.0,
+            "gun_pitch_mrad": -0.4,
+            "gun_yaw_mrad": 0.3,
+        },
+        r["source"]["run"],
+    )
