@@ -30,11 +30,11 @@ Reports, each as a page and a PDF to share:
   [reports/calibration/report.html](reports/calibration/report.html) ([PDF](reports/calibration/report.pdf));
 - the lattice codes compared: [reports/lattice/report.html](reports/lattice/report.html)
   ([PDF](reports/lattice/report.pdf));
-- the virtual accelerator driven by awa_tools, the demo notebooks (`notebooks/`, [the virtual accelerator's README](awa_twin_apps/va/README.md#demo-notebooks)) as run:
-  [starting it and steering](reports/va/va_1_start_and_look.html),
-  [AWA's centering after errors](reports/va/va_2_errors_and_centering.html),
-  [beam-based alignment of a misaligned quad](reports/va/va_3_misaligned_quads.html),
-  [a virtual accelerator on another machine](reports/va/va_remote.html).
+- the virtual accelerator driven by awa_tools, the demo notebooks (`notebooks/`, saved with their outputs; [the virtual accelerator's README](awa_twin_apps/va/README.md#demo-notebooks)):
+  [starting it and steering](notebooks/va_1_start_and_look.ipynb),
+  [AWA's centering from random trims](notebooks/va_2_errors_and_centering.ipynb),
+  [beam-based alignment of a misaligned quad](notebooks/va_3_misaligned_quads.ipynb),
+  [a virtual accelerator on another machine](notebooks/va_remote.ipynb).
 
 ## Install
 
