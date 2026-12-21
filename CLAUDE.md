@@ -65,10 +65,5 @@ pykern stops a test file after 300 s. `fitting_test.py` takes about 220 s, so a 
 - **Beam sizes:** compare the codes with each other (`awa-lattice-report`, or the twin against the hybrid) before
   trusting one code's beam size. Sizes are weighted well below centroids in the fits: the screens' sizes are less
   reliable than their positions.
-- **Charge:** AWA doesn't know how accurate the ICT's charge is, so charge is a fitted scale (`hints.yaml`
+- **Charge:** the ICT's accuracy is not known (AWA, 2026-12-11), so charge is a fitted scale (`hints.yaml`
   `charge_scales`).
-
-## Working with AWA
-
-AWA has little beam time. Questions for them are clarifications only: what a value means, its units, a setting. Never
-ask them for new runs or measurements.
