@@ -259,6 +259,7 @@ _KINDS = {
     "Quadrupole": "quadrupole",
     "RF_FieldMap": "cavity",
     "RF_FieldMap_1d": "cavity",
+    "RF_FieldMap_2d": "cavity",
     "RF_FieldMap_CINT": "cavity",
     "Screen": "screen",
     "Static_Magnetic_FieldMap_1d": "solenoid",

@@ -10,9 +10,12 @@ grouped by run (`observations()`): the median of their sigmas in the beam's fram
 Gaussian's, or the core's, the saturated flat top without the screen's halo; `preprocess`' `sizes`, the improved stack
 with the dataset's beam-away background) and of their correlation (the tilt, fitted with `tilt`), their spread, the
 median charge, the run's knobs. YAG2 and
-YAG4 are left out, their sizes not trusted: YAG2's screen is degraded (a glow around the core), YAG4's beam is faint (a
-peak of 90 counts over the level where the others' are 800-1200, a 30th to a 70th of their light: its wings are lost in
-the camera's noise). Each sigma's error is `SIGMA_FRACTION` of it, a screen's (YAG1's and YAG3's cores saturate), or its
+YAG4 are left out by default, as on 2026-11-19 their sizes were not to be trusted: YAG2's screen glowed around the core,
+YAG4's beam was faint (its wings lost in the camera's noise). On 2026-12-03 both are sound (YAG4 2.4 times as bright,
+YAG2 saturating on a third as many pixels): the hybrid fits YAG1-YAG4 together at the charge `hints.yaml` gives (0.99 of
+it, 2026-12-20), with `SIGMA_FRACTION` 0.15 for each. YAG5's beam is flat in y there (y over x 0.67, against 1.05 on
+YAG4, with the quads between at 0; its screen's disc is round): with YAG5, such a fit lowers the charge to 0.9 and
+shrinks YAG2-YAG4 to fit YAG5's y. Each sigma's error is `SIGMA_FRACTION` of it, a screen's (YAG1's and YAG3's cores saturate), or its
 steps' spread where larger.
 
 The model (`size()`): the twin (RF-Track, full space charge) at the run's knobs, on the beam's orbit of the data's
@@ -141,8 +144,8 @@ GUN_SOLENOIDS = ("SolBF", "SolM")
 # linac solenoids `linac_sol`
 LINACS = ("L1", "L2", "L3", "L4", "L5", "L6")
 LINAC_SOLENOIDS = ("SolL1", "SolL2", "SolL4")
-# the screens fitted (not YAG2 or YAG4: see the module), and the error of each one's sigmas (a fraction): YAG1 and YAG3
-# saturate in the core
+# the screens fitted by default (not YAG2 or YAG4: see the module), and the error of each one's sigmas (a fraction):
+# YAG1 and YAG3 saturate in the core
 SCREENS = ("YAG1", "YAG3", "YAG5")
 SIGMA_FRACTION = {"YAG1": 0.15, "YAG3": 0.15, "YAG5": 0.1}
 # the error of a screen's correlation (`size()`'s rho, the size matrix's xy over sigma_x sigma_y) at the least: a
@@ -344,11 +347,18 @@ def main():
                 # its x and y the twin's, AWA's (`_fitted()` turns a file without it)
                 "frame": awa_fit.FRAME,
                 "made": datetime.datetime.now().isoformat(timespec="seconds"),
-                "data": str(o.data.resolve()),
-                "twin": str(o.twin_dir),
+                # names, not this machine's paths: the delivery, the twin in the repository, the calibration
+                "data": o.data.resolve().name,
+                "twin": (
+                    str(t.relative_to(code_state.LATTICES.parent))
+                    if (t := o.twin_dir.resolve()).is_relative_to(
+                        code_state.LATTICES.parent
+                    )
+                    else t.name
+                ),
                 "code": o.code,
                 "particles": o.particles,
-                "fit": o.fit,
+                "fit": pathlib.Path(o.fit).name,
                 "observations": [
                     {k: v for k, v in x.items() if k not in ("knobs", "metadata")}
                     for x in obs
@@ -627,6 +637,7 @@ def _size(task: tuple) -> list | None:
     if hybrid.LINAC_MV_M != _WORKER["linac_mv_m"] * p["linac_gain"]:
         hybrid.LINAC_MV_M = _WORKER["linac_mv_m"] * p["linac_gain"]
         hybrid.linac_steps.cache_clear()
+        hybrid.linac_curvature.cache_clear()
     with torch.no_grad():
         s = hybrid.carry(
             _state(k, _WORKER["misalignments"]), h, HANDOVER_M, q

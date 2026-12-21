@@ -138,9 +138,11 @@ class VirtualAccelerator:
         self.stop()
 
     def lines(self, word):
-        """The log's lines with `word`, after the logger's prefix."""
+        """The log's lines with `word`, after the logger's prefix, the repository's paths relative to it (a saved
+        notebook's output holds no machine's paths)."""
+        r = str(STATES.parents[1]) + os.sep
         return "\n".join(
-            l.split(" ", 1)[-1]
+            l.split(" ", 1)[-1].replace(r, "")
             for l in self.log.read_text().replace("\r", "\n").splitlines()
             if word in l
         )

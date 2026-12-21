@@ -1,4 +1,5 @@
-"""A Channel Access IOC of the AWA beamline whose beam is the RF-Track twin's, to run AWA's own tools against the twin.
+"""A Channel Access and pvAccess IOC of the AWA beamline whose beam is the RF-Track twin's, to run AWA's own tools
+against the twin.
 
 The machine's behaviour (settling times, offsets, jitter, the starting state's overrides, misalignments) is
 `defaults.yaml`'s, which `--config FILE` overlays (`load_config()`); the keys below are its.

@@ -42,6 +42,27 @@ calibrations' `data` keep the paths they were made from).
 | [`trim_calibration_13_source.json`](trim_calibration_13_source.json) | as 12, the launches made from the source in their place: the laser's offset on the cathode per run (0.0-0.75 mm, one run 2.1 mm) and one tilt of the gun about the cathode (pitch -0.05, yaw -0.29 mrad), through the twin's response at each run's gun solenoids (`fitting/source.py`); 26 parameters for the 48 launches | as 12, rms 1.04 mm |
 | [`trim_calibration_12_tied.json`](trim_calibration_12_tied.json) | `fitting/calibrate.py --tied`: one kick per ampere per trim type (short 0.269 +- 0.002, long 0.636 +- 0.015 T mm/A), the hints' signs (DT6 x, y and DT8 x reversed), a centroid model through the linacs' field map from 0.55 m, a steady steering kick at each trim (0.39 T mm at most), the screens' offsets (1 mm at most), a launch per run (the 21:51-22:22 series one), least squares | the repaired `example-data2` (stale settings fixed by `utils/fix_data.py`, ambiguous steps left out), 247 trusted steps on YAG1-YAG5 (positions in the beam's frame: each camera's quarter turn and small angle taken back, `synthetic_camera.CAMERAS`; positions and trust with the frame's level taken off, `preprocess.POSITIONED`), YAG1 at 3.0099 m (AWA's), the gun at its fitted phase (8.32 MeV at 0.55 m), rms 1.04 mm |
 
+## Size fits on the fixed hybrid (2026-12-20)
+
+Before 2026-12-19 the hybrid's space charge (Cheetah's `SpaceChargeKick`, its grid centred on 0) missed an off-axis
+beam (`codes/hybrid.py` `_sc()` now centres it), so the hybrid's size fits made before then are biased:
+`size_fit_gun_tilt.json` and the 2026-12-14 fit behind `hints.yaml`'s `charge_scales`. Refitted on 28 (the hybrid,
+2000 particles, `--free charge spot_x spot_y`, 60 evaluations, 2026-12-03 data, not kept), by the screens fitted:
+
+| Screens | charge | spot x | spot y | sigma rms |
+|---|---|---|---|---|
+| YAG1-YAG4 | 0.99 | 0.93 | 1.05 | 2.26 |
+| YAG1, YAG3, YAG5 | 0.94 | 1.08 | 1.00 | 2.70 |
+| YAG1-YAG5 | 0.90 | 1.11 | 0.95 | 2.55 |
+
+YAG1-YAG4 keep the charge (`charge_scales`' 1.8) and the spot: 28 and the hints stand. YAG5 pulls the charge down
+because its beam is flat in y (y over x 0.67, against 1.05 on YAG4 and 1.14-1.17 on YAG1-YAG3; the twin's 1.0), with
+DQ4-DQ7 at 0 between: lowering the charge shrinks YAG5's y, and YAG2-YAG4 with it (their y to 0.55-0.76 of the
+data's). DYG5's screen is round in its frames (its disc's radius 206.5 px along x, 201.5 along y). A focusing quad's
+field left in DQ4-DQ7 would make the flat beam: the twin's y over x on YAG5 falls from 1.03 by 0.17 per -0.2 of K1 on
+any of them, so about -0.35 in all (4% of the day's scans' K1 of 9; `hints.yaml` bounds DQ5's at 20:48 to under 5% of 3
+A's). It widens x as it narrows y, and the data's beam on YAG5 is also about 20% smaller than the twin's.
+
 ## `trim_calibration_27_source.json` and `trim_calibration_28_source.json`: AWA's frame (2026-12-18)
 
 23 and 26 refitted by their own commands (`awa-calibrate-trims DATA OUT --tied`, and for 28 `--misalign DQ1 ... DQ7
@@ -158,13 +179,13 @@ DT1's y at about -1 A puts it, not logged). YCZ1006 on DYG5 misses by 5 mm (DT6'
 
 ## `trim_calibration_19_source.json`: the 2026-11-19 data on today's hints (2026-12-08)
 
-Made by `awa-calibrate-trims ~/save/twain/awa-data/2026_11_19_CenteringAndDataCollection OUT --tied`: calibration 17's
+Made by `awa-calibrate-trims awa-data/2026_11_19_CenteringAndDataCollection OUT --tied`: calibration 17's
 data on 18's hints, so the twin (the gun at 50 deg, DYG5 upright, DT7 swapped, zone 2's signs, DQ2 reversed) runs that
 day with its own launches and kicks. 17 fitted it better (0.86 mm) but with the gun at 27.3 deg and the hints before
 2026-12-03, which the twin no longer runs. Run that day with it:
 
 ```bash
-awa-twin-viewer ~/save/twain/awa-data/2026_11_19_CenteringAndDataCollection --port 8010 \
+awa-twin-viewer awa-data/2026_11_19_CenteringAndDataCollection --port 8010 \
     --fit awa_twin_apps/fits/trim_calibration_19_source.json
 ```
 

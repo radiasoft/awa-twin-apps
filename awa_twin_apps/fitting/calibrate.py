@@ -283,7 +283,8 @@ def main():
                 # its x and y the twin's, AWA's (`fit.load()` turns a file without it)
                 "frame": awa_fit.FRAME,
                 "made": datetime.datetime.now().isoformat(timespec="seconds"),
-                "data": [str(d.resolve()) for d in o.data],
+                # the deliveries' names, which `fit.for_data()` matches: a path is this machine's
+                "data": [d.resolve().name for d in o.data],
                 "model": f"fitting.trims.TrimModel from {trims.HANDOVER}, the launch from the source"
                 + (
                     ""

@@ -1,8 +1,8 @@
 {
  "kind": "sizes",
  "made": "2026-12-02T23:42:25",
- "data": "/home/vagrant/save/twain/example-data2/2026_11_19_CenteringAndDataCollection/data/exp",
- "twin": "/home/vagrant/src/radiasoft/awa-twin-apps/lattices/rftrack/twin",
+ "data": "2026_11_19_CenteringAndDataCollection",
+ "twin": "lattices/rftrack/twin",
  "code": "hybrid",
  "particles": 2000,
  "observations": [

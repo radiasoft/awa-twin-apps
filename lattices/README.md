@@ -6,7 +6,7 @@ lattice); `reports/calibration/report.html` compares them with AWA's OPAL lattic
 
 | Here | What | Read by |
 |---|---|---|
-| `rftrack/twin/` | the twin: `zone_model.py`, `actions.py`, `sources/zone1_source.py` and `zone2_source.py` (the lattice), `sources/zone1_lib/` (its 1D field maps: the G4 gun, the linac, the solenoids) | `awa_twin_apps.twin` (`--twin-dir lattices/rftrack/twin`), `codes.rftrack`, `layout.py` |
+| `rftrack/twin/` | the twin: `zone_model.py`, `actions.py`, `sources/zone1_source.py` and `zone2_source.py` (the lattice), `sources/zone1_lib/` (its 1D field maps: the G4 gun, the solenoids; the linac's is replaced by `opal/awa_fieldmaps_2D/driveLinac2D.T7`) | `awa_twin_apps.twin` (`--twin-dir lattices/rftrack/twin`), `codes.rftrack`, `layout.py` |
 | `opal/zone1.in` | OPAL, the cathode to YAG4, at the twin's positions; its knobs as `REAL` lines at the top | `codes.opal` through `opal/run_zone1.py` |
 | `opal/awa_fieldmaps_2D/` | AWA's 2D maps the codes use: `driveLinac2D.T7`, `GUNSOL_BF550A.T7`, `GUNSOL_M440A.T7`, `LINSOL_500A.T7`, `LINSOL_LB_500A.T7` | OPAL, Impact-T (as `1T*.T7`), `codes.hybrid` (the linac's field, the solenoids' Bz) |
 | `opal/local_fieldmaps/G4gun.T7` | the twin's G4 gun as a 2D map (its on-axis field expanded off axis; AWA's OPAL lattice has the Gen 3 gun) | OPAL, Impact-T |
@@ -59,3 +59,9 @@ lattice); `reports/calibration/report.html` compares them with AWA's OPAL lattic
   (`awa_twin_apps.twin` sets every knob and tracks on each run): the quick twin builds in 3.4 s instead of 48.5, the
   same to the last digit after. `_Chain.coerce_evaluated_once()` takes the chain as evaluated, so a twin's first run
   tracks zone 1 once, not twice.
+- `rftrack/twin/zone_model.py`: the linacs are AWA's 2D map (`opal/awa_fieldmaps_2D/driveLinac2D.T7`, its E and
+  Bt = -i mu0 H, at the 1D map's peak and field centre), not `sources/zone1_lib/CAVITY-fieldMapFile.linac.dat`
+  (2026-12-19). RF-Track makes a 1D RF map's off-axis fields as a travelling wave's: the accelerating field falls
+  as 1 - K^2 r^2 / 4, three times the standing wave's (4.2% against 1.35% at 15 mm), and the beam steered 10-20 mm
+  off axis by DT1 in the December centering lost 1% of its energy in each linac and came out 22% wider in x at
+  YAG4 (1.15 against 0.94 mm; y 5%) than with the 2D map; on axis they agree to 0.3%, at the same speed. OPAL (the same 2D map) agrees with the 2D twin.

@@ -23,7 +23,13 @@ zone ever rebuilds its beamline for a `set()`.
 The gun is the sources' 1D field map (on-axis Ez), or AWA's 3D one
 (`build_chain()`'s `field_maps_3d`, `_gun_3d()`): its complex E and B
 on a grid, the asymmetries of its coupler and ports included; the
-linacs and solenoids stay 1D, as AWA's own 3D lattice has them.
+solenoids stay 1D, as AWA's own 3D lattice has them.
+
+The linacs are AWA's 2D map (`LINAC_2D_FILE`, `_linac_2d()`), not the
+sources' 1D one: RF-Track makes a 1D RF map's off-axis fields as a
+travelling wave's, the accelerating field falling as 1 - K^2 r^2 / 4,
+three times the standing wave's falloff (4.2% against the 2D map's
+1.35% at 15 mm), so a beam steered off axis lost energy and grew.
 
 An element's misalignment (`build_chain()`'s `misalignments`) is a
 build's: it is put in the scripts' `ELEMENTS` (their dx, dy, dz, rx, ry,
@@ -35,6 +41,7 @@ it also reads ~10 field-map files and autophases. Zone2 has no field
 maps, no autophase, and no space charge, and is fast.
 """
 
+import functools
 import pathlib
 
 import actions
@@ -87,6 +94,19 @@ _SOURCES_DIR = pathlib.Path(__file__).resolve().parent / "sources"
 
 # The field-map files zone1's script names
 _LIB_DIR = _SOURCES_DIR / "zone1_lib"
+
+# The linacs' 2D map (OPAL's 2DDynamic: z 0-120 cm, r 0-4.5 cm; Ez, Er,
+# |E| [MV/m], H [A/m]), lattices/opal's, as the hybrid has it
+LINAC_2D_FILE = (
+    _SOURCES_DIR.parents[2] / "opal" / "awa_fieldmaps_2D" / "driveLinac2D.T7"
+)
+
+# Where `LINAC_2D_FILE`'s field is centred [m from its start]; the 1D
+# map's is its middle (lattices/opal/make_zone1.py's LINAC_FIELD_CENTER)
+LINAC_2D_CENTER = 0.600
+
+# The sources' linac map, which `_use_linac_2d()` replaces
+_LINAC_1D_FILE = "CAVITY-fieldMapFile.linac.dat"
 
 
 def build_chain(
@@ -164,6 +184,7 @@ def zone1_model(
     _misalign(m, misalignments)
     if field_maps_3d is not None:
         _use_gun_3d(m, field_maps_3d)
+    _use_linac_2d(m)
     for s in m.ELEMENTS:
         if s.name == "Gun":
             # POSIT: the script's build_beamline() passes (rz, rx, ry) to
@@ -280,6 +301,55 @@ def _gun_3d(spec, directory):
     return e
 
 
+def _linac_2d(spec):
+    """The linac of `spec` (a source's `cavity_fieldmap` of
+    `_LINAC_1D_FILE`) as `LINAC_2D_FILE`, an `RF_FieldMap_2d`
+    (`RF_FieldMap_2d_CINT` if `spec.cubic`): scaled as the 1D map's
+    "peak" `rescale_mode`, the on-axis Ez's largest at `spec.target_field`,
+    and its B a standing wave's, Bt = -i mu0 H (in phase with the 1D map's
+    fields), so its autophase and `phid` are the 1D linac's.
+
+    Raises:
+        ValueError: `spec`'s `rescale_mode` not "peak"
+    """
+    if spec.rescale_mode != "peak":
+        raise ValueError(f"linac 2D: rescale_mode={spec.rescale_mode!r}, not 'peak'")
+    d, hr, hz = _linac_2d_map()
+    n = d.shape[:2]
+    # the map's E [MV/m] to [V/m] at the target, and its H [A/m] by as much
+    s = spec.target_field / numpy.abs(d[0, :, 0]).max()
+    e = (rft.RF_FieldMap_2d_CINT if spec.cubic else rft.RF_FieldMap_2d)(
+        numpy.ascontiguousarray(d[:, :, 1].T * s).astype(complex),
+        numpy.ascontiguousarray(d[:, :, 0].T * s).astype(complex),
+        numpy.ascontiguousarray(-1j * d[:, :, 3].T * s * 1e-6 * 4e-7 * numpy.pi),
+        numpy.zeros((n[1], n[0]), dtype=complex),
+        hr,
+        hz,
+        -1,
+        spec.frequency_hz,
+        +1,
+    )
+    e.set_phid(spec.phase_deg)
+    return e
+
+
+@functools.cache
+def _linac_2d_map():
+    """(`LINAC_2D_FILE`'s values [r, z, column], its r and z steps [m]),
+    read once: each build has six linacs."""
+    l = LINAC_2D_FILE.read_text().splitlines()
+    z = l[1].split()
+    r = l[3].split()
+    n = (int(r[2]) + 1, int(z[2]) + 1)
+    return (
+        numpy.array(
+            [float(v) for x in l[4 : 4 + n[0] * n[1]] for v in x.split()]
+        ).reshape(*n, 4),
+        (float(r[1]) - float(r[0])) / 100 / (n[0] - 1),
+        (float(z[1]) - float(z[0])) / 100 / (n[1] - 1),
+    )
+
+
 def _load_generated_module(name):
     """Exec `sources/<name>.py`, without its trailing `main()` call, into a
     fresh namespace, returning that namespace as a `PKDict` of its
@@ -352,6 +422,32 @@ def _use_gun_3d(module, directory):
         if spec.name != "Gun":
             return b(spec)
         e = _gun_3d(spec, directory)
+        e.set_name(spec.name)
+        if spec.aperture_shape != "none":
+            e.set_aperture(spec.aperture_x, spec.aperture_y, spec.aperture_shape)
+        return e
+
+    module._build_element = _build
+
+
+def _use_linac_2d(module):
+    """`module`'s linacs (its `_LINAC_1D_FILE` specs) built from their 2D
+    map (`_linac_2d()`) when `module.build_beamline()` builds them, each
+    moved so its field's centre stays where the 1D map's is (the 2D map's
+    3.6 mm nearer its start); its other elements as the source builds them.
+
+    POSIT: the source's `build_beamline()` calls its `_build_element()`
+    for each spec, then that names the element and sets its aperture.
+    """
+    b = module._build_element
+    for s in module.ELEMENTS:
+        if s.kind == "cavity_fieldmap" and s.file.endswith(_LINAC_1D_FILE):
+            s.elemedge += lume_rftrack.utils.load_field_map(s)[2] / 2 - LINAC_2D_CENTER
+
+    def _build(spec):
+        if not (spec.kind == "cavity_fieldmap" and spec.file.endswith(_LINAC_1D_FILE)):
+            return b(spec)
+        e = _linac_2d(spec)
         e.set_name(spec.name)
         if spec.aperture_shape != "none":
             e.set_aperture(spec.aperture_x, spec.aperture_y, spec.aperture_shape)

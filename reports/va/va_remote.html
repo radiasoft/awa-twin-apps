@@ -7517,7 +7517,7 @@ a.anchor-link {
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h1 id="Virtual-accelerator-%C2%B7-Run-it-on-one-machine,-connect-from-another">Virtual accelerator · Run it on one machine, connect from another<a class="anchor-link" href="#Virtual-accelerator-%C2%B7-Run-it-on-one-machine,-connect-from-another">¶</a></h1><p>The virtual accelerator (<code>awa-virtual-accelerator</code>) serves AWA's PVs over Channel Access, with the calibrated twin
+<h1 id="Virtual-accelerator-%C2%B7-Run-it-on-one-machine,-connect-from-another">Virtual accelerator · Run it on one machine, connect from another<a class="anchor-link" href="#Virtual-accelerator-%C2%B7-Run-it-on-one-machine,-connect-from-another">¶</a></h1><p>The virtual accelerator (<code>awa-virtual-accelerator</code>) serves AWA's PVs over Channel Access and pvAccess, with the calibrated twin
 behind them. Here it runs on one machine (the <strong>server</strong>) and this notebook, with awa_tools, on another (the
 <strong>client</strong>): a screen in and its frame, a trim changed, the frame again.</p>
 <p><strong>Needs</strong>: on the server, awa_twin_apps (its checkout, installed as its README says); on the client, awa_tools'
@@ -7540,7 +7540,7 @@ same machine (<code>VA_HOST = "127.0.0.1"</code> below).</p>
 <ul>
 <li><code>--state</code>: every PV's starting value, here a step of 2026-12-03's zone 1 centering (leave it out for the twin's
 design).</li>
-<li><code>--protocol ca</code>: Channel Access only, as awa_tools uses.</li>
+<li><code>--protocol ca</code>: Channel Access only (the default is both), as awa_tools uses.</li>
 <li><code>EPICS_CAS_SERVER_PORT=5084</code>: a port of its own. The machine's clients search on 5064, Channel Access's default; on
 5084 the virtual accelerator never answers them, so its PVs, which have the machine's names, are never taken for
 the machine's.</li>
