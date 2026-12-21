@@ -237,7 +237,7 @@ an IOC started on another machine, each driving it with awa_tools as AWA's noteb
 | Notebook | What it shows |
 |---|---|
 | `va_1_start_and_look.ipynb` | start on a 2026-12-03 state; the magnets; a screen in, its frame, a trim stepped, the screen out |
-| `va_2_errors_and_centering.ipynb` | zone 1 solenoids moved off the axis and trims off zero, then AWA's `center_beam_on_screen()` on DYG1-DYG3 |
+| `va_2_errors_and_centering.ipynb` | 2026-12-03's centering start with random trims (and the calibration's own errors), then AWA's `center_beam_on_screen()` on DYG1-DYG5 as their notebook of that day |
 | `va_3_misaligned_quads.ipynb` | QDZ2004-QDZ2007 moved off the axis, quad scans on DYG5, beam-based alignment of QDZ2004 with XCZ/YCZ2001 |
 | `va_remote.ipynb` | the IOC started from the command line on one machine, the notebook on another: a screen in, a trim changed, the screen again (awa_tools alone, no `va_demo`) |
 
@@ -249,8 +249,7 @@ notebooks/states/zone1_centering.yaml --protocol ca` on another PC), export `EPI
 `EPICS_CA_SERVER_PORT=5084` before starting Jupyter: `va_demo` keeps exported `EPICS_CA_*` settings, prints them on
 import, and refuses to start its own, so skip the `VirtualAccelerator(...)` cell and `va.stop()`. The three take about
 2, 15 and 10 minutes, `va_remote` under a minute once its IOC serves, on 4 or more cores. Their runs are saved with
-their outputs, and as HTML in `reports/va/` (`jupyter nbconvert --to html --output-dir reports/va
-notebooks/va_*.ipynb`).
+their outputs, which GitHub and any notebook viewer show.
 
 ## Adding or changing a PV
 
