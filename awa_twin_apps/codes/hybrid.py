@@ -201,20 +201,54 @@ def linac_crest(pz: float) -> float:
     return float(best)
 
 
-def linac_kick(x, y, px, py, pz, t, ez, dez, dz: float, phi):
-    """The momenta [beta gamma] after the linac's fields (`ez` [V/m] on axis and its derivative `dez` [V/m^2] at the
-    step's middle) act over `dz`, at phase `phi`."""
+@functools.cache
+def linac_curvature(dz: float | None = None) -> tuple:
+    """(d2Ez/dz2 [V/m^3], d3Ez/dz3 [V/m^4]) on axis at each step's middle through `LINAC_MAP` at `dz` (default
+    `LINAC_DZ`), at `linac_steps()`' steps: the fields' third order off axis (`linac_kick()`).
+    """
+    zz, _, _, d2, d3 = _linac_map()
+    n = int(round(zz[-1] / (dz or LINAC_DZ)))
+    m = (numpy.arange(n) + 0.5) * float(zz[-1] / n)
+    s = LINAC_MV_M * 1e6
+    return (
+        tuple(float(v) for v in numpy.interp(m, zz, d2) * s),
+        tuple(float(v) for v in numpy.interp(m, zz, d3) * s),
+    )
+
+
+def linac_kick(x, y, px, py, pz, t, ez, dez, dz: float, phi, d2ez=None, d3ez=None):
+    """The momenta [beta gamma] after the linac's fields (`ez` [V/m] on axis and its derivatives `dez` [V/m^2] and
+    `d2ez`, `d3ez` (`linac_curvature()`) at the step's middle) act over `dz`, at phase `phi`. Off axis the fields are
+    the on-axis field e's expansion in r, to third order with `d2ez` and `d3ez`, the first without (the trims'
+    centroids, `fitting.trims`: Ez = e, Er = -(r/2) e1, B_theta = (w/c^2)(r/2) e): with K = w/c,
+    Ez = e - (r^2/4)(e2 + K^2 e), Er = -(r/2) e1 + (r^3/16)(e3 + K^2 e1) in phase with it, and
+    B_theta = (w/c^2)((r/2) e - (r^3/16)(e2 + K^2 e)) a quarter period out (e1-e3 its derivatives in z). The third
+    order is within 0.1% of the map's 2D field's peak at 15 mm off axis, where the first misses by 1.5%.
+    """
     import torch
 
-    th = 2 * numpy.pi * FREQ * t + phi
+    w = 2 * numpy.pi * FREQ
+    th = w * t + phi
     g = torch.sqrt(1 + px**2 + py**2 + pz**2)
     vz = C * pz / g
     dt = dz / vz
     # q/(m c) for an electron, per V/m and per second: d(beta gamma)/dt = (q/(m c)) E
     k = -1.602176634e-19 / (M_E_KG * C)
     c, s = torch.cos(th), torch.sin(th)
-    f = -0.5 * dez * c + vz / (2 * C**2) * (2 * numpy.pi * FREQ) * ez * s
-    return px + k * x * f * dt, py + k * y * f * dt, pz + k * ez * c * dt
+    if d2ez is None:
+        f = -0.5 * dez * c + vz / (2 * C**2) * w * ez * s
+        return px + k * x * f * dt, py + k * y * f * dt, pz + k * ez * c * dt
+    r2 = x**2 + y**2
+    a = (w / C) ** 2
+    # the transverse force over r
+    f = (-0.5 * dez + r2 / 16 * (d3ez + a * dez)) * c + vz / C**2 * w * (
+        0.5 * ez - r2 / 16 * (d2ez + a * ez)
+    ) * s
+    return (
+        px + k * x * f * dt,
+        py + k * y * f * dt,
+        pz + k * (ez - r2 / 4 * (d2ez + a * ez)) * c * dt,
+    )
 
 
 def linac_pz(pz: float, phi):
@@ -238,7 +272,7 @@ def linac_pz(pz: float, phi):
 def linac_steps(dz: float | None = None) -> tuple:
     """(the step [m], Ez [V/m] and dEz/dz [V/m^2] on axis at each step's middle) through `LINAC_MAP` at `dz` (default
     `LINAC_DZ`)."""
-    zz, e, de = _linac_map()
+    zz, e, de, _, _ = _linac_map()
     n = int(round(zz[-1] / (dz or LINAC_DZ)))
     dz = float(zz[-1] / n)
     m = (numpy.arange(n) + 0.5) * dz
@@ -427,6 +461,7 @@ def _linac(b, lag_deg, kicks=()):
     import torch
 
     dz, ez, dez = linac_steps()
+    d2, d3 = linac_curvature()
     x, y, px, py, pz, t = _to_track(b)
     q = b.particle_charges
     with torch.no_grad():
@@ -445,7 +480,9 @@ def _linac(b, lag_deg, kicks=()):
         )
     for i in range(n):
         x, y, t = half_drift(x, y, t, px, py, pz, dz)
-        px, py, pz = linac_kick(x, y, px, py, pz, t, ez[i], dez[i], dz, phi)
+        px, py, pz = linac_kick(
+            x, y, px, py, pz, t, ez[i], dez[i], dz, phi, d2[i], d3[i]
+        )
         if i in k:
             px, py = px + k[i][0], py + k[i][1]
         x, y, t = half_drift(x, y, t, px, py, pz, dz)
@@ -462,7 +499,8 @@ def _linac(b, lag_deg, kicks=()):
 
 @functools.cache
 def _linac_map() -> tuple:
-    """(z [m] from the map's start, Ez on axis over its peak, its derivative [1/m]) of `LINAC_MAP`."""
+    """(z [m] from the map's start, Ez on axis over its peak, its first three derivatives [1/m, 1/m^2, 1/m^3]) of
+    `LINAC_MAP`."""
     f = code_state.LATTICES / "opal" / "awa_fieldmaps_2D" / LINAC_MAP
     l = f.read_text().splitlines()
     g = l[1].split()
@@ -470,7 +508,10 @@ def _linac_map() -> tuple:
     ez = numpy.array([float(r.split()[0]) for r in l[4 : 4 + n]])
     zz = numpy.linspace(float(g[0]), float(g[1]), n) / 100
     e = ez / abs(ez).max()
-    return zz, e, numpy.gradient(e, zz)
+    d = [e]
+    for _ in range(3):
+        d.append(numpy.gradient(d[-1], zz))
+    return (zz, *d)
 
 
 @functools.cache
@@ -507,16 +548,42 @@ def _point(z: float, b) -> tuple:
 
 
 def _sc(b, length: float):
+    """The Cheetah beam `b` after `length` [m] of its space charge (`SC_GRID`), centred on the grid for it: Cheetah's
+    `SpaceChargeKick` puts its grid at 3 sigma about 0, not about the beam's centre, so a beam steered further off axis
+    than that (a trim scan's 10-20 mm, a 2-3 mm beam) falls outside it and has no space charge (the beam a third the
+    size at YAG4)."""
     import cheetah
     import torch
 
     if length <= 1e-12:
         return b
-    return cheetah.SpaceChargeKick(
+    p = b.particles.clone()
+    # x, y, tau
+    i = [0, 2, 4]
+    m = p[:, i].mean(dim=0)
+    p[:, i] = p[:, i] - m
+    s = cheetah.SpaceChargeKick(
         effect_length=torch.tensor(length, dtype=torch.float64),
         grid_shape=SC_GRID,
         dtype=torch.float64,
-    ).track(b)
+    ).track(
+        cheetah.ParticleBeam(
+            particles=p,
+            energy=b.energy,
+            particle_charges=b.particle_charges,
+            survival_probabilities=b.survival_probabilities,
+            dtype=torch.float64,
+        )
+    )
+    p = s.particles.clone()
+    p[:, i] = p[:, i] + m
+    return cheetah.ParticleBeam(
+        particles=p,
+        energy=s.energy,
+        particle_charges=s.particle_charges,
+        survival_probabilities=s.survival_probabilities,
+        dtype=torch.float64,
+    )
 
 
 def _to_track(b) -> tuple:

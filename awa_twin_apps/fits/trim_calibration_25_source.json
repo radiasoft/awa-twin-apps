@@ -2,7 +2,7 @@
  "kind": "trims",
  "made": "2026-12-16T20:15:43",
  "data": [
-  "/home/vagrant/save/twain/awa-data/2026_12_03_BAX_Centering_and_Phase"
+  "2026_12_03_BAX_Centering_and_Phase"
  ],
  "model": "fitting.trims.TrimModel from after_solenoids, the launch from the source, the gun's tilt held at 0.0, 0.0 mrad, steering held at 0 at DT2, offset DQ1, DQ2, DQ3, DQ4, DQ5, DQ6, DQ7 (prior 5.0 mm)",
  "per_a": {

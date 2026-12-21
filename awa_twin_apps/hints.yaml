@@ -233,6 +233,12 @@ state_not_logged:
 
 # The beam's charge over ICT1's reading, by when a step was saved (`pv_map.settings()` runs the logged charge times it;
 # 1 outside every span). AWA does not know how accurate the ICT is (2026-12-11).
+#
+# 2026-12-03's 1.8 was fitted on the hybrid before its space charge was centred on the beam (2026-12-19), so an
+# off-axis beam had none there. Refitted on the fixed hybrid (2026-12-20, fits/README.md "Size fits on the fixed
+# hybrid"), YAG1-YAG4 keep it (0.99 of it); with YAG5 a fit takes 0.90-0.94 of it, pulled by YAG5's beam, flat in y (y
+# over x 0.67, YAG4's 1.05, DQ4-DQ7 between at 0; DYG5's screen round): a focusing field left in DQ4-DQ7 (about -0.35 of
+# K1 in all) would make it.
 charge_scales:
   2026-12-03:
     from: 2026-12-03T00:00:00

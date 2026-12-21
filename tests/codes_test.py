@@ -119,3 +119,41 @@ def test_linac_gradient():
         lag.grad is not None and torch.isfinite(lag.grad) and lag.grad != 0,
         f"grad {lag.grad}",
     )
+
+
+def test_sc_off_axis():
+    import cheetah
+    import torch
+
+    from awa_twin_apps.codes import hybrid
+    from pykern import pkunit
+
+    # a beam 15 mm off axis, five sigmas past Cheetah's grid about 0, has the space charge it has centred
+    b = cheetah.ParticleBeam.from_parameters(
+        num_particles=2000,
+        sigma_x=torch.tensor(2e-3),
+        sigma_y=torch.tensor(2e-3),
+        sigma_tau=torch.tensor(5e-4),
+        energy=torch.tensor(9.2e6),
+        total_charge=torch.tensor(2e-9),
+        dtype=torch.float64,
+    )
+    p = b.particles.clone()
+    p[:, 0] += 15e-3
+    o = cheetah.ParticleBeam(
+        particles=p,
+        energy=b.energy,
+        particle_charges=b.particle_charges,
+        dtype=torch.float64,
+    )
+    c = hybrid._sc(b, 0.5).particles
+    s = hybrid._sc(o, 0.5).particles
+    pkunit.pkok(
+        float((c[:, 1] - b.particles[:, 1]).abs().max()) > 1e-6,
+        "no space charge on the centred beam",
+    )
+    pkunit.pkok(
+        torch.allclose(s[:, 1], c[:, 1], atol=1e-12)
+        and torch.allclose(s[:, 0] - 15e-3, c[:, 0], atol=1e-12),
+        "off axis, the space charge differs",
+    )

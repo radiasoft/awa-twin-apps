@@ -9,7 +9,7 @@
 
 ```bash
 # from a recorded step (the data's directory of run files)
-awa-virtual-accelerator ~/save/twain/awa-data/2026_12_03_BAX_Centering_and_Phase --run centering_DYG1_20261203_180734 --step 0
+awa-virtual-accelerator awa-data/2026_12_03_BAX_Centering_and_Phase --run centering_DYG1_20261203_180734 --step 0
 # from a state file (no data needed), e.g. the notebooks'
 awa-virtual-accelerator --state notebooks/states/zone1_centering.yaml
 # the twin's design: every magnet at its design current, no calibration, the beam centred on every screen

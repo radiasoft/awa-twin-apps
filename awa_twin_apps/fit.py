@@ -26,7 +26,7 @@ MAX_SCALE_RELATIVE_ERROR = 0.25
 
 def for_data(data, fits=CALIBRATIONS) -> pathlib.Path:
     """The newest calibration in `fits` fitted on the delivery `data` (a data directory: a calibration's `data` holds
-    the directories it was fitted on, matched by name, so another machine's copy of the delivery matches), else the
+    the names of the deliveries it was fitted on, so any machine's copy of the delivery matches), else the
     newest of all."""
     c = sorted(
         (int(m.group(1)), p)
