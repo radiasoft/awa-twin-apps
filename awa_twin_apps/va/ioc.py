@@ -21,12 +21,13 @@ pvAccess client (p4p, Phoebus's pva://) the address (`EPICS_PVA_ADDR_LIST`).
 The machine:
 
 - **Magnets and mirrors**, as AWA's notes for RadiaSoft describe them (`_Supply`):
-  - a magnet's output reaches a new setpoint `bctrl` a while after it is written, by its kind (`settle_s`: a solenoid
-    at once, a quad or a trim in about a second); its readback `bact` has a noise of a tenth of the YAML's tolerance
-    and, for a trim, a steady offset above its output (`trim_readback_offset_a`: "tend to overestimate"; the
-    2026-11-19 trims' readbacks sat 0.05-0.1 A off their setpoints);
-  - a mirror's `mact` follows `mctrl` at `mirror_units_per_s`, `mirror_backlash_s` longer when it turns back (it goes
-    past and returns, to take up the backlash);
+  - a magnet's output ramps to a new setpoint `bctrl` over a while after it is written, by its kind (`settle_s`: a
+    solenoid at once, a quad or a trim in about a second); its readback `bact` reads the ramp, with a noise of a tenth
+    of the YAML's tolerance and, for a trim, a steady offset above its output (`trim_readback_offset_a`: "tend to
+    overestimate"; the 2026-11-19 trims' readbacks sat 0.05-0.1 A off their setpoints); the beam takes the new
+    setting once the output has settled (the twin, seconds a setting, cannot follow a ramp);
+  - a mirror's `mact` ramps to `mctrl` at `mirror_units_per_s`, `mirror_backlash_s` longer when it turns back (it goes
+    past and returns, to take up the backlash; the ramp spread over both);
   - a magnet's `ctrl` is its READY record (`READY`); a mirror's is MOVN.
 - **The screens' actuators** (air): a YAG is in `screen_in_s` after it is pushed in and out `screen_out_s` after it is
   pulled; nothing reads back where it is (`_Actuator`).
@@ -66,7 +67,8 @@ The machine:
   has run, the frames show the latest beam the twin ran at the screen, so they lag the magnets by the twin's run,
   where the machine's lag by under a frame. `TWIN:BEAM:CURRENT`
   (`DIAGNOSTIC_PVS`) says which a frame is.
-- **The ICT** (`AWAVXI11ICT:Ch1`): the charge in C, with `charge_jitter`, while the shutter is open.
+- **The ICT** (`AWAVXI11ICT:Ch1`): the charge in `ict_unit` (C, as AWA's; or nC, as their notes would like), with
+  `charge_jitter`, while the shutter is open. A state file holds it in C whatever the unit served.
 - **Every other PV** keeps what is written.
 
 :copyright: Copyright (c) 2026 RadiaSoft LLC.  All Rights Reserved.
@@ -127,6 +129,8 @@ MAX_ARRAY_BYTES = 10000000
 # The protocols lume-pva serves the PVs over: Channel Access, pvAccess.
 PROTOCOLS = ("ca", "pva")
 PLACEHOLDER_PV = "XXXX"
+# the ICT's units (`ict_unit`): a pC in each
+ICT_UNITS = {"C": 1e-12, "nC": 1e-3}
 # a state file's keys besides `pvs` (`read_state()`)
 STATE_KEYS = ("exposure", "fit", "launch")
 # a magnet's READY record (awa_tools' `AWAMagnet.ctrl_options()`)
@@ -325,7 +329,7 @@ class Machine(LUMEModel):
         """The twin's knobs for the magnets' outputs now and the klystrons' amplitudes: {variable: value}."""
         k = {awa_twin.CHARGE_KNOB: self._start["charge_pc"], **self._source}
         for d, m in self._magnets.items():
-            i = m.output()
+            i = m.settled_output()
             if d in pv_map.RUN_TRIMS:
                 k[pv_map.RUN_TRIMS[d]] = _trim_scale(self._fit, pv_map.RUN_TRIMS[d]) * i
             elif d in pv_map.RUN_SOLENOIDS:
@@ -580,7 +584,7 @@ class Machine(LUMEModel):
         elif section == "charges":
             for p in pvs.values():
                 self._pvs[p] = ("charge", None)
-                self._units[p] = "C"
+                self._units[p] = self._config["ict_unit"]
         else:
             if section == "cavities":
                 if name in pv_map.KLYSTRONS and "amplitude" in pvs:
@@ -673,7 +677,7 @@ class Machine(LUMEModel):
                     j = self._config["charge_jitter"]
                     r[n] = (
                         self._start["charge_pc"]
-                        * 1e-12
+                        * ICT_UNITS[self._config["ict_unit"]]
                         * self._rng.uniform(1 - j, 1 + j)
                         if self._shutter_open()
                         else 0.0
@@ -768,11 +772,16 @@ def load_config(path=None) -> dict:
 
     Raises:
         KeyError: a key the defaults do not have
-        ValueError: a value not of the default's form (a number, a list of so many numbers, a mapping)
+        ValueError: a value not of the default's form (a number, a list of so many numbers, a mapping, a name), or an
+            `ict_unit` not one of `ICT_UNITS`
     """
     r = yaml.safe_load(DEFAULTS.read_text())
     if path is not None:
         _overlay(r, yaml.safe_load(pathlib.Path(path).read_text()) or {}, "")
+    if r["ict_unit"] not in ICT_UNITS:
+        raise ValueError(
+            f"ict_unit: {r['ict_unit']!r} is not one of {sorted(ICT_UNITS)}"
+        )
     return r
 
 
@@ -1041,9 +1050,9 @@ class _Actuator:
 
 
 class _Supply:
-    """A magnet's power supply or a mirror's motor: its output reaches a new setpoint `settle_s` after it is written
-    (a mirror at `speed`, `backlash_s` longer when it turns back), its readback `offset` above its output with a
-    noise of a tenth of its `tolerance`."""
+    """A magnet's power supply or a mirror's motor: its output ramps to a new setpoint over `settle_s` after it is
+    written (a mirror at `speed`, `backlash_s` longer when it turns back), its readback `offset` above its output with
+    a noise of a tenth of its `tolerance`."""
 
     def __init__(
         self,
@@ -1067,10 +1076,11 @@ class _Supply:
         self._tolerance = tolerance
 
     def output(self) -> float:
-        """What the device puts out now: the old value until it has settled at the new."""
-        return (
-            self.target if time.monotonic() - self.t0 >= self.settle else self.previous
-        )
+        """What the device puts out now: on a straight line from the old value to the new over its settle time."""
+        t = time.monotonic() - self.t0
+        if t >= self.settle:
+            return self.target
+        return self.previous + (self.target - self.previous) * t / self.settle
 
     def readback(self) -> float:
         return float(
@@ -1093,6 +1103,13 @@ class _Supply:
         if self._speed and self._direction and d != self._direction:
             self.settle += self._backlash_s
         self._direction = d
+
+    def settled_output(self) -> float:
+        """The output as the beam takes it: the old value until the output has settled at the new (the twin, seconds
+        a setting, cannot follow a ramp: each value on it would be a run)."""
+        return (
+            self.target if time.monotonic() - self.t0 >= self.settle else self.previous
+        )
 
 
 def _bin_px(beam: awa_twin.Beam | None, shape: tuple, resolution: float) -> int:
@@ -1251,7 +1268,7 @@ def _trim_scale(fit_values: dict | None, knob: str) -> float:
 
 def _value(example, value, where: str):
     """`value` if it is of `example`'s form: a number (an int or float, as float), a list of as many numbers, a mapping
-    of numbers.
+    of numbers, a name (a string).
 
     Raises:
         ValueError: it is not
@@ -1269,6 +1286,9 @@ def _value(example, value, where: str):
             and all(isinstance(x, n) and not isinstance(x, bool) for x in value)
         ):
             return [float(x) for x in value]
+    elif isinstance(example, str):
+        if isinstance(value, str):
+            return value
     elif isinstance(value, n) and not isinstance(value, bool):
         return float(value)
     raise ValueError(f"{where}: {value!r} is not of the form of {example!r}")

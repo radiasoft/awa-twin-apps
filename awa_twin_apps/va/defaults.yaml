@@ -2,7 +2,7 @@
 # overlays FILE on this: give only what changes; a key not here is an error. Sources: AWA's notes for RadiaSoft
 # ("the notes") and the 2026-11-19 data.
 
-# A magnet's output reaches a new setpoint this long [s] after it is written, by its kind (the notes: solenoids
+# A magnet's output ramps to a new setpoint over this long [s] after it is written, its readback with it, by its kind (the notes: solenoids
 # "nearly instantaneously", quads and dipoles "within 1 s"; a trim as awa_tools' mock's).
 settle_s:
   solenoid: 0.1
@@ -43,6 +43,10 @@ jitter_mm:
 # The ICT's shot-to-shot charge spread, a fraction drawn uniformly either side of the starting state's charge
 # (2026-11-19: 1.97 +- 0.34 nC over centering_DYG1_20261119_215101).
 charge_jitter: 0.17
+
+# The ICT's unit: C (AWA's PV serves coulombs, though awa_tools' YAML names it charge_nC) or nC (the notes: "ideally,
+# return back in nC").
+ict_unit: C
 
 # The camera's exposure where no data gives one (a state file without one, the design): its level and noise [counts]
 # and a beam's total counts (2026-12-03's centering_DYG1_20261203_180734 step 0, as `ioc._exposure()` takes it).

@@ -78,16 +78,16 @@ Channel Access and pvAccess, by the names AWA's tools use:
 
 | Device | PVs | Behaviour |
 |---|---|---|
-| Magnets (solenoids, quads, trims, the EEX dipole) | `bctrl` setpoint, `bact` readback, `ctrl` READY | the output reaches a new setpoint after its kind's settling time; the readback has noise, and a trim's a steady offset above; READY is "Not Ready" until settled |
+| Magnets (solenoids, quads, trims, the EEX dipole) | `bctrl` setpoint, `bact` readback, `ctrl` READY | the output ramps to a new setpoint over its kind's settling time, and the readback reads the ramp, with noise and a trim's steady offset above; READY is "Not Ready" until settled; the beam takes the new setting once settled (the twin is too slow to follow the ramp) |
 | Mirrors M1, M2 (`L:LR:m1`, `L:LR:m2`) | `mctrl` (`.VAL`), `mact` (`.RBV`), `ctrl` (`.MOVN`) | the readback moves at the mirror's speed, longer when it turns back (backlash); MOVN is 1 while moving. They do not move the beam yet |
 | Screens' actuators (air) | the YAML's `yag` PV (`AWA:DO1:Ch00` DYG1 ...), 1 in, 0 out | in after 5 s, out after 2.5 s; nothing reads back where it is; every screen starts out |
 | Frame grabber | `AWANIFG:ImgData` (the frame), `AWACamSw:NIFG:Source` (which camera), `AWANIFG:Start`, `AWANIFG:FreeRun` | a frame of the selected screen every 0.5 s ("The camera") |
 | Drive laser | `Laser:Shutter:Ctrl`, 1 open, 0 closed | closed: no beam, no charge |
-| ICT | `AWAVXI11ICT:Ch1` | the charge in C, with shot-to-shot jitter, while the shutter is open |
+| ICT | `AWAVXI11ICT:Ch1` | the charge in C (`ict_unit: nC` for nC), with shot-to-shot jitter, while the shutter is open |
 | Klystrons (G4/K1, K2, K3, K4) | `LLRF:K<n>:AmpRBV`, `LLRF:K<n>:PhSet` | an amplitude under the klystron's threshold turns its linacs off; nothing else acts on the beam yet |
 | Every other PV in the YAML | as named | keeps what is written |
 
-Each PV has its units (EGU) where they are known: A for magnets, C for the ICT, deg for the LLRF phases, mm for the
+Each PV has its units (EGU) where they are known: A for magnets, C (or nC) for the ICT, deg for the LLRF phases, mm for the
 IOC's positions. The LLRF amplitudes and the mirrors' positions have no units from AWA.
 
 ### The IOC's own PVs
@@ -155,7 +155,7 @@ value of the wrong form, is an error.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `settle_s` | solenoid 0.1, quad 1, dipole 1, trim 1 | seconds for a magnet's output to reach a new setpoint |
+| `settle_s` | solenoid 0.1, quad 1, dipole 1, trim 1 | seconds for a magnet's output to ramp to a new setpoint |
 | `tolerance` | 0.001 | a device's tolerance where the YAML gives none; its readback's noise is a tenth of it |
 | `trim_readback_offset_a` | [0.05, 0.1] | each trim's readback sits a steady amount above its output, drawn in this range [A] |
 | `mirror_units_per_s` | 0.05 | a mirror's speed |
@@ -164,6 +164,7 @@ value of the wrong form, is an error.
 | `frame_period_s` | 0.5 | seconds between frames |
 | `jitter_mm` | YAG2-YAG5 from the data | the beam's shot-to-shot spread [mm, x and y] by screen |
 | `charge_jitter` | 0.17 | the ICT's shot-to-shot spread, a fraction of the charge |
+| `ict_unit` | C | the ICT's unit, C (AWA's PV) or nC; a state file holds C either way |
 | `exposure` | level 84, noise 3.1, counts 1.85e6 | the camera's exposure where no data gives one |
 | `design.cavities` | the klystrons on | the design machine's LLRF readings |
 | `start.magnets` | none | starting setpoints by device, over the starting state |

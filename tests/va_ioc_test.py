@@ -93,6 +93,7 @@ def test_load_config():
     pkunit.pkeq([0.05, 0.1], c["trim_readback_offset_a"])
     pkunit.pkeq([0.59, 0.76], c["jitter_mm"]["YAG5"])
     pkunit.pkeq(({}, {}), (c["start"]["magnets"], c["misalignments"]))
+    pkunit.pkeq("C", c["ict_unit"])
 
     def _load(text):
         d.join("c.yaml").write(text)
@@ -122,6 +123,10 @@ def test_load_config():
         _load("misalignments: {DQ1: 0.5}\n")
     with pkunit.pkexcept("screen_in_s"):
         _load("screen_in_s: soon\n")
+    with pkunit.pkexcept("ict_unit: 'pC' is not one of"):
+        _load("ict_unit: pC\n")
+    with pkunit.pkexcept("ict_unit"):
+        _load("ict_unit: 1\n")
 
 
 def test_machine():
@@ -366,6 +371,17 @@ def test_devices():
     r = numpy.mean([t.readback() for _ in range(200)])
     pkunit.pkok(abs(r - 1.08) < 0.01, f"readback {r}")
     pkunit.pkok(t.ready(), "ready")
+    # a magnet's output and readback ramp to the new setpoint over its settle time; the beam's takes it once settled
+    s = ioc._Supply(0.0, 0.001, g, settle_s=0.4)
+    s.set(1.0)
+    time.sleep(0.2)
+    pkunit.pkok(0.3 < s.output() < 0.7, "ramping: {}", s.output())
+    pkunit.pkok(0.3 < s.readback() < 0.7, "the readback ramps: {}", s.readback())
+    pkunit.pkok(not s.ready(), "not ready while ramping")
+    pkunit.pkeq(0.0, s.settled_output())
+    time.sleep(0.25)
+    pkunit.pkeq((1.0, 1.0), (s.output(), s.settled_output()))
+    pkunit.pkok(s.ready(), "ready once settled")
     # a mirror turning back takes its backlash longer
     m = ioc._Supply(0.0, 0.001, g, speed=10.0, backlash_s=0.3)
     m.set(1.0)
@@ -418,6 +434,18 @@ def test_units():
         ("L:LR:m1.VAL", None),
     ):
         pkunit.pkeq(u, v[p].unit, "{}", p)
+    # the ICT in nC, when the configuration asks
+    c = ioc.load_config()
+    c["ict_unit"] = "nC"
+    m = ioc.Machine(
+        ioc.YAML_DIR,
+        _beam,
+        ioc.design({k: 0.0 for k in twin.KNOBS} | {twin.CHARGE_KNOB: 1000.0}),
+        config=c,
+    )
+    pkunit.pkeq("nC", m.supported_variables[pv_map.CHARGE_PV].unit)
+    q = m.get([pv_map.CHARGE_PV])[pv_map.CHARGE_PV]
+    pkunit.pkok(0.8 < q < 1.2, "the ICT reads the charge in nC: {}", q)
 
 
 def test_upstream_screens():
